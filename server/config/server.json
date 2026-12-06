@@ -7,9 +7,9 @@
     "chat_address": ""
   },
   "public": {
-    "base_url": "https://mt.bd2.pmang.cloud/",
-    "cdn_url": "https://dl.bd2.pmang.cloud/ServerData",
-    "gamedata_url": "https://dl.bd2.pmang.cloud/GameData"
+    "base_url": "https://localhost/",
+    "cdn_url": "https://localhost/ServerData",
+    "gamedata_url": "https://localhost/GameData"
   },
   "cdn": {
     "version": "20261202213817",
