@@ -5,9 +5,9 @@
 # 做的事：
 #   1) 停游戏
 #   2) 把当前（自建服）状态存入 client\profiles\private\
-#   3) 还原官方原版 DLL + 移走全部 BepInEx 插件
+#   3) 还原官方原版 DLL + 只保留 BD2Trace 插件（其余插件移走）
 #   4) 恢复 client\profiles\official\ 里的官方状态（PlayerPrefs + Neo 会话）
-#   5) 关闭 hosts 重定向（官服域名走真实 DNS）
+#   5) 检查 hosts 没有被写成本机重定向（官方域名必须走真实 DNS）
 #
 # 注意：完全不改系统代理设置（Hiddify 由你自己控制）
 param(
@@ -22,8 +22,21 @@ $llGame   = Join-Path $env:USERPROFILE 'AppData\LocalLow\Gamfs\BrownDust II'
 $regPath  = 'HKCU\Software\Gamfs\BrownDust II'
 
 function Stop-Game {
-  $p = Get-Process -Name 'BrownDust II' -ErrorAction SilentlyContinue
-  if ($p) { Write-Host "  停止游戏 PID=$($p.Id)"; $p | ForEach-Object { $_.Kill() }; Start-Sleep -Seconds 4 }
+  $p = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
+  if ($p.Count -gt 0) {
+    Write-Host ("  停止游戏 PID={0}" -f ($p.Id -join ','))
+    $p | ForEach-Object { try { $_.Kill() } catch { } }
+    foreach ($x in $p) { try { [void]$x.WaitForExit(15000) } catch { } }
+    $left = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
+    if ($left.Count -gt 0) {
+      Write-Host '  仍有残留进程，再次强杀'
+      $left | ForEach-Object { try { $_.Kill() } catch { } }
+      Start-Sleep -Seconds 3
+    }
+    if (@(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue).Count -gt 0) {
+      throw '游戏进程无法结束，DLL 会被占用'
+    }
+  }
 }
 
 function Save-Profile([string]$dir) {
@@ -63,14 +76,26 @@ Set-Content (Join-Path $Root 'client\profiles\mode.txt') 'official' -Encoding UT
 
 Write-Host '=== 2) 还原官方原版客户端 ==='
 & pwsh -NoProfile -File (Join-Path $Root 'client\restore_original.ps1') -KeepTrace 2>&1 |
-  Select-Object -Last 6 | ForEach-Object { "  $_" }
+  Select-Object -Last 8 | ForEach-Object { "  $_" }
+
+Write-Host '=== 2.5) 插件集合: 只留 BD2Trace（官服抓包，不劫持域名）==='
+& pwsh -NoProfile -File (Join-Path $Root 'client\deploy_plugins.ps1') -Mode official 2>&1 |
+  ForEach-Object { "  $_" }
 
 Write-Host '=== 3) 恢复官方状态 ==='
 Restore-Profile $official
 
-Write-Host '=== 4) 关闭 hosts 重定向 ==='
-& pwsh -NoProfile -File (Join-Path $Root 'server\tools\disable_hosts.ps1') 2>&1 |
-  Select-Object -Last 4 | ForEach-Object { "  $_" }
+Write-Host '=== 4) 检查 hosts 未被改写 ==='
+$hostsPath = "$env:SystemRoot\System32\drivers\etc\hosts"
+$leftover = @(Get-Content $hostsPath -ErrorAction SilentlyContinue |
+  Where-Object { $_ -match '^\s*127\.0\.0\.1\s+\S*bd2\.pmang\.cloud' })
+if ($leftover.Count -eq 0) {
+  Write-Host '  OK  hosts 干净（官服域名走真实 DNS）'
+} else {
+  Write-Host ('  [!] hosts 里还有 {0} 条本机重定向，官服会被劫持：' -f $leftover.Count)
+  $leftover | ForEach-Object { Write-Host ("      " + $_.Trim()) }
+  Write-Host '      用管理员运行: pwsh server\tools\disable_hosts.ps1'
+}
 
 Write-Host ''
 Write-Host '已切换到官方状态。可以登录官服、更新游戏。'

@@ -1,0 +1,122 @@
+# 启动客户端（先强制切到指定模式，再启动游戏）
+#
+#   pwsh client\launch.ps1 -Mode official    # 官服：原版 DLL + 只留 BD2Trace 抓包
+#   pwsh client\launch.ps1 -Mode private     # 自建服：补丁 DLL + 全部插件 + 本地服务端
+#   pwsh client\launch.ps1 -Mode private -NoPause   # 自动化/脚本用，出错不等回车
+#
+# 行为约定（这也是桌面快捷方式的行为）：
+#   1) 不管当前开着哪个版本、当前是哪个模式，先强制结束游戏进程并等它真正退出；
+#   2) 再切 DLL / 插件 / 存档隔离 / 服务端；
+#   3) 校验切换结果（DLL 哈希、插件集合、443），任何一项不符就停下，不启动游戏；
+#   4) 最后用 explorer 启动客户端。
+param(
+  [Parameter(Mandatory = $true)]
+  [ValidateSet('official', 'private')]
+  [string]$Mode,
+  [string]$GameDir = 'D:\Neowiz\Browndust2\BrownDust2_10000002',
+  [switch]$NoPause
+)
+$ErrorActionPreference = 'Stop'
+$Root = 'D:\BD2SelfHost'
+$dll  = Join-Path $GameDir 'BrownDust II_Data\Managed\Assembly-CSharp.dll'
+
+$label  = if ($Mode -eq 'official') { '官服（原版 DLL）' } else { '自建服（本地服务端）' }
+$expect = if ($Mode -eq 'official') { '1F4C8DDE' } else { '98209821' }
+
+function Get-ModeOfDll {
+  if (-not (Test-Path $dll)) { return '未知' }
+  switch ((Get-FileHash $dll -Algorithm SHA256).Hash.Substring(0, 8)) {
+    '1F4C8DDE' { '官服' }
+    '98209821' { '自建服' }
+    default    { '未知/其它补丁' }
+  }
+}
+
+function Stop-GameHard {
+  $procs = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
+  if ($procs.Count -eq 0) { Write-Host '  当前没有游戏在运行'; return }
+  Write-Host ("  强制结束游戏 PID={0}" -f ($procs.Id -join ','))
+  $procs | ForEach-Object { try { $_.Kill() } catch { } }
+  foreach ($p in $procs) { try { [void]$p.WaitForExit(15000) } catch { } }
+
+  $left = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
+  if ($left.Count -gt 0) {
+    Write-Host '  仍有残留进程，再次强杀'
+    $left | ForEach-Object { try { $_.Kill() } catch { } }
+    Start-Sleep -Seconds 3
+  }
+  $left = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
+  if ($left.Count -gt 0) { throw ('游戏进程无法结束: ' + ($left.Id -join ',')) }
+  Write-Host '  游戏已退出'
+}
+
+Write-Host ''
+Write-Host '=================================================='
+Write-Host ("   棕色尘埃2  ->  {0}" -f $label)
+Write-Host ("   当前: {0}   ->   目标: {1}" -f (Get-ModeOfDll), $label)
+Write-Host '=================================================='
+Write-Host ''
+
+try {
+  Stop-GameHard
+
+  if ($Mode -eq 'official') {
+    & pwsh -NoProfile -File (Join-Path $Root 'client\switch_official.ps1')
+  } else {
+    & pwsh -NoProfile -File (Join-Path $Root 'client\switch_private.ps1')
+  }
+  if ($LASTEXITCODE -ne 0) { throw ('切换脚本返回失败码 ' + $LASTEXITCODE) }
+
+  # ---- 校验切换结果 ----
+  $h = (Get-FileHash $dll -Algorithm SHA256).Hash.Substring(0, 8)
+  if ($h -ne $expect) { throw ("DLL 哈希不符: 实际 {0}，期望 {1}" -f $h, $expect) }
+  Write-Host ("  DLL = {0}  OK" -f $h)
+
+  $plugins = @(Get-ChildItem (Join-Path $GameDir 'BepInEx\plugins') -Directory -ErrorAction SilentlyContinue |
+               Select-Object -ExpandProperty Name)
+  if ($Mode -eq 'official') {
+    if ($plugins -contains 'BD2HostRewrite') { throw '官服模式下 BD2HostRewrite 还在，会把官服流量劫持到本地' }
+    if ($plugins -notcontains 'BD2Trace')    { throw '官服模式下缺少 BD2Trace，抓不到包' }
+    Write-Host ("  插件 = {0}  OK" -f ($plugins -join ', '))
+
+    $hostsPath = "$env:SystemRoot\System32\drivers\etc\hosts"
+    $leftover = @(Get-Content $hostsPath -ErrorAction SilentlyContinue |
+                  Where-Object { $_ -match '^\s*127\.0\.0\.1\s+\S*bd2\.pmang\.cloud' })
+    if ($leftover.Count -gt 0) { throw 'hosts 里还有 bd2 本机重定向，官服会被劫持' }
+    Write-Host '  hosts = 干净  OK'
+  }
+  else {
+    foreach ($need in 'BD2CefFix', 'BD2HostRewrite', 'BD2Trace') {
+      if ($plugins -notcontains $need) { throw "自建服缺少插件 $need" }
+    }
+    Write-Host ("  插件 = {0}  OK" -f ($plugins -join ', '))
+
+    $listen = Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue
+    if (-not $listen) { throw '自建服 443 没有监听，服务端没起来' }
+    Write-Host ("  服务端 443 = PID {0}  OK" -f $listen[0].OwningProcess)
+  }
+
+  Write-Host ''
+  Write-Host '  启动客户端...'
+  Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$GameDir\BrownDust II.exe`""
+  Start-Sleep -Seconds 3
+
+  $now = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
+  if ($now.Count -eq 0) { throw '客户端没有起来（进程不存在）' }
+  Write-Host ("  已启动 PID={0}" -f ($now.Id -join ','))
+  Write-Host ''
+}
+catch {
+  Write-Host ''
+  Write-Host ("  [失败] {0}" -f $_.Exception.Message) -ForegroundColor Red
+  if (-not $NoPause -and -not [Console]::IsInputRedirected) {
+    Write-Host '  按回车关闭。'
+    [void](Read-Host)
+  }
+  exit 1
+}
+
+if (-not $NoPause -and -not [Console]::IsInputRedirected) {
+  Write-Host '  本窗口 4 秒后自动关闭。'
+  Start-Sleep -Seconds 4
+}

@@ -7,7 +7,7 @@
 #   2) 把当前（官服）状态存入 client\profiles\official\
 #   3) 打客户端补丁（Neon 短路 / IAP / 登录兜底）+ 确保 BepInEx 插件就位
 #   4) 恢复 client\profiles\private\ 里的自建服状态（PlayerPrefs + Neo 会话）
-#   5) 开启 hosts 重定向 + 启动服务端 443
+#   5) 启动服务端 443（域名改写由 BD2HostRewrite 插件负责，不动 hosts）
 #
 # 注意：完全不改系统代理设置（Hiddify 由你自己控制）
 param(
@@ -23,8 +23,21 @@ $llGame   = Join-Path $env:USERPROFILE 'AppData\LocalLow\Gamfs\BrownDust II'
 $regPath  = 'HKCU\Software\Gamfs\BrownDust II'
 
 function Stop-Game {
-  $p = Get-Process -Name 'BrownDust II' -ErrorAction SilentlyContinue
-  if ($p) { Write-Host "  停止游戏 PID=$($p.Id)"; $p | ForEach-Object { $_.Kill() }; Start-Sleep -Seconds 4 }
+  $p = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
+  if ($p.Count -gt 0) {
+    Write-Host ("  停止游戏 PID={0}" -f ($p.Id -join ','))
+    $p | ForEach-Object { try { $_.Kill() } catch { } }
+    foreach ($x in $p) { try { [void]$x.WaitForExit(15000) } catch { } }
+    $left = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
+    if ($left.Count -gt 0) {
+      Write-Host '  仍有残留进程，再次强杀'
+      $left | ForEach-Object { try { $_.Kill() } catch { } }
+      Start-Sleep -Seconds 3
+    }
+    if (@(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue).Count -gt 0) {
+      throw '游戏进程无法结束，DLL 会被占用'
+    }
+  }
 }
 
 function Save-Profile([string]$dir) {

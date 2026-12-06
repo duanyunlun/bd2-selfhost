@@ -51,7 +51,12 @@ D:\Work\Unity\UnitySandbox2022\Assets\Scripts\ILSpy\   客户端源码反编译�
 
 ## 客户端当前状态
 - DLL = 98209821（官方原版 1F4C8DDE → Neon 短路 → IAP → 登录 AES key 兜底）
-- 插件 = BD2CefFix + BD2HostRewrite + BD2Trace
+- 插件按模式部署（client\deploy_plugins.ps1）：
+  自建服 private = BD2CefFix + BD2HostRewrite + BD2Trace；
+  官服 official = 仅 BD2Trace（HostRewrite 必须移走，否则官服域名被改写成本地）
+- 官服抓包不需要改官方 DLL：BepInEx 是 winhttp.dll + doorstop 进程级注入，
+  插件运行时用 Harmony patch；DLL 还原成原版后 BD2Trace 照样加载。
+  官服抓包前还要 client\switch_official.ps1 里的 disable_hosts（hosts 里那 3 条 127.0.0.1）
 - 服务端 config: public.base_url = https://localhost/，cdn.root_dir = D:\BD2CDN
 - 存档（SQLite state\bd2.sqlite3）：5 角色（卡森/黎迪雅/莉兹内/比阿特丽丝/威格）、
   队伍 5 槽、pack=21、MapId=211、QuestInfo=[1]
@@ -59,8 +64,11 @@ D:\Work\Unity\UnitySandbox2022\Assets\Scripts\ILSpy\   客户端源码反编译�
 ## 已知问题 / 下一步
 1. 【本轮未验证】BD2Trace 刚做好：会话目录名 official-/private-<时间>，
    traffic.jsonl 记录 req/resp/send/recv。实测只抓到 StateCheckInfoJson 两条就停止，
-   客户端没继续请求——需要排查是服务端 443 没起、还是客户端卡在后续步骤。
-2. session.json 末尾有多余逗号（`,"}`），JSON 不合法，需修。
+   客户端没继续请求，15:52:27 系统事件日志是 Application Hang（主线程卡死被关）。
+   已确认服务端 443 正常（curl 返回 53B），客户端也确实把 StateCheckInfoJson 发到了服务端。
+   下一步：BD2Trace 的 DownloadHandler.text 钩子没挂上（hooks=6，应为 7），
+   所以没有 resp 记录，无法判断客户端是否读到了响应；先把这个钩子修好再复现。
+2. ~~session.json 末尾有多余逗号~~ 已修（BD2Trace.cs，2026-12-06）。
 3. 待做：CDN 缓存直读（按 bundle 文件名里的 32 位哈希去 D:\Gamfs_BrownDust II\<h1>\<hash>\__data 取，
    这样官服更新后自建服自动用新资源，无需重建镜像）。
 4. 待做：引导期「卡幕布」（willPlayProlog 剧情演出）、战斗流程真机验证。
@@ -68,12 +76,24 @@ D:\Work\Unity\UnitySandbox2022\Assets\Scripts\ILSpy\   客户端源码反编译�
 
 ## 常用命令
 cd D:\BD2SelfHost\server; python -u app.py --tls --port 443          # 起服务端
-pwsh D:\BD2SelfHost\client\switch_private.ps1                        # 切自建服（打补丁+hosts+起服务）
-pwsh D:\BD2SelfHost\client\switch_official.ps1                       # 切官服（原版+隔离状态）
+pwsh D:\BD2SelfHost\client\launch.ps1 -Mode official|private          # 切模式 + 启动游戏（桌面快捷方式指向它）
+pwsh D:\BD2SelfHost\client\switch_private.ps1                        # 切自建服（打补丁+插件+起服务）
+pwsh D:\BD2SelfHost\client\switch_official.ps1                       # 切官服（原版 DLL+只留 Trace+隔离状态）
 pwsh D:\BD2SelfHost\client\restore_original.ps1 -Verify              # 只校验原版性
+pwsh D:\BD2SelfHost\client\restore_original.ps1                      # 彻底还原（连 BepInEx 一起移走）
+pwsh D:\BD2SelfHost\client\deploy_plugins.ps1 -Mode private|official # 按模式部署插件（-DryRun 预览）
+pwsh D:\BD2SelfHost\client\plugins\build.ps1 [名字]                  # csc 编译插件
+pwsh D:\BD2SelfHost\client\create_shortcuts.ps1                      # 重建桌面两个快捷方式
 python D:\BD2SelfHost\server\tools\golden_test.py                    # 模板回归
 python D:\BD2SelfHost\server\tools\fresh_boot_check.py               # 新号链路
 explorer.exe "D:\Neowiz\Browndust2\BrownDust2_10000002\BrownDust II.exe"   # 启动客户端（必须用 explorer）
+
+## 两种模式（桌面快捷方式）
+- 「棕色尘埃2 官服」（蓝图标 官）= 原版 DLL 1F4C8DDE + 仅 BD2Trace 抓包，不启动本地服务端
+- 「棕色尘埃2 自建服」（绿图标 自）= 补丁 DLL 98209821 + 三插件 + 本地 443 服务端
+- 两个快捷方式都会先校验 DLL 哈希，不符就报错停住，不会带着错状态启动
+- launch.ps1 启动前会打印当前模式横幅，肉眼可确认
+- hosts 不再使用（2026-12-06 已清空并备份到 backups\hosts.bak-*），域名改写全靠 BD2HostRewrite
 
 ## 排障入口
 - 客户端日志: %USERPROFILE%\AppData\LocalLow\Gamfs\BrownDust II\Player.log

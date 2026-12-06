@@ -8,9 +8,13 @@
 #   2) 把 BepInEx 注入产物（winhttp.dll / doorstop_config.ini / .doorstop_version /
 #      changelog.txt / BepInEx\）移到 backups\quarantine-<时间戳>\，不直接删除
 #   3) 结束时打印每个文件的校验结果
+#
+# -KeepTrace：保留 BepInEx 注入 + 仅保留 BD2Trace 插件（官服也要抓包时用）。
+#   注意：BD2HostRewrite 会被移走 —— 否则官服域名被改写成本地，官服流量会被劫持。
+#   DLL 还原成原版不影响 BD2Trace：BepInEx 是进程级注入，插件在运行时 patch。
 param(
   [switch]$Verify,
-  [switch]$KeepTrace      # 保留 BepInEx（官服也要抓包时用）
+  [switch]$KeepTrace      # 保留 BepInEx 注入 + 仅 BD2Trace（官服抓包用）
 )
 $ErrorActionPreference = 'Stop'
 
@@ -57,7 +61,8 @@ foreach ($f in $m.files) {
 # ---------- 2) 注入产物 ----------
 Write-Host "`n=== 注入产物 ==="
 $toQuarantine = @()
-if ($KeepTrace) { Write-Host '  （-KeepTrace：保留 BepInEx，不移动注入产物）' }
+$toPrune = @()
+if ($KeepTrace) { Write-Host '  （-KeepTrace：保留 BepInEx 注入，仅保留 BD2Trace 插件）' }
 foreach ($a in $m.injected_artifacts) {
   $p = Join-Path $game $a.path
   if ((Test-Path $p) -and (-not $KeepTrace)) {
@@ -68,9 +73,24 @@ foreach ($a in $m.injected_artifacts) {
   }
 }
 
+if ($KeepTrace) {
+  $pluginDir = Join-Path $game 'BepInEx\plugins'
+  $keepPlugins = @('BD2Trace')
+  if (Test-Path $pluginDir) {
+    foreach ($d in Get-ChildItem $pluginDir -Directory) {
+      if ($keepPlugins -notcontains $d.Name) { $toPrune += $d.FullName }
+    }
+    foreach ($f in Get-ChildItem $pluginDir -File -Filter 'BD2*.dll') {
+      if ($keepPlugins -notcontains $f.BaseName) { $toPrune += $f.FullName }
+    }
+  }
+  foreach ($p in $toPrune) { Write-Host ("  [停用] plugins\{0}" -f (Split-Path $p -Leaf)) }
+}
+
 if ($Verify) {
   Write-Host "`n=== 仅校验模式，未做任何改动 ==="
-  Write-Host ("  需要还原的文件: {0} 个；需要移走的注入产物: {1} 个" -f $needRestore.Count, $toQuarantine.Count)
+  Write-Host ("  需要还原的文件: {0} 个；需要移走的注入产物: {1} 个；需要停用的插件: {2} 个" -f `
+    $needRestore.Count, $toQuarantine.Count, $toPrune.Count)
   return
 }
 
@@ -97,6 +117,20 @@ if ($toQuarantine.Count -gt 0) {
   Write-Host "`n=== 移走注入产物 -> $quarantine"
   New-Item -ItemType Directory -Force -Path $quarantine | Out-Null
   foreach ($p in $toQuarantine) {
+    $name = Split-Path $p -Leaf
+    try {
+      Move-Item -LiteralPath $p -Destination (Join-Path $quarantine $name) -Force
+      Write-Host ("  OK {0}" -f $name)
+    } catch {
+      Write-Host ("  !! {0}: {1}" -f $name, $_.Exception.Message)
+    }
+  }
+}
+
+if ($toPrune.Count -gt 0) {
+  Write-Host "`n=== 停用非抓包插件 -> $quarantine"
+  New-Item -ItemType Directory -Force -Path $quarantine | Out-Null
+  foreach ($p in $toPrune) {
     $name = Split-Path $p -Leaf
     try {
       Move-Item -LiteralPath $p -Destination (Join-Path $quarantine $name) -Force
