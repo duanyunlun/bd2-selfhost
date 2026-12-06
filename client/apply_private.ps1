@@ -28,7 +28,13 @@ foreach ($p in 'patch_only_neon.ps1','patch_iap.ps1','patch_login_bypass.ps1') {
   $path = Join-Path $patch $p
   if (-not (Test-Path $path)) { throw "缺少补丁脚本: $path" }
   Write-Host "  -> $p"
-  & pwsh -NoProfile -File $path | Select-Object -Last 1 | ForEach-Object { "     $_" }
+  $out  = & pwsh -NoProfile -File $path 2>&1
+  $code = $LASTEXITCODE
+  $out | Select-Object -Last 1 | ForEach-Object { "     $_" }
+  if ($code -ne 0) {
+    $out | Select-Object -Last 6 | ForEach-Object { "     !! $_" }
+    throw "补丁失败(exit=$code): $p（补丁链必须全部成功，否则会静默漏打）"
+  }
 }
 $h = (Get-FileHash $dll -Algorithm SHA256).Hash.Substring(0,8)
 Write-Host "  DLL = $h"

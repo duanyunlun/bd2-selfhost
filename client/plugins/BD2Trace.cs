@@ -255,9 +255,40 @@ namespace BD2Trace
         {
             try
             {
+                var parts = new List<string>();
+
+                // 抓包排查用：这个请求实际会走哪个代理（null = 系统默认）
+                try
+                {
+                    var pi = typeof(UnityWebRequest).GetProperty("proxy",
+                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
+                        System.Reflection.BindingFlags.Instance);
+                    string desc;
+                    if (pi == null) desc = "no-property";
+                    else
+                    {
+                        var px = pi.GetValue(uwr, null);
+                        if (px == null) desc = "null(system)";
+                        else
+                        {
+                            try
+                            {
+                                var gp = px.GetType().GetMethod("GetProxy", new[] { typeof(Uri) });
+                                object target = gp != null ? gp.Invoke(px, new object[] { new Uri(uwr.url) }) : null;
+                                desc = target == null ? "bypassed" : target.ToString();
+                            }
+                            catch { desc = px.GetType().Name; }
+                        }
+                    }
+                    parts.Add("\"proxy\":\"" + Esc(desc) + "\"");
+                }
+                catch { }
+
                 var d = uwr.GetRequestHeader("access_token");
-                if (string.IsNullOrEmpty(d)) return null;
-                return "{\"access_token\":\"" + Esc(Mask(d)) + "\"}";
+                if (!string.IsNullOrEmpty(d)) parts.Add("\"access_token\":\"" + Esc(Mask(d)) + "\"");
+
+                if (parts.Count == 0) return null;
+                return "{" + string.Join(",", parts.ToArray()) + "}";
             }
             catch { return null; }
         }

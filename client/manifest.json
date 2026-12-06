@@ -32,16 +32,33 @@
     }
   ],
   "injected_artifacts": [
-    { "path": "winhttp.dll", "note": "BepInEx 注入器" },
-    { "path": "doorstop_config.ini", "note": "BepInEx doorstop 配置" },
-    { "path": ".doorstop_version", "note": "BepInEx 版本标记" },
-    { "path": "changelog.txt", "note": "BepInEx 附带" },
-    { "path": "BepInEx", "note": "BepInEx 插件目录（含 BD2CefFix）", "is_dir": true }
+    {
+      "path": "winhttp.dll",
+      "note": "BepInEx 注入器"
+    },
+    {
+      "path": "doorstop_config.ini",
+      "note": "BepInEx doorstop 配置"
+    },
+    {
+      "path": ".doorstop_version",
+      "note": "BepInEx 版本标记"
+    },
+    {
+      "path": "changelog.txt",
+      "note": "BepInEx 附带"
+    },
+    {
+      "path": "BepInEx",
+      "note": "BepInEx 插件目录（含 BD2CefFix）",
+      "is_dir": true
+    }
   ],
   "patched_hashes": {
     "1F4C8DDE": "官方原版",
     "0AEED426": "Neon 短路 + IAP 补丁",
     "ADFF5F54": "上一版 + 登录兜底（子代理）",
     "98209821": "当前：Neon 短路 + IAP + 登录 AES key 兜底"
-  }
+  },
+  "current_patched": "ADFF5F54"
 }

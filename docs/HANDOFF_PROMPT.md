@@ -47,10 +47,11 @@ D:\BD2SelfHost\
 D:\Neowiz\Browndust2\BrownDust2_10000002\   游戏本体（保持原位）
 D:\BD2CDN                                    CDN 镜像（服务端唯一来源）
 D:\Gamfs_BrownDust II                        官服缓存（16GB，Unity 内容寻址）
+client\state\{official,private}              按模式隔离的游戏数据（.gitignore 挡住；LocalLow 是指向它的 junction）
 D:\Work\Unity\UnitySandbox2022\Assets\Scripts\ILSpy\   客户端源码反编译（参考用）
 
 ## 客户端当前状态
-- DLL = 98209821（官方原版 1F4C8DDE → Neon 短路 → IAP → 登录 AES key 兜底）
+- DLL = ADFF5F54（官方原版 1F4C8DDE → Neon 短路 → IAP → 登录 AES key 兜底）；哈希基准在 manifest.json 的 current_patched
 - 插件按模式部署（client\deploy_plugins.ps1）：
   自建服 private = BD2CefFix + BD2HostRewrite + BD2Trace；
   官服 official = 仅 BD2Trace（HostRewrite 必须移走，否则官服域名被改写成本地）
@@ -62,16 +63,18 @@ D:\Work\Unity\UnitySandbox2022\Assets\Scripts\ILSpy\   客户端源码反编译�
   队伍 5 槽、pack=21、MapId=211、QuestInfo=[1]
 
 ## 已知问题 / 下一步
-1. 【本轮未验证】BD2Trace 刚做好：会话目录名 official-/private-<时间>，
-   traffic.jsonl 记录 req/resp/send/recv。实测只抓到 StateCheckInfoJson 两条就停止，
-   客户端没继续请求，15:52:27 系统事件日志是 Application Hang（主线程卡死被关）。
-   已确认服务端 443 正常（curl 返回 53B），客户端也确实把 StateCheckInfoJson 发到了服务端。
-   下一步：BD2Trace 的 DownloadHandler.text 钩子没挂上（hooks=6，应为 7），
-   所以没有 resp 记录，无法判断客户端是否读到了响应；先把这个钩子修好再复现。
+1. ~~自建服卡在引导登录页 / intro_server_info_timeout~~ 已解决（2026-12-06）：
+   根因是 patch_only_neon.ps1 默认的 -Original 指向已不存在的 D:\Neowiz\BD2_original_managed\，
+   apply_private.ps1 又不检查退出码，于是 Neon 短路补丁每次都被静默跳过，
+   DLL 实际只有 IAP + 登录兜底。修的：默认路径改到 backups\original-managed，
+   apply_private 现在任一补丁失败就抛错；哈希基准改从 manifest.json 的 current_patched 读。
+   现在自建服启动 → 自动登录 UID=32000001 → TOUCH TO START，全程零操作。
 2. ~~session.json 末尾有多余逗号~~ 已修（BD2Trace.cs，2026-12-06）。
 3. 待做：CDN 缓存直读（按 bundle 文件名里的 32 位哈希去 D:\Gamfs_BrownDust II\<h1>\<hash>\__data 取，
    这样官服更新后自建服自动用新资源，无需重建镜像）。
-4. 待做：引导期「卡幕布」（willPlayProlog 剧情演出）、战斗流程真机验证。
+4. ~~点 Touch to Start 后卡黑屏（pack 加载不动）~~ 已解决（2026-12-06）：根因是完整性级别，
+   见下面「完整性级别」一节。现在 pack 能加载完（日志到 fb_068_pack_enter_complete）并进入场景。
+   待做：引导期剧情演出（willPlayProlog）、战斗流程真机验证。
 5. 抓包解码工具 tools\trace_decode.py 尚未实现（base64→AES→protobuf）。
 
 ## 常用命令
@@ -95,6 +98,16 @@ explorer.exe "D:\Neowiz\Browndust2\BrownDust2_10000002\BrownDust II.exe"   # 启
 - launch.ps1 启动前会打印当前模式横幅，肉眼可确认
 - hosts 不再使用（2026-12-06 已清空并备份到 backups\hosts.bak-*），域名改写全靠 BD2HostRewrite
 
+## 状态隔离（2026-12-06 起）
+- **唯一的破坏性修改**是对官方 DLL 打补丁；其余都不碰官服。
+- PlayerPrefs（HKCU\Software\Gamfs\BrownDust II）：跨模式时快照到 client\profiles\<模式>\playerprefs.reg，
+  切回时「先删键再导入」（reg import 是合并语义，不删会串档）。同模式切换不写档。
+- LocalLow 数据：`%USERPROFILE%\AppData\LocalLow\Gamfs\BrownDust II` 是 junction，
+  按模式指向 client\state\official / client\state\private —— 缓存/日志/Neo 会话物理分开，
+  自建服目录里没有任何官服账号数据（已剥掉 neon_access_token / neon_udid / user_id / 32010837:* 等）。
+- 公共实现：client\profile_lib.ps1；一次性迁移：client\migrate_state.ps1（已执行过，别重复跑）
+- 回退物理隔离：删掉 junction，把 client\state\official 搬回 LocalLow 原路径即可。
+
 ## 排障入口
 - 客户端日志: %USERPROFILE%\AppData\LocalLow\Gamfs\BrownDust II\Player.log
 - BepInEx 日志: 游戏目录\BepInEx\LogOutput.log
@@ -114,3 +127,12 @@ explorer.exe "D:\Neowiz\Browndust2\BrownDust2_10000002\BrownDust II.exe"   # 启
 1. 新开一个会话，把上面代码块整段贴进去。
 2. 新会话的工作目录设为 `D:\BD2SelfHost`。
 3. 若本轮有未完成项，先在提示词末尾补充"当前正在做什么"。
+
+## 完整性级别（2026-12-06，必读）
+- 发行方把整个 `D:\Neowiz` 打上了 **Low Mandatory Level**；Windows 下「进程完整性 = min(父进程, exe 标签)」，
+  所以 `BrownDust II.exe` 永远是**低完整性进程**，写不进任何 Medium 目录。
+- 后果：`Player.log` 建不出来、bundle 缓存 `D:\Gamfs_BrownDust II` 写不进去、资源加载永远
+  `ConnectionError : Request timeout`（看起来像网络问题，其实是权限）。
+- 解决：`pwsh client\fix_integrity.ps1`（管理员）——把 `D:\Neowiz` 改成 Medium，
+  把 `client\state\{official,private}` 设成 Low（向下写总是允许，游戏无论什么完整性都写得进）。
+- 还原：`pwsh client\fix_integrity.ps1 -Revert`。

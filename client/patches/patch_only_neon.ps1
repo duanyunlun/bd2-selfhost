@@ -8,7 +8,7 @@
 # 其余 4 个文件一律不动（Neon DLL 都不需要改）。
 param(
     [string]$GameDir = "D:\Neowiz\Browndust2\BrownDust2_10000002",
-    [string]$Original = "D:\Neowiz\BD2_original_managed\Assembly-CSharp.dll",
+    [string]$Original = "D:\BD2SelfHost\backups\original-managed\Assembly-CSharp.dll",
     [switch]$Restore,
     [switch]$Verify
 )

@@ -3,11 +3,12 @@
 #   pwsh client\switch_private.ps1
 #
 # 做的事：
-#   1) 停游戏
-#   2) 把当前（官服）状态存入 client\profiles\official\
-#   3) 打客户端补丁（Neon 短路 / IAP / 登录兜底）+ 确保 BepInEx 插件就位
-#   4) 恢复 client\profiles\private\ 里的自建服状态（PlayerPrefs + Neo 会话）
-#   5) 启动服务端 443（域名改写由 BD2HostRewrite 插件负责，不动 hosts）
+#   1) 停游戏（先正常关闭，让 PlayerPrefs 落盘）
+#   2) 跨模式时：把当前模式的 PlayerPrefs 存进 client\profiles\<当前模式>\
+#   3) 打客户端补丁（Neon 短路 / IAP / 登录兜底）+ 部署自建服插件
+#   4) 跨模式时：恢复自建服的 PlayerPrefs（先删键再导入）
+#   5) 把 LocalLow 数据目录 junction 指向 client\state\private（官服的数据一个字节都不碰）
+#   6) 启动服务端 443（域名改写由 BD2HostRewrite 插件负责，不动 hosts）
 #
 # 注意：完全不改系统代理设置（Hiddify 由你自己控制）
 param(
@@ -15,69 +16,39 @@ param(
   [string]$GameDir = 'D:\Neowiz\Browndust2\BrownDust2_10000002'
 )
 $ErrorActionPreference = 'Stop'
-$Root     = 'D:\BD2SelfHost'
-$profiles = Join-Path $Root 'client\profiles'
-$official = Join-Path $profiles 'official'
-$private  = Join-Path $profiles 'private'
-$llGame   = Join-Path $env:USERPROFILE 'AppData\LocalLow\Gamfs\BrownDust II'
-$regPath  = 'HKCU\Software\Gamfs\BrownDust II'
-
-function Stop-Game {
-  $p = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
-  if ($p.Count -gt 0) {
-    Write-Host ("  停止游戏 PID={0}" -f ($p.Id -join ','))
-    $p | ForEach-Object { try { $_.Kill() } catch { } }
-    foreach ($x in $p) { try { [void]$x.WaitForExit(15000) } catch { } }
-    $left = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
-    if ($left.Count -gt 0) {
-      Write-Host '  仍有残留进程，再次强杀'
-      $left | ForEach-Object { try { $_.Kill() } catch { } }
-      Start-Sleep -Seconds 3
-    }
-    if (@(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue).Count -gt 0) {
-      throw '游戏进程无法结束，DLL 会被占用'
-    }
-  }
-}
-
-function Save-Profile([string]$dir) {
-  New-Item -ItemType Directory -Force -Path $dir | Out-Null
-  & reg.exe export $regPath (Join-Path $dir 'playerprefs.reg') /y 2>&1 | Out-Null
-  $neoDst = Join-Path $dir 'Neo'
-  if (Test-Path $neoDst) { Remove-Item $neoDst -Recurse -Force -ErrorAction SilentlyContinue }
-  if (Test-Path (Join-Path $llGame 'Neo')) { Copy-Item (Join-Path $llGame 'Neo') $neoDst -Recurse -Force }
-  Write-Host "  已保存状态 -> $dir"
-}
-
-function Restore-Profile([string]$dir) {
-  $reg = Join-Path $dir 'playerprefs.reg'
-  if (Test-Path $reg) { & reg.exe import $reg 2>&1 | Out-Null; Write-Host '  已恢复 PlayerPrefs' }
-  else { Write-Host '  该档没有 PlayerPrefs 备份（首次使用属正常）' }
-  $neoSrc = Join-Path $dir 'Neo'
-  if (Test-Path $neoSrc) {
-    $neoDst = Join-Path $llGame 'Neo'
-    if (Test-Path $neoDst) { Remove-Item $neoDst -Recurse -Force -ErrorAction SilentlyContinue }
-    Copy-Item $neoSrc $neoDst -Recurse -Force
-    Write-Host '  已恢复 Neo 会话'
-  }
-}
+$Root = 'D:\BD2SelfHost'
+. (Join-Path $Root 'client\profile_lib.ps1')
 
 Stop-Game
 
-Write-Host '=== 1) 保存当前（官服）状态 ==='
-Save-Profile $official
+$current  = Get-CurrentMode
+$crossing = ($current -ne 'private')
+Write-Host ("=== 当前模式: {0} ===" -f $current)
 
-Set-Content (Join-Path $Root 'client\profiles\mode.txt') 'private' -Encoding UTF8 -NoNewline
+if ($crossing) {
+  Write-Host '=== 1) 保存当前模式的 PlayerPrefs ==='
+  if ($current -in @('official', 'private')) { Save-Profile $current }
+  else { Write-Host ("  [!] 当前模式未知（{0}），跳过保存" -f $current) }
+} else {
+  Write-Host '=== 1) 已经在自建服，跳过保存（不覆盖官服档）==='
+}
 
 Write-Host '=== 2) 应用自建服客户端补丁 ==='
 & pwsh -NoProfile -File (Join-Path $Root 'client\apply_private.ps1') 2>&1 |
-  Select-Object -Last 10 | ForEach-Object { "  $_" }
+  Select-Object -Last 12 | ForEach-Object { "  $_" }
 
-Write-Host '=== 3) 恢复自建服状态 ==='
-Restore-Profile $private
+if ($crossing) {
+  Write-Host '=== 3) 恢复自建服的 PlayerPrefs ==='
+  Restore-Profile 'private'
+} else {
+  Write-Host '=== 3) 已经在自建服，保留当前存档 ==='
+}
+
+Write-Host '=== 4) 切换数据目录 ==='
+Set-StateDir 'private'
 
 if (-not $NoServer) {
-  Write-Host '=== 4) 启动服务端 443 ==='
+  Write-Host '=== 5) 启动服务端 443 ==='
   $listen = Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue
   if ($listen) {
     Write-Host "  443 已在监听 (PID=$($listen[0].OwningProcess))"
@@ -99,6 +70,8 @@ if (-not $NoServer) {
     }
   }
 }
+
+Set-Content (Join-Path $Root 'client\profiles\mode.txt') 'private' -Encoding UTF8 -NoNewline
 
 Write-Host ''
 Write-Host '已切换到自建服状态。启动客户端即可游玩。'

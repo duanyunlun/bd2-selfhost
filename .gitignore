@@ -17,6 +17,8 @@ server/gamedata/
 
 # ---- 客户端临时/产物 ----
 client/scratch/
+# 按模式隔离的游戏数据（junction 目标：缓存/会话/日志，全量增长，永不入库）
+client/state/
 client/plugins/*/bin/
 client/plugins/*/obj/
 client/plugins/**/*.dll

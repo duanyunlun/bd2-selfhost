@@ -3,76 +3,34 @@
 #   pwsh client\switch_official.ps1
 #
 # 做的事：
-#   1) 停游戏
-#   2) 把当前（自建服）状态存入 client\profiles\private\
+#   1) 停游戏（先正常关闭，让 PlayerPrefs 落盘）
+#   2) 跨模式时：把当前模式的 PlayerPrefs 存进 client\profiles\<当前模式>\
 #   3) 还原官方原版 DLL + 只保留 BD2Trace 插件（其余插件移走）
-#   4) 恢复 client\profiles\official\ 里的官方状态（PlayerPrefs + Neo 会话）
-#   5) 检查 hosts 没有被写成本机重定向（官方域名必须走真实 DNS）
+#   4) 跨模式时：恢复官服的 PlayerPrefs（先删键再导入）
+#   5) 把 LocalLow 数据目录 junction 指向 client\state\official（自建服的数据一个字节都不碰）
+#   6) 检查 hosts 没有被写成本机重定向
 #
 # 注意：完全不改系统代理设置（Hiddify 由你自己控制）
 param(
   [string]$GameDir = 'D:\Neowiz\Browndust2\BrownDust2_10000002'
 )
 $ErrorActionPreference = 'Stop'
-$Root     = 'D:\BD2SelfHost'
-$profiles = Join-Path $Root 'client\profiles'
-$official = Join-Path $profiles 'official'
-$private  = Join-Path $profiles 'private'
-$llGame   = Join-Path $env:USERPROFILE 'AppData\LocalLow\Gamfs\BrownDust II'
-$regPath  = 'HKCU\Software\Gamfs\BrownDust II'
-
-function Stop-Game {
-  $p = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
-  if ($p.Count -gt 0) {
-    Write-Host ("  停止游戏 PID={0}" -f ($p.Id -join ','))
-    $p | ForEach-Object { try { $_.Kill() } catch { } }
-    foreach ($x in $p) { try { [void]$x.WaitForExit(15000) } catch { } }
-    $left = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
-    if ($left.Count -gt 0) {
-      Write-Host '  仍有残留进程，再次强杀'
-      $left | ForEach-Object { try { $_.Kill() } catch { } }
-      Start-Sleep -Seconds 3
-    }
-    if (@(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue).Count -gt 0) {
-      throw '游戏进程无法结束，DLL 会被占用'
-    }
-  }
-}
-
-function Save-Profile([string]$dir) {
-  New-Item -ItemType Directory -Force -Path $dir | Out-Null
-  & reg.exe export $regPath (Join-Path $dir 'playerprefs.reg') /y 2>&1 | Out-Null
-  $neoDst = Join-Path $dir 'Neo'
-  if (Test-Path $neoDst) { Remove-Item $neoDst -Recurse -Force -ErrorAction SilentlyContinue }
-  if (Test-Path (Join-Path $llGame 'Neo')) {
-    Copy-Item (Join-Path $llGame 'Neo') $neoDst -Recurse -Force
-  }
-  Write-Host "  已保存状态 -> $dir"
-}
-
-function Restore-Profile([string]$dir) {
-  $reg = Join-Path $dir 'playerprefs.reg'
-  if (Test-Path $reg) {
-    & reg.exe import $reg 2>&1 | Out-Null
-    Write-Host "  已恢复 PlayerPrefs"
-  } else {
-    Write-Host "  该档没有 PlayerPrefs 备份（首次使用属正常）"
-  }
-  $neoSrc = Join-Path $dir 'Neo'
-  if (Test-Path $neoSrc) {
-    $neoDst = Join-Path $llGame 'Neo'
-    if (Test-Path $neoDst) { Remove-Item $neoDst -Recurse -Force -ErrorAction SilentlyContinue }
-    Copy-Item $neoSrc $neoDst -Recurse -Force
-    Write-Host "  已恢复 Neo 会话"
-  }
-}
+$Root = 'D:\BD2SelfHost'
+. (Join-Path $Root 'client\profile_lib.ps1')
 
 Stop-Game
 
-Write-Host '=== 1) 保存当前（自建服）状态 ==='
-Save-Profile $private
+$current  = Get-CurrentMode
+$crossing = ($current -ne 'official')
+Write-Host ("=== 当前模式: {0} ===" -f $current)
 
-Set-Content (Join-Path $Root 'client\profiles\mode.txt') 'official' -Encoding UTF8 -NoNewline
+if ($crossing) {
+  Write-Host '=== 1) 保存当前模式的 PlayerPrefs ==='
+  if ($current -in @('official', 'private')) { Save-Profile $current }
+  else { Write-Host ("  [!] 当前模式未知（{0}），跳过保存" -f $current) }
+} else {
+  Write-Host '=== 1) 已经是官服，跳过保存（不覆盖自建服档）==='
+}
 
 Write-Host '=== 2) 还原官方原版客户端 ==='
 & pwsh -NoProfile -File (Join-Path $Root 'client\restore_original.ps1') -KeepTrace 2>&1 |
@@ -82,10 +40,17 @@ Write-Host '=== 2.5) 插件集合: 只留 BD2Trace（官服抓包，不劫持域
 & pwsh -NoProfile -File (Join-Path $Root 'client\deploy_plugins.ps1') -Mode official 2>&1 |
   ForEach-Object { "  $_" }
 
-Write-Host '=== 3) 恢复官方状态 ==='
-Restore-Profile $official
+if ($crossing) {
+  Write-Host '=== 3) 恢复官服的 PlayerPrefs ==='
+  Restore-Profile 'official'
+} else {
+  Write-Host '=== 3) 已经是官服，保留当前存档（含自动登录设置）==='
+}
 
-Write-Host '=== 4) 检查 hosts 未被改写 ==='
+Write-Host '=== 4) 切换数据目录 ==='
+Set-StateDir 'official'
+
+Write-Host '=== 5) 检查 hosts 未被改写 ==='
 $hostsPath = "$env:SystemRoot\System32\drivers\etc\hosts"
 $leftover = @(Get-Content $hostsPath -ErrorAction SilentlyContinue |
   Where-Object { $_ -match '^\s*127\.0\.0\.1\s+\S*bd2\.pmang\.cloud' })
@@ -96,6 +61,8 @@ if ($leftover.Count -eq 0) {
   $leftover | ForEach-Object { Write-Host ("      " + $_.Trim()) }
   Write-Host '      用管理员运行: pwsh server\tools\disable_hosts.ps1'
 }
+
+Set-Content (Join-Path $Root 'client\profiles\mode.txt') 'official' -Encoding UTF8 -NoNewline
 
 Write-Host ''
 Write-Host '已切换到官方状态。可以登录官服、更新游戏。'

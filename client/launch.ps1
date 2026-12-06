@@ -21,30 +21,38 @@ $Root = 'D:\BD2SelfHost'
 $dll  = Join-Path $GameDir 'BrownDust II_Data\Managed\Assembly-CSharp.dll'
 
 $label  = if ($Mode -eq 'official') { '官服（原版 DLL）' } else { '自建服（本地服务端）' }
-$expect = if ($Mode -eq 'official') { '1F4C8DDE' } else { '98209821' }
+
+# 哈希基准从 manifest.json 读，补丁链一改只需要更新 manifest
+$Manifest     = Get-Content (Join-Path $Root 'client\manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$OfficialHash = (($Manifest.files | Where-Object { $_.path -like '*Assembly-CSharp.dll' }).sha256).Substring(0, 8).ToUpper()
+$PatchedHash  = ([string]$Manifest.current_patched).ToUpper()
+$expect = if ($Mode -eq 'official') { $OfficialHash } else { $PatchedHash }
 
 function Get-ModeOfDll {
   if (-not (Test-Path $dll)) { return '未知' }
-  switch ((Get-FileHash $dll -Algorithm SHA256).Hash.Substring(0, 8)) {
-    '1F4C8DDE' { '官服' }
-    '98209821' { '自建服' }
-    default    { '未知/其它补丁' }
+  switch ((Get-FileHash $dll -Algorithm SHA256).Hash.Substring(0, 8).ToUpper()) {
+    $OfficialHash { '官服' }
+    $PatchedHash  { '自建服' }
+    default       { '未知/其它补丁' }
   }
 }
 
 function Stop-GameHard {
   $procs = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
   if ($procs.Count -eq 0) { Write-Host '  当前没有游戏在运行'; return }
-  Write-Host ("  强制结束游戏 PID={0}" -f ($procs.Id -join ','))
-  $procs | ForEach-Object { try { $_.Kill() } catch { } }
-  foreach ($p in $procs) { try { [void]$p.WaitForExit(15000) } catch { } }
+  Write-Host ("  关闭游戏 PID={0}（先正常关闭，让 PlayerPrefs 落盘）" -f ($procs.Id -join ','))
+
+  # 先请求正常退出：Unity 会在退出时写 PlayerPrefs（自动登录、画质、语言等都在里面）
+  $procs | ForEach-Object { try { [void]$_.CloseMainWindow() } catch { } }
+  foreach ($p in $procs) { try { [void]$p.WaitForExit(8000) } catch { } }
 
   $left = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
   if ($left.Count -gt 0) {
-    Write-Host '  仍有残留进程，再次强杀'
+    Write-Host '  正常关闭没退出，强制结束'
     $left | ForEach-Object { try { $_.Kill() } catch { } }
-    Start-Sleep -Seconds 3
+    foreach ($p in $left) { try { [void]$p.WaitForExit(15000) } catch { } }
   }
+
   $left = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
   if ($left.Count -gt 0) { throw ('游戏进程无法结束: ' + ($left.Id -join ',')) }
   Write-Host '  游戏已退出'
