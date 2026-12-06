@@ -1,0 +1,151 @@
+{
+ "ScheduleInfo": [
+  {
+   "GroupId": 9,
+   "StartTime": 1794960000000,
+   "EndTime": 1797465599000
+  },
+  {
+   "GroupId": 41,
+   "StartTime": 1795392000000,
+   "EndTime": 1798675199000
+  },
+  {
+   "GroupId": 43,
+   "StartTime": 1795478400000,
+   "EndTime": 1798675199000
+  },
+  {
+   "GroupId": 96,
+   "StartTime": 1796256000000,
+   "EndTime": 1797465599000
+  },
+  {
+   "GroupId": 97,
+   "StartTime": 1796256000000,
+   "EndTime": 1798675199000
+  },
+  {
+   "GroupId": 120,
+   "StartTime": 1796256000000,
+   "EndTime": 1798675199000
+  },
+  {
+   "GroupId": 119,
+   "StartTime": 1796256000000,
+   "EndTime": 1798675199000
+  },
+  {
+   "GroupId": 162,
+   "StartTime": 1795046400000,
+   "EndTime": 1797465599000
+  },
+  {
+   "GroupId": 59,
+   "StartTime": 1796860800000,
+   "EndTime": 1797465599000
+  },
+  {
+   "GroupId": 57,
+   "StartTime": 1796860800000,
+   "EndTime": 1797465599000
+  },
+  {
+   "GroupId": 58,
+   "StartTime": 1796256000000,
+   "EndTime": 1796860799000
+  },
+  {
+   "GroupId": 56,
+   "StartTime": 1796256000000,
+   "EndTime": 1796860799000
+  },
+  {
+   "GroupId": 167,
+   "StartTime": 1795046400000,
+   "EndTime": 1797465599000
+  },
+  {
+   "GroupId": 168,
+   "StartTime": 1795046400000,
+   "EndTime": 1797465599000
+  },
+  {
+   "GroupId": 185,
+   "StartTime": 1796256000000,
+   "EndTime": 1797465599000
+  },
+  {
+   "GroupId": 62,
+   "StartTime": 1796256000000,
+   "EndTime": 1798675199000
+  },
+  {
+   "GroupId": 51,
+   "StartTime": 1796256000000,
+   "EndTime": 1798675199000
+  },
+  {
+   "GroupId": 153,
+   "StartTime": 1796256000000,
+   "EndTime": 1798675199000
+  },
+  {
+   "GroupId": 181,
+   "StartTime": 1796256000000,
+   "EndTime": 1798675199000
+  },
+  {
+   "GroupId": 10006,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000
+  },
+  {
+   "GroupId": 1021,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000
+  },
+  {
+   "GroupId": 30013,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000
+  },
+  {
+   "GroupId": 30012,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000
+  },
+  {
+   "GroupId": 214,
+   "StartTime": 1796256000000,
+   "EndTime": 1798675199000
+  },
+  {
+   "GroupId": 215,
+   "StartTime": 1796256000000,
+   "EndTime": 1797465599000
+  },
+  {
+   "GroupId": 1009,
+   "StartTime": 1796256000000,
+   "EndTime": 1797465600000
+  }
+ ],
+ "StepUpScheduleInfo": [
+  {
+   "GroupId": 22,
+   "StartTime": 1795046400000,
+   "EndTime": 1797465599000
+  },
+  {
+   "GroupId": 32,
+   "StartTime": 1796256000000,
+   "EndTime": 1797465599000
+  },
+  {
+   "GroupId": 31,
+   "StartTime": 1796256000000,
+   "EndTime": 1798675199000
+  }
+ ]
+}

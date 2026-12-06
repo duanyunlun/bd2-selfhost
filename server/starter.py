@@ -1,0 +1,347 @@
+# -*- coding: utf-8 -*-
+"""官方"全新账号"内容（唯一权威来源：fixtures/JoinUser.json 的响应）。
+
+用途有两个：
+1. `tools/seed_fresh.py` 把这里的内容**拆成状态**写进 `state/player.json`；
+2. `JoinUser` 处理器据此**现场生成** `RewardInfoBundle`（不缓存整段响应字节）。
+
+注意区分：
+* 角色/服装/道具 → 落库成状态，之后所有读接口从状态生成；
+* `ViewItemInfo` → 只是"获得弹窗展示什么"的表现层，不落库；
+* `JoinTime/LoginDate` → 用当前时间；`OwnerIndex/UserKey` → 用我们自己的固定账号。
+"""
+from __future__ import annotations
+
+import json
+
+import os
+
+NAMES_TSV = os.path.join(os.path.expanduser("~"), "AppData", "LocalLow", "Gamfs",
+                         "BrownDust II", "bd2_offline", "char_names.tsv")
+QUEST_TABLE_DIR = r"D:\BD2SelfHost\analysis\export\common"
+SENTINEL = 18446744073677151616
+
+# 用 ObjectId 记录进度（而不是 Value）的任务条件类型（见 Define_QuestConditionType）
+OBJECT_ID_CONDITION_TYPES = {2, 5, 6, 9, 10, 16, 17, 18}
+
+# 官方 JoinUser 的 5 个初始角色（数据照抄样本，不要自己编）。
+# 注意：店长(99600)/贝拉(99500) 是 Type=2 的剧情角色，**没有可渲染的场上服装**
+# （CostumeNodeGroupTable 里没有 996000），放进 deck 会崩在 CostumeNodeGroupTable。
+STARTER_CHARS = [
+    {"char_inven": 553252076, "char_id": 6470, "hp": 264, "costume_inven": 627269960,
+     "costume_id": 64701},
+    {"char_inven": 553252077, "char_id": 6480, "hp": 181, "costume_inven": 627269963,
+     "costume_id": 64801},
+    {"char_inven": 553252078, "char_id": 6490, "hp": 164, "costume_inven": 627269964,
+     "costume_id": 64901},
+    {"char_inven": 553252079, "char_id": 6500, "hp": 160, "costume_inven": 627269965,
+     "costume_id": 65001},
+    {"char_inven": 553252080, "char_id": 6010, "hp": 7, "costume_inven": 627269966,
+     "costume_id": 60101},
+]
+
+# 官方 JoinUser 的 5 个初始角色（顺序即 JoinUser 顺序）；引导期场上主控由剧情演出接管。
+LEADER_CHAR = None
+
+# 新手引导阶段官方**没有队伍**：场上角色由剧情演出接管，不经过 DeckInfo。
+# 开关便于快速对比（True=空队伍；False=1 槽主控）。
+EMPTY_DECK = False
+
+# 引导阶段连角色都还没发放（官方只有演出角色）。True 时 CharInfo/CostumeInfo 为空。
+# 注意：客户端拿到空 DeckInfo 会自动从 CharInfo 补 5 人；所以要真的 0 队伍必须连 roster 也空。
+EMPTY_ROSTER = False
+
+# 队伍/野外队伍
+
+# 官方新账号的 6 个初始道具
+STARTER_ITEMS = [
+    {"Id": 101, "Type": 7, "Count": 1},
+    {"InvenIndex": 74616782, "Id": 27, "Type": 13, "Count": 1},
+    {"InvenIndex": 918793951, "Id": 1, "Type": 14, "Count": 1},
+    {"Id": 1, "Type": 25, "Count": 1},
+    {"Id": 181, "Type": 25, "Count": 1},
+    {"Type": 4, "Count": 10000},
+]
+
+# UserInfo 里"新账号"的槽位/上限类字段（数值取自官方 JoinUser 响应）
+STARTER_USER = {
+    "LastPlayPackId": 21,   # 序章在 pack 21
+    "InvenSlot": 100,
+    "StorageSlot": 100,
+    "EquipSlot": 500,
+    "EquipStorageSlot": 100,
+    "PresetSlot": 5,
+    "LevelReward": 1,
+    "NewbiePassStep": 1,
+    "MyRoomSlot": 9,
+    "TotalWarPresetSlot": 5,
+    "MonsterHuntPresetSlot": 5,
+    "GuildRaidPresetSlot": 5,
+    "ColosseumPresetSlot": 5,
+    "ColosseumApFree": 100,
+    "FishingFishInvenSlot": 30,
+    "FishingRodInvenSlot": 30,
+    "FishingItemInvenSlot": 200,
+    "DatingApFree": 3,
+    "EventApFree": 5,
+    "FreeTorchLightAp": 60,
+    "RogueLikeAp": 10,
+    "FishingMultiAp": 10,
+    "FriendshipApFree": 2,
+    "ReturnStatusEndTime": SENTINEL,
+    "OptimizeInfo": [
+        {"OptimizeValue": True},
+        {"OptimizeIndex": 2, "OptimizeValue": True, "OptimizeProperty": "10,1.5"},
+        {"OptimizeIndex": 3, "OptimizeValue": True},
+        {"OptimizeIndex": 4, "OptimizeValue": True},
+        {"OptimizeIndex": 5, "OptimizeValue": True, "OptimizeProperty": "30,3"},
+        {"OptimizeIndex": 6, "OptimizeValue": True, "OptimizeProperty": "5"},
+        {"OptimizeIndex": 8, "OptimizeValue": True, "OptimizeProperty": "0"},
+        {"OptimizeIndex": 9, "OptimizeValue": True},
+        {"OptimizeIndex": 10, "OptimizeValue": True},
+    ],
+}
+
+_names = None
+
+
+def char_names() -> dict[int, str]:
+    global _names
+    if _names is not None:
+        return _names
+    out: dict[int, str] = {}
+    try:
+        with open(NAMES_TSV, encoding="utf-8") as f:
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) >= 2 and parts[0].isdigit():
+                    out.setdefault(int(parts[0]), parts[1])
+    except Exception:
+        pass
+    _names = out
+    return out
+
+
+def starter_char_rows() -> list[dict]:
+    """CharInfo section 用的 CharDBInfo 列表（主控拉德尔 + 5 个 roster）。"""
+    if EMPTY_ROSTER:
+        return []
+    names = char_names()
+    rows = []
+    for c in STARTER_CHARS:
+        rows.append({
+            "InvenIndex": c["char_inven"],
+            "Id": c["char_id"],
+            "Hp": c["hp"],
+            "Level": 1,
+            "UseCostume": c["costume_inven"],
+            "TalentLevel": 1,
+            "SolidarityReward": 1,
+            "ExpiryTime": SENTINEL,
+            "ConnectPotentialCostume": c["char_id"] * 10 + 1,
+            "_name": names.get(c["char_id"], ""),
+        })
+    return rows
+
+
+def starter_costume_rows() -> list[dict]:
+    if EMPTY_ROSTER:
+        return []
+    return [{"InvenIndex": c["costume_inven"], "Id": c["costume_id"],
+             "UseChar": c["char_inven"], "Level": 1, "TimeValue": 0}
+            for c in STARTER_CHARS]
+
+
+def starter_item_rows() -> list[dict]:
+    return [dict(i) for i in STARTER_ITEMS]
+
+
+def starter_deck() -> list[dict]:
+    """队伍/野外队伍：引导阶段为空（空则客户端 SetChar(-1)，由剧情演出接管）。"""
+    if EMPTY_DECK:
+        return []
+    # 官方 FieldDeckInfo 顺序：威格(6010) → 比阿特丽丝(6500) → 莉兹内(6490) → 黎迪雅(6480) → 卡森(6470)
+    order = [6010, 6500, 6490, 6480, 6470]
+    by_id = {c["char_id"]: c for c in STARTER_CHARS}
+    return [{"CharInvenIndex": by_id[cid]["char_inven"], "Position": -1,
+             "Sequence": i + 1} for i, cid in enumerate(order)]
+
+
+def join_reward_bundle() -> dict:
+    """JoinUser 响应里的 RewardInfoBundle（现场生成，不落库）。"""
+    view = []
+    for c in STARTER_CHARS:
+        view.append({"Id": c["costume_id"], "Type": 11, "Count": 1})   # 服装
+        view.append({"Id": c["char_id"], "Type": 6, "Count": 1})       # 角色
+    for i in STARTER_ITEMS:
+        view.append({"Id": i.get("Id", 0), "Type": i.get("Type", 0),
+                     "Count": i.get("Count", 0)})
+    return {
+        "ItemInfo": starter_item_rows(),
+        "CharInfo": [dict(r) for r in starter_char_rows()],
+        "CostumeInfo": starter_costume_rows(),
+        "ViewItemInfo": view,
+    }
+
+def pack_quests(pack_id: int = 1) -> list[dict]:
+    """该卡带的全部任务（Id/PackId），Value=0、ObjectId 空。
+
+    数据来源：客户端本地表 QuestTable<packId>.jsonl（发包时导出）。
+    客户端 PackManager.Enter 会把这里的内容塞进当前包任务列表，
+    之后 GetCurrentPackQuest(id) 才查得到；缺条目就会 NRE。
+    """
+    path = os.path.join(QUEST_TABLE_DIR, f"QuestTable{pack_id}.jsonl")
+    rows = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                d = json.loads(line)
+                qid = int(d.get("Id") or 0)
+                if qid:
+                    rows.append({"Id": qid, "PackId": pack_id, "Value": 0})
+    except Exception as e:
+        print(f"[starter] QuestTable{pack_id} 读取失败: {e}")
+    return sorted(rows, key=lambda r: r["Id"])
+
+
+def quest_condition_type(pack_id: int, quest_id: int) -> int:
+    path = os.path.join(QUEST_TABLE_DIR, f"QuestTable{pack_id}.jsonl")
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                d = json.loads(line)
+                if int(d.get("Id") or 0) == quest_id:
+                    return int(d.get("ConditionType") or 0)
+    except Exception:
+        pass
+    return -1
+
+
+def first_quest_map(pack_id: int = 1) -> int:
+    f = first_quest(pack_id)
+    if not f:
+        return 1
+    for d in _quest_rows(pack_id):
+        if int(d["Id"]) == int(f["Id"]):
+            return int(d.get("MapId") or 1)
+    return 1
+
+
+def pack_in_game_base(pack_id: int = 1) -> dict:
+    """PackInGameInfo 初始状态：官方模板（地图/坐标/活跃区）+ 完整任务列表。"""
+    import protocol
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "templates", "PackInGameInfo.bin")
+    obj = {}
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+        if raw:
+            obj = protocol.decode("PackInGameInfoResponse", raw)
+    except Exception as e:
+        print(f"[starter] PackInGameInfo 模板解码失败: {e}")
+    # 只放"当前激活"的任务：官服此时通常 1 条；后续任务由 QuestClear 响应带下去
+    first = first_quest(pack_id)
+    obj["QuestInfo"] = [first] if first else []
+    # 序章起点：QuestTable pack1 第一条任务的 MapId=1（模板里的 MapId=4 是"屋里"，会跳过开场）。
+    # 这里给**合法 JSON**而不是空串——空串会被客户端反序列化成 null，后面直接 NRE。
+    import packdata
+    obj = packdata.sanitize(obj, pack_id, "PackInGameInfo")
+    obj["PackId"] = pack_id
+    obj["Position"] = json.dumps(
+        {"MapId": first_quest_map(pack_id),
+         "PlayerPosition": {"x": 0, "y": 0, "z": 0},
+         "ColleaguePositions": None}, separators=(",", ":"))
+    return obj
+
+def _quest_rows(pack_id: int = 1) -> list[dict]:
+    path = os.path.join(QUEST_TABLE_DIR, f"QuestTable{pack_id}.jsonl")
+    rows = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                d = json.loads(line)
+                if d.get("Id"):
+                    rows.append(d)
+    except Exception as e:
+        print(f"[starter] QuestTable{pack_id} 读取失败: {e}")
+    return rows
+
+
+def quest_chain(pack_id: int = 1) -> dict[int, int]:
+    """任务链：QuestTable 里的 NextQuestId 就是权威的下一步（94/99 条有值）。"""
+    chain = {}
+    for d in _quest_rows(pack_id):
+        nxt = d.get("NextQuestId")
+        if nxt:
+            chain[int(d["Id"])] = int(nxt)
+    return chain
+
+
+def first_quest(pack_id: int = 1) -> dict | None:
+    rows = _quest_rows(pack_id)
+    if not rows:
+        return None
+    # 有 PriorQuestId 的 = 不是首条；剩下里取 Id 最小的
+    has_prior = {int(d["Id"]) for d in rows if d.get("PriorQuestId")}
+    starts = [d for d in rows if int(d["Id"]) not in has_prior]
+    start = min(starts, key=lambda d: int(d["Id"])) if starts else min(rows, key=lambda d: int(d["Id"]))
+    return {"Id": int(start["Id"]), "PackId": pack_id, "Value": 0}
+
+
+def next_quest(pack_id: int, quest_id: int) -> dict | None:
+    nxt = quest_chain(pack_id).get(int(quest_id))
+    if not nxt:
+        return None
+    return {"Id": int(nxt), "PackId": pack_id, "Value": 0}
+
+def quest_rewards(pack_id: int, quest_id: int) -> list[dict]:
+    """该任务的奖励（来自 QuestTable 的 RewardType/Id/Count 1~4）。
+
+    返回 [{"Type": int, "Id": int, "Count": int}]；空列表表示表里没配奖励。
+    """
+    for d in _quest_rows(pack_id):
+        if int(d.get("Id") or 0) != int(quest_id):
+            continue
+        out = []
+        for suffix in ("", "1", "2", "3", "4"):
+            types = d.get("RewardType" + suffix) or []
+            ids = d.get("RewardId" + suffix) or []
+            counts = d.get("RewardCount" + suffix) or []
+            for t, i, c in zip(types, ids, counts):
+                if int(c or 0) > 0:
+                    out.append({"Type": int(t), "Id": int(i or 0), "Count": int(c)})
+        return out
+    return []
+
+def _node_group_costumes() -> set[int]:
+    path = os.path.join(QUEST_TABLE_DIR, "CostumeNodeGroupTable.jsonl")
+    ids = set()
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    d = json.loads(line)
+                    if d.get("Id"):
+                        ids.add(int(d["Id"]))
+    except Exception as e:
+        print(f"[starter] 读取 CostumeNodeGroupTable 失败: {e}")
+    return ids
+
+
+def validate_starter() -> None:
+    """启动自检：种子里的服装必须都能渲染（在 CostumeNodeGroupTable 里）。
+
+    店长(99600)/贝拉(99500) 就是踩过这个坑：Type=2 剧情角色没有场上服装，
+    放进 deck 会崩在 CostumeNodeGroupTable。
+    """
+    ids = _node_group_costumes()
+    if not ids:
+        print("[starter] 服装自检跳过（没读到 CostumeNodeGroupTable）")
+        return
+    rows = STARTER_CHARS
+    missing = [c["costume_id"] for c in rows if c["costume_id"] not in ids]
+    if missing:
+        raise RuntimeError(f"种子服装缺少渲染节点(CostumeNodeGroupTable): {missing}")
+    print(f"[starter] 服装自检通过: {len(rows)}/{len(rows)} "
+          f"(角色 {len(rows)} 个)")

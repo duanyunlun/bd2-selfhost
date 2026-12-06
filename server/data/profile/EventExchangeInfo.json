@@ -1,0 +1,187 @@
+{
+ "EventExchangeInfo": [
+  {
+   "EventUid": 1279,
+   "GroupId": 18,
+   "Page": 1,
+   "FreeResetTime": 946652400000
+  },
+  {
+   "EventUid": 1610,
+   "GroupId": 25,
+   "Page": 1,
+   "FreeResetTime": 946652400000
+  },
+  {
+   "EventUid": 1805,
+   "GroupId": 31,
+   "Page": 1,
+   "FreeResetTime": 946652400000
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Page": 1,
+   "KeyCount": 1,
+   "FreeResetTime": 946652400000
+  }
+ ],
+ "EventExchangeRewardInfo": [
+  {
+   "EventUid": 1279,
+   "GroupId": 18,
+   "Id": 3,
+   "Count": 1
+  },
+  {
+   "EventUid": 1279,
+   "GroupId": 18,
+   "Id": 4,
+   "Count": 1
+  },
+  {
+   "EventUid": 1610,
+   "GroupId": 25,
+   "Id": 4,
+   "Count": 1
+  },
+  {
+   "EventUid": 1610,
+   "GroupId": 25,
+   "Id": 5,
+   "Count": 1
+  },
+  {
+   "EventUid": 1805,
+   "GroupId": 31,
+   "Id": 3,
+   "Count": 1
+  },
+  {
+   "EventUid": 1805,
+   "GroupId": 31,
+   "Id": 4,
+   "Count": 1
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 1,
+   "Count": 5
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 2,
+   "Count": 1
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 3,
+   "Count": 1
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 4,
+   "Count": 1
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 5,
+   "Count": 2
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 6,
+   "Count": 5
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 7,
+   "Count": 5
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 8,
+   "Count": 5
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 9,
+   "Count": 5
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 10,
+   "Count": 4
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 11,
+   "Count": 2
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 12,
+   "Count": 10
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 13,
+   "Count": 6
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 14,
+   "Count": 15
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 15,
+   "Count": 8
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 16,
+   "Count": 8
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 17,
+   "Count": 12
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 18,
+   "Count": 10
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 19,
+   "Count": 10
+  },
+  {
+   "EventUid": 1806,
+   "GroupId": 30,
+   "Id": 20,
+   "Count": 5
+  }
+ ]
+}

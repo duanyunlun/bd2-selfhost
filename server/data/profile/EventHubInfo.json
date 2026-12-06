@@ -1,0 +1,116 @@
+{
+ "EventHubInfo": [
+  {
+   "Uid": 80,
+   "HubId": 63,
+   "StartTime": 1795046400000,
+   "PlayEndTime": 1796255999000,
+   "EndTime": 1797465599000,
+   "SettingInfo": [
+    {
+     "Slot": 1,
+     "HubContentType": 2,
+     "EventUid": [
+      1778
+     ]
+    },
+    {
+     "Slot": 2,
+     "HubContentType": 2,
+     "EventUid": [
+      1779
+     ]
+    },
+    {
+     "Slot": 4,
+     "HubContentType": 3,
+     "EventUid": [
+      84
+     ]
+    },
+    {
+     "Slot": 6,
+     "HubContentType": 9,
+     "EventUid": [
+      1780
+     ]
+    },
+    {
+     "Slot": 7,
+     "HubContentType": 8,
+     "EventUid": [
+      1781
+     ]
+    },
+    {
+     "Slot": 12,
+     "HubContentType": 15,
+     "EventUid": [
+      1782,
+      1783,
+      1784,
+      1785,
+      1786,
+      1787
+     ]
+    }
+   ]
+  },
+  {
+   "Uid": 81,
+   "HubId": 64,
+   "StartTime": 1796256000000,
+   "PlayEndTime": 1797465599000,
+   "EndTime": 1798675199000,
+   "SettingInfo": [
+    {
+     "Slot": 1,
+     "HubContentType": 2,
+     "EventUid": [
+      1837
+     ]
+    },
+    {
+     "Slot": 2,
+     "HubContentType": 2,
+     "EventUid": [
+      1838
+     ]
+    },
+    {
+     "Slot": 4,
+     "HubContentType": 3,
+     "EventUid": [
+      85
+     ]
+    },
+    {
+     "Slot": 6,
+     "HubContentType": 9,
+     "EventUid": [
+      1828
+     ]
+    },
+    {
+     "Slot": 7,
+     "HubContentType": 8,
+     "EventUid": [
+      1829
+     ]
+    },
+    {
+     "Slot": 12,
+     "HubContentType": 15,
+     "EventUid": [
+      1830,
+      1831,
+      1832,
+      1833,
+      1834,
+      1835
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,68 @@
+{
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8443,
+    "tls": false,
+    "region": 1,
+    "chat_address": ""
+  },
+  "public": {
+    "base_url": "https://mt.bd2.pmang.cloud/",
+    "cdn_url": "https://dl.bd2.pmang.cloud/ServerData",
+    "gamedata_url": "https://dl.bd2.pmang.cloud/GameData"
+  },
+  "cdn": {
+    "version": "20261202213817",
+    "version_sd": "20261202213817",
+    "resolution": "HD",
+    "gamedata_version": "20261204161831",
+    "root_dir": "D:\\BD2SelfHost\\cdn\\official",
+    "gamedata_root_dir": "gamedata",
+    "mirror_version": "20261202213817"
+  },
+  "market": {
+    "type": 6,
+    "client_version": "2.40.16",
+    "language": 5,
+    "country": "CN"
+  },
+  "auth": {
+    "auto_join": true,
+    "owner_index": 32000001,
+    "user_id": "Guest_32000001",
+    "user_key": "0123456789abcdef0123456789abcdef",
+    "needs_age_verification": false
+  },
+  "gacha": {
+    "enabled": false
+  },
+  "shop": {
+    "enabled": false
+  },
+  "progress": {
+    "unlock_all": true
+  },
+  "admin": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 8899
+  },
+  "notice": {
+    "mode": "template"
+  },
+  "battle": {
+    "random_seed": 123456789
+  },
+  "logging": {
+    "dir": "logs",
+    "record_bodies": true
+  },
+  "state": {
+    "mode": "fresh",
+    "fresh": {
+      "gold": 0,
+      "jewelry": 0,
+      "level": 1
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+ "EquipInfo": {
+  "InvenIndex": 6159665929,
+  "UseChar": 551406371,
+  "BaseInfo": {
+   "Id": 10010,
+   "Level": 9,
+   "MainOption": [
+    {
+     "GroupId": 1010010,
+     "Id": 3
+    }
+   ],
+   "SubOption": [
+    {
+     "GroupId": 10000,
+     "Id": 9
+    },
+    {
+     "GroupId": 10000,
+     "Id": 10
+    },
+    {
+     "GroupId": 10000,
+     "Id": 4
+    }
+   ],
+   "PrivateOption": {},
+   "Rank": [
+    2,
+    2,
+    2
+   ]
+  }
+ },
+ "CharInfo": {
+  "InvenIndex": 551406371,
+  "Id": 21,
+  "Hp": 786,
+  "Level": 33,
+  "Exp": 165,
+  "UseCostume": 625510326,
+  "TalentLevel": 1,
+  "TalentExp": 1,
+  "SolidarityReward": 1,
+  "ExpiryTime": 18446744073677151616,
+  "ConnectPotentialCostume": 202
+ },
+ "ResultType": 6,
+ "TryCount": 5,
+ "ConsumeItemInfo": [
+  {
+   "Type": 4,
+   "Count": 155
+  }
+ ],
+ "UpgradeUsedGold": 155
+}

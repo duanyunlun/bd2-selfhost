@@ -1,0 +1,14 @@
+{
+ "RewardInfoBundle": {
+  "ItemInfo": [
+   {
+    "Type": 3,
+    "Count": 400
+   },
+   {
+    "Type": 4,
+    "Count": 6000
+   }
+  ]
+ }
+}

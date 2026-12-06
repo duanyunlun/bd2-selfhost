@@ -1,0 +1,80 @@
+{
+ "PassInfo": [
+  {
+   "Id": 1
+  },
+  {
+   "Id": 35
+  },
+  {
+   "Id": 36
+  },
+  {
+   "Id": 37
+  },
+  {
+   "Id": 76,
+   "Exp": 120
+  },
+  {
+   "Id": 77
+  },
+  {
+   "Id": 78
+  },
+  {
+   "Id": 79
+  },
+  {
+   "Id": 80
+  },
+  {
+   "Id": 81
+  },
+  {
+   "Id": 82
+  },
+  {
+   "Id": 83
+  },
+  {
+   "Id": 148,
+   "Exp": 70
+  },
+  {
+   "Id": 149,
+   "Exp": 85
+  },
+  {
+   "Id": 150,
+   "Exp": 85
+  }
+ ],
+ "PassRewardInfo": [
+  {
+   "PassId": 76,
+   "Id": 1,
+   "Basic": true
+  },
+  {
+   "PassId": 76,
+   "Id": 2,
+   "Basic": true
+  },
+  {
+   "PassId": 148,
+   "Id": 1,
+   "Basic": true
+  },
+  {
+   "PassId": 149,
+   "Id": 1,
+   "Basic": true
+  },
+  {
+   "PassId": 150,
+   "Id": 1,
+   "Basic": true
+  }
+ ]
+}

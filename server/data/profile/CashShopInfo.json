@@ -1,0 +1,336 @@
+{
+ "ProductInfo": [
+  {
+   "GroupId": 310001,
+   "Id": 76,
+   "StartTime": 1714003200000,
+   "EndTime": 4102444800000,
+   "EndDelayMinutes": 3,
+   "EventIndex": 164
+  },
+  {
+   "GroupId": 310001,
+   "Id": 77,
+   "StartTime": 1714003200000,
+   "EndTime": 4102444800000,
+   "EndDelayMinutes": 5,
+   "EventIndex": 165
+  },
+  {
+   "GroupId": 310001,
+   "Id": 160,
+   "StartTime": 1734393600000,
+   "EndTime": 7289621999000,
+   "EndDelayMinutes": 5,
+   "EventIndex": 354
+  },
+  {
+   "GroupId": 310001,
+   "Id": 159,
+   "StartTime": 1734393600000,
+   "EndTime": 7289621999000,
+   "EndDelayMinutes": 5,
+   "EventIndex": 355
+  },
+  {
+   "GroupId": 310001,
+   "Id": 158,
+   "StartTime": 1734393600000,
+   "EndTime": 7289621999000,
+   "EndDelayMinutes": 5,
+   "EventIndex": 356
+  },
+  {
+   "GroupId": 310001,
+   "Id": 293,
+   "StartTime": 1757548800000,
+   "EndTime": 7289621999000,
+   "EndDelayMinutes": 5,
+   "EventIndex": 618
+  },
+  {
+   "GroupId": 310001,
+   "Id": 292,
+   "StartTime": 1757548800000,
+   "EndTime": 7289621999000,
+   "EndDelayMinutes": 5,
+   "EventIndex": 619
+  },
+  {
+   "GroupId": 310001,
+   "Id": 291,
+   "StartTime": 1757548800000,
+   "EndTime": 7289621999000,
+   "EndDelayMinutes": 5,
+   "EventIndex": 620
+  },
+  {
+   "GroupId": 310001,
+   "Id": 302,
+   "StartTime": 1758758400000,
+   "EndTime": 7289621999000,
+   "EndDelayMinutes": 5,
+   "EventIndex": 649
+  },
+  {
+   "GroupId": 310001,
+   "Id": 301,
+   "StartTime": 1758758400000,
+   "EndTime": 7289621999000,
+   "EndDelayMinutes": 5,
+   "EventIndex": 650
+  },
+  {
+   "GroupId": 310001,
+   "Id": 346,
+   "StartTime": 1772775300000,
+   "EndTime": 1798675199000,
+   "EndDelayMinutes": 5,
+   "EventIndex": 745
+  },
+  {
+   "GroupId": 310001,
+   "Id": 419,
+   "StartTime": 1774483200000,
+   "EndTime": 253377331199000,
+   "EndDelayMinutes": 5,
+   "EventIndex": 930
+  },
+  {
+   "GroupId": 310001,
+   "Id": 418,
+   "StartTime": 1774483200000,
+   "EndTime": 253374911999000,
+   "EndDelayMinutes": 5,
+   "EventIndex": 931
+  },
+  {
+   "GroupId": 310001,
+   "Id": 431,
+   "StartTime": 1779753600000,
+   "EndTime": 1874534399000,
+   "EventIndex": 937
+  },
+  {
+   "GroupId": 310001,
+   "Id": 445,
+   "StartTime": 1779753600000,
+   "EndTime": 1906070399000,
+   "EventIndex": 997
+  },
+  {
+   "GroupId": 310001,
+   "Id": 446,
+   "StartTime": 1779753600000,
+   "EndTime": 1937606399000,
+   "EventIndex": 998
+  },
+  {
+   "GroupId": 310001,
+   "Id": 447,
+   "StartTime": 1779753600000,
+   "EndTime": 1919635199000,
+   "EventIndex": 999
+  },
+  {
+   "GroupId": 310001,
+   "Id": 488,
+   "StartTime": 1785369600000,
+   "EndTime": 1798675199000,
+   "EndDelayMinutes": 5,
+   "EventIndex": 1109
+  },
+  {
+   "GroupId": 310001,
+   "Id": 544,
+   "StartTime": 1794960000000,
+   "EndTime": 1797465599000,
+   "EventIndex": 1234
+  },
+  {
+   "GroupId": 310001,
+   "Id": 545,
+   "StartTime": 1794960000000,
+   "EndTime": 1797465599000,
+   "EventIndex": 1235
+  },
+  {
+   "GroupId": 500001,
+   "Id": 377,
+   "StartTime": 1794960000000,
+   "EndTime": 1797465599000,
+   "EventIndex": 1252
+  },
+  {
+   "GroupId": 600001,
+   "Id": 78,
+   "StartTime": 1794960000000,
+   "EndTime": 1797465599000,
+   "EventIndex": 1256
+  },
+  {
+   "GroupId": 1200001,
+   "Id": 34,
+   "StartTime": 1794960000000,
+   "EndTime": 1797465599000,
+   "EventIndex": 1257
+  },
+  {
+   "GroupId": 310001,
+   "Id": 553,
+   "StartTime": 1796256000000,
+   "EndTime": 1797465599000,
+   "EventIndex": 1258
+  },
+  {
+   "GroupId": 310001,
+   "Id": 554,
+   "StartTime": 1796256000000,
+   "EndTime": 1797465599000,
+   "EventIndex": 1259
+  },
+  {
+   "GroupId": 310001,
+   "Id": 555,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000,
+   "EventIndex": 1260
+  },
+  {
+   "GroupId": 310001,
+   "Id": 556,
+   "StartTime": 1796256000000,
+   "EndTime": 1798675199000,
+   "EventIndex": 1261
+  },
+  {
+   "GroupId": 310001,
+   "Id": 557,
+   "StartTime": 1796256000000,
+   "EndTime": 1799884799000,
+   "EventIndex": 1262
+  },
+  {
+   "GroupId": 310001,
+   "Id": 558,
+   "StartTime": 1796256000000,
+   "EndTime": 1798675199000,
+   "EventIndex": 1263
+  },
+  {
+   "GroupId": 310001,
+   "Id": 559,
+   "StartTime": 1796256000000,
+   "EndTime": 1797465599000,
+   "EventIndex": 1264
+  },
+  {
+   "GroupId": 310001,
+   "Id": 560,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000,
+   "EventIndex": 1265
+  },
+  {
+   "GroupId": 310001,
+   "Id": 561,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000,
+   "EventIndex": 1266
+  },
+  {
+   "GroupId": 310001,
+   "Id": 562,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000,
+   "EventIndex": 1267
+  },
+  {
+   "GroupId": 350001,
+   "Id": 1600018,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000,
+   "EventIndex": 1268
+  },
+  {
+   "GroupId": 350001,
+   "Id": 1600019,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000,
+   "EventIndex": 1269
+  },
+  {
+   "GroupId": 500001,
+   "Id": 381,
+   "StartTime": 1796256000000,
+   "EndTime": 1797465599000,
+   "EventIndex": 1270
+  },
+  {
+   "GroupId": 500001,
+   "Id": 382,
+   "StartTime": 1796256000000,
+   "EndTime": 1797465599000,
+   "EventIndex": 1271
+  },
+  {
+   "GroupId": 500001,
+   "Id": 383,
+   "StartTime": 1796256000000,
+   "EndTime": 1797465599000,
+   "EventIndex": 1272
+  },
+  {
+   "GroupId": 500001,
+   "Id": 384,
+   "StartTime": 1796256000000,
+   "EndTime": 1797465599000,
+   "EventIndex": 1273
+  },
+  {
+   "GroupId": 600001,
+   "Id": 80,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000,
+   "EventIndex": 1274
+  },
+  {
+   "GroupId": 1100001,
+   "Id": 9100041,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000,
+   "EventIndex": 1275
+  },
+  {
+   "GroupId": 1500001,
+   "Id": 9100045,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000,
+   "EventIndex": 1276
+  },
+  {
+   "GroupId": 1900001,
+   "Id": 2,
+   "StartTime": 1796256000000,
+   "EndTime": 1801094399000,
+   "EventIndex": 1277
+  },
+  {
+   "GroupId": 1910001,
+   "Id": 1,
+   "StartTime": 1796256000000,
+   "EndTime": 1798675199000,
+   "EventIndex": 1278
+  },
+  {
+   "GroupId": 310001,
+   "Id": 233,
+   "StartTime": 1796339886000,
+   "EndTime": 1796599086000,
+   "EndDelayMinutes": 10
+  }
+ ],
+ "DailyResetTime": 1796428800000,
+ "WeeklyResetTime": 1796601600000,
+ "MonthlyResetTime": 1798761600000
+}

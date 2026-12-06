@@ -1,0 +1,270 @@
+{
+ "RewardInfoBundle": {
+  "ItemInfo": [
+   {
+    "Type": 20,
+    "Count": 2,
+    "SortId": 2
+   },
+   {
+    "Type": 20,
+    "Count": 2,
+    "SortId": 3
+   },
+   {
+    "Type": 20,
+    "Count": 2,
+    "SortId": 4
+   },
+   {
+    "Type": 20,
+    "Count": 2,
+    "SortId": 5
+   },
+   {
+    "Type": 20,
+    "Count": 2,
+    "SortId": 6
+   },
+   {
+    "Type": 20,
+    "Count": 2,
+    "SortId": 7
+   },
+   {
+    "Type": 20,
+    "Count": 2,
+    "SortId": 8
+   },
+   {
+    "Type": 20,
+    "Count": 2,
+    "SortId": 9
+   }
+  ],
+  "CharInfo": [
+   {
+    "InvenIndex": 551438284,
+    "Id": 400,
+    "Hp": 99,
+    "Level": 1,
+    "UseCostume": 625552106,
+    "TalentLevel": 1,
+    "SolidarityReward": 1,
+    "ExpiryTime": 18446744073677151616,
+    "PictorialbookInfo": [
+     {
+      "Id": 1,
+      "GroupId": 78
+     }
+    ],
+    "ConnectPotentialCostume": 4002
+   }
+  ],
+  "CostumeInfo": [
+   {
+    "InvenIndex": 625552106,
+    "Id": 4002,
+    "UseChar": 551438284,
+    "PictorialbookInfo": [
+     {
+      "Id": 7,
+      "GroupId": 164
+     }
+    ],
+    "SortId": 1,
+    "TimeValue": 1796382203419
+   }
+  ],
+  "ViewItemInfo": [
+   {
+    "Id": 63401,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Id": 4002,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Id": 400,
+    "Type": 6,
+    "Count": 1
+   },
+   {
+    "Id": 64801,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Type": 20,
+    "Count": 2
+   },
+   {
+    "Id": 1401,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Type": 20,
+    "Count": 2
+   },
+   {
+    "Id": 65001,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Type": 20,
+    "Count": 2
+   },
+   {
+    "Id": 901,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Type": 20,
+    "Count": 2
+   },
+   {
+    "Id": 62801,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Type": 20,
+    "Count": 2
+   },
+   {
+    "Id": 64801,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Type": 20,
+    "Count": 2
+   },
+   {
+    "Id": 64801,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Type": 20,
+    "Count": 2
+   },
+   {
+    "Id": 1401,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Type": 20,
+    "Count": 2
+   }
+  ],
+  "ItemAutoExchangeInfo": [
+   {
+    "OriginalItemType": 11,
+    "OriginalItemId": 64801,
+    "OriginalItemCount": 1,
+    "ExchangeItemType": 20,
+    "ExchangeItemCount": 2,
+    "SortId": 2
+   },
+   {
+    "OriginalItemType": 11,
+    "OriginalItemId": 1401,
+    "OriginalItemCount": 1,
+    "ExchangeItemType": 20,
+    "ExchangeItemCount": 2,
+    "SortId": 3
+   },
+   {
+    "OriginalItemType": 11,
+    "OriginalItemId": 65001,
+    "OriginalItemCount": 1,
+    "ExchangeItemType": 20,
+    "ExchangeItemCount": 2,
+    "SortId": 4
+   },
+   {
+    "OriginalItemType": 11,
+    "OriginalItemId": 901,
+    "OriginalItemCount": 1,
+    "ExchangeItemType": 20,
+    "ExchangeItemCount": 2,
+    "SortId": 5
+   },
+   {
+    "OriginalItemType": 11,
+    "OriginalItemId": 62801,
+    "OriginalItemCount": 1,
+    "ExchangeItemType": 20,
+    "ExchangeItemCount": 2,
+    "SortId": 6
+   },
+   {
+    "OriginalItemType": 11,
+    "OriginalItemId": 64801,
+    "OriginalItemCount": 1,
+    "ExchangeItemType": 20,
+    "ExchangeItemCount": 2,
+    "SortId": 7
+   },
+   {
+    "OriginalItemType": 11,
+    "OriginalItemId": 64801,
+    "OriginalItemCount": 1,
+    "ExchangeItemType": 20,
+    "ExchangeItemCount": 2,
+    "SortId": 8
+   },
+   {
+    "OriginalItemType": 11,
+    "OriginalItemId": 1401,
+    "OriginalItemCount": 1,
+    "ExchangeItemType": 20,
+    "ExchangeItemCount": 2,
+    "SortId": 9
+   }
+  ],
+  "ItemAutoUpgradeInfo": [
+   {
+    "InvenIndex": 625531861,
+    "ItemType": 11,
+    "ItemId": 63401,
+    "BeforeLevel": 3,
+    "AfterLevel": 4
+   }
+  ]
+ },
+ "GetPoint": 10,
+ "GachaFixedInfo": [
+  {
+   "FixedId": 1,
+   "Count": 8,
+   "ApplySortId": 18446744073709551615
+  },
+  {
+   "FixedId": 1,
+   "Type": 1,
+   "Count": 8,
+   "ApplySortId": 1
+  },
+  {
+   "FixedId": 1,
+   "Type": 2,
+   "Count": 1,
+   "ApplySortId": 18446744073709551615
+  },
+  {
+   "FixedId": 1,
+   "Type": 3,
+   "Count": 1,
+   "ApplySortId": 18446744073709551615
+  }
+ ]
+}

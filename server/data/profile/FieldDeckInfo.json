@@ -1,0 +1,29 @@
+{
+ "FieldDeckInfo": [
+  {
+   "Sequence": 1,
+   "CharInvenIndex": 551008407,
+   "CostumeInvenIndex": 625106430
+  },
+  {
+   "Sequence": 2,
+   "CharInvenIndex": 551008406,
+   "CostumeInvenIndex": 625106429
+  },
+  {
+   "Sequence": 3,
+   "CharInvenIndex": 551008405,
+   "CostumeInvenIndex": 625106428
+  },
+  {
+   "Sequence": 4,
+   "CharInvenIndex": 551008404,
+   "CostumeInvenIndex": 625106427
+  },
+  {
+   "Sequence": 5,
+   "CharInvenIndex": 551008402,
+   "CostumeInvenIndex": 625106425
+  }
+ ]
+}

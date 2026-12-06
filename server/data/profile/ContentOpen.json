@@ -1,0 +1,19 @@
+{
+ "RewardInfoBundle": {
+  "ItemInfo": [
+   {
+    "Id": 42,
+    "Type": 19,
+    "Count": 1,
+    "ExpiryTime": 18446744073677151616
+   }
+  ],
+  "ViewItemInfo": [
+   {
+    "Id": 42,
+    "Type": 19,
+    "Count": 1
+   }
+  ]
+ }
+}

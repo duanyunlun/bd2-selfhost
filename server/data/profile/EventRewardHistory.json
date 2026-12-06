@@ -1,0 +1,28 @@
+{
+ "HistoryInfo": [
+  {
+   "EventScheduleId": 1,
+   "EventGroupId": 1,
+   "RewardId": [
+    1,
+    2
+   ]
+  },
+  {
+   "EventScheduleId": 1797,
+   "EventGroupId": 121,
+   "RewardId": [
+    1,
+    2
+   ]
+  },
+  {
+   "EventScheduleId": 1798,
+   "EventGroupId": 120,
+   "RewardId": [
+    1,
+    2
+   ]
+  }
+ ]
+}

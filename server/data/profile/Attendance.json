@@ -1,0 +1,29 @@
+{
+ "AttendanceAlwaysInfo": [
+  {
+   "EventScheduleId": 1,
+   "AttendanceGroupId": 1,
+   "AttendanceCount": 2
+  },
+  {
+   "EventScheduleId": 1797,
+   "AttendanceGroupId": 121,
+   "AttendanceCount": 2
+  },
+  {
+   "EventScheduleId": 1798,
+   "AttendanceGroupId": 120,
+   "AttendanceCount": 2
+  }
+ ],
+ "LoginPassPackageInfo": [
+  {
+   "GroupId": 1600018,
+   "Id": 2
+  },
+  {
+   "GroupId": 1600019,
+   "Id": 2
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "InfoList": [
+  {
+   "GameServerInfo": "https://api.bd2.pmang.cloud/",
+   "CdnInfo": "https://dl.bd2.pmang.cloud/ServerData",
+   "LogServerInfo": "https://loki.bd2.pmang.cloud/loki/api/v1/push",
+   "CharServerInfo": "chat.bd2.pmang.cloud:38501",
+   "CouponWebInfo": "https://redeem.bd2.pmang.cloud/bd2/index.html",
+   "GameDataInfo": "https://dl.bd2.pmang.cloud/GameData",
+   "GameDataVersion": "20261204161831"
+  }
+ ]
+}

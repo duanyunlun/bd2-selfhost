@@ -1,0 +1,158 @@
+{
+ "MailInfo": [
+  {
+   "InvenIndex": 14066508094,
+   "Type": 2,
+   "TitleText": "12月3日（週四）定期维护补偿支付",
+   "MessageText": "补偿已支付，造成不便敬请见谅，谢谢您的耐心等待。",
+   "ItemType": [
+    3
+   ],
+   "ItemId": [
+    0
+   ],
+   "ItemCount": [
+    1200
+   ],
+   "IsOpen": true,
+   "OpenTime": 1796340107000,
+   "CreateTime": 1796339887000,
+   "HistoryDeleteTime": 1798932107000
+  },
+  {
+   "InvenIndex": 14066508093,
+   "Type": 2,
+   "TitleText": "Live直播惊喜礼物送达",
+   "MessageText": "感谢大家收看《棕色尘埃2》的直播",
+   "ItemType": [
+    8,
+    8,
+    3,
+    8,
+    8
+   ],
+   "ItemId": [
+    1000,
+    17,
+    0,
+    10,
+    710
+   ],
+   "ItemCount": [
+    30,
+    1440,
+    2000,
+    350000,
+    100
+   ],
+   "IsOpen": true,
+   "OpenTime": 1796340107000,
+   "CreateTime": 1796339887000,
+   "HistoryDeleteTime": 1798932107000
+  },
+  {
+   "InvenIndex": 14066508091,
+   "Type": 2,
+   "TitleText": "永远的吉祥物尤里尊爵不凡造型幸运抽抽乐开始！",
+   "MessageText": "将赠送可获得尤里尊爵不凡造型的幸运抽抽乐券！\n从游戏内信箱中收到后，务必在活动期间内使用",
+   "ItemType": [
+    8
+   ],
+   "ItemId": [
+    4013
+   ],
+   "ItemCount": [
+    2
+   ],
+   "IsOpen": true,
+   "OpenTime": 1796340107000,
+   "CreateTime": 1796339887000,
+   "HistoryDeleteTime": 1798932107000
+  },
+  {
+   "InvenIndex": 14066508090,
+   "Type": 2,
+   "TitleText": "神秘兔女郎杰尼斯  尊爵不凡造型幸运抽抽乐开跑！",
+   "MessageText": "将赠送可获得 神秘兔女郎杰尼斯  尊爵不凡造型的幸运抽抽乐券！\n请于收取邮件后，务必记得在期限内使用喔！",
+   "ItemType": [
+    8
+   ],
+   "ItemId": [
+    4009
+   ],
+   "ItemCount": [
+    2
+   ],
+   "IsOpen": true,
+   "OpenTime": 1796340107000,
+   "CreateTime": 1796339887000,
+   "HistoryDeleteTime": 1798932107000
+  },
+  {
+   "InvenIndex": 14066508089,
+   "Type": 2,
+   "TitleText": "Special Reward for New Users",
+   "MessageText": "Your reward has arrived.",
+   "ItemType": [
+    8,
+    8,
+    8,
+    8,
+    8
+   ],
+   "ItemId": [
+    1000,
+    1000,
+    1003,
+    1003,
+    1004
+   ],
+   "ItemCount": [
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "IsOpen": true,
+   "OpenTime": 1796340107000,
+   "CreateTime": 1796339887000,
+   "HistoryDeleteTime": 1798932107000
+  },
+  {
+   "InvenIndex": 14066508088,
+   "Type": 2,
+   "TitleText": "Special Reward for New Users",
+   "MessageText": "Your reward has arrived.",
+   "ItemType": [
+    3,
+    8,
+    3,
+    8,
+    3,
+    8
+   ],
+   "ItemId": [
+    0,
+    1000,
+    0,
+    1000,
+    0,
+    1000
+   ],
+   "ItemCount": [
+    800,
+    2,
+    400,
+    1,
+    400,
+    1
+   ],
+   "IsOpen": true,
+   "OpenTime": 1796340107000,
+   "CreateTime": 1796339887000,
+   "HistoryDeleteTime": 1798932107000
+  }
+ ],
+ "TotalCount": 26
+}

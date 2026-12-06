@@ -1,0 +1,22 @@
+{
+ "PackInfo": [
+  {
+   "Id": 1,
+   "ClearQuestCount": 20,
+   "IsBuy": true
+  },
+  {
+   "Id": 21,
+   "ClearQuestCount": 1,
+   "IsBuy": true
+  },
+  {
+   "Id": 11012,
+   "IsBuy": true
+  },
+  {
+   "Id": 3007
+  }
+ ],
+ "SquareSceneId": 1
+}

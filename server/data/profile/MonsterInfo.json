@@ -1,0 +1,34 @@
+{
+ "MonsterInfo": [
+  {
+   "MonsterId": 4001,
+   "RespawnTime": 1796601600000,
+   "GroupId": 6,
+   "ActiveFlag": true
+  },
+  {
+   "MonsterId": 4002,
+   "RespawnTime": 1795996800000,
+   "GroupId": 6,
+   "ActiveFlag": true
+  },
+  {
+   "MonsterId": 4003,
+   "RespawnTime": 1795996800000,
+   "GroupId": 6,
+   "ActiveFlag": true
+  },
+  {
+   "MonsterId": 4004,
+   "RespawnTime": 1795996800000,
+   "GroupId": 6,
+   "ActiveFlag": true
+  },
+  {
+   "MonsterId": 4005,
+   "RespawnTime": 1795996800000,
+   "GroupId": 6,
+   "ActiveFlag": true
+  }
+ ]
+}

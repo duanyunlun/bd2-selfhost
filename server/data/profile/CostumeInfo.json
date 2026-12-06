@@ -1,0 +1,316 @@
+{
+ "CostumeInfo": [
+  {
+   "InvenIndex": 625106425,
+   "Id": 64701,
+   "Level": 5,
+   "UseChar": 551008402,
+   "TimeValue": 1796339886000
+  },
+  {
+   "InvenIndex": 625106427,
+   "Id": 64801,
+   "Level": 5,
+   "UseChar": 551008404,
+   "TimeValue": 1796339886000
+  },
+  {
+   "InvenIndex": 625106428,
+   "Id": 64901,
+   "Level": 5,
+   "UseChar": 551008405,
+   "TimeValue": 1796339886000
+  },
+  {
+   "InvenIndex": 625106429,
+   "Id": 65001,
+   "Level": 5,
+   "UseChar": 551008406,
+   "TimeValue": 1796339886000
+  },
+  {
+   "InvenIndex": 625106430,
+   "Id": 60101,
+   "Level": 5,
+   "UseChar": 551008407,
+   "TimeValue": 1796339886000
+  },
+  {
+   "InvenIndex": 625107685,
+   "Id": 3303,
+   "UseChar": 551009263,
+   "TimeValue": 1796340106000
+  },
+  {
+   "InvenIndex": 625255227,
+   "Id": 3001,
+   "Level": 2,
+   "UseChar": 551161169,
+   "TimeValue": 1796358474000
+  },
+  {
+   "InvenIndex": 625259012,
+   "Id": 101,
+   "UseChar": 551165008,
+   "TimeValue": 1796358831000
+  },
+  {
+   "InvenIndex": 625510326,
+   "Id": 202,
+   "UseChar": 0,
+   "PotentialId": [
+    1,
+    2
+   ],
+   "TimeValue": 1796379067000
+  },
+  {
+   "InvenIndex": 625523489,
+   "Id": 201,
+   "UseChar": 551406371,
+   "PotentialId": [
+    1,
+    2
+   ],
+   "TimeValue": 1796380085000
+  },
+  {
+   "InvenIndex": 625529825,
+   "Id": 60601,
+   "UseChar": 551420844,
+   "TimeValue": 1796380579000
+  },
+  {
+   "InvenIndex": 625529827,
+   "Id": 62001,
+   "Level": 3,
+   "UseChar": 551420846,
+   "TimeValue": 1796380579000
+  },
+  {
+   "InvenIndex": 625529830,
+   "Id": 62501,
+   "Level": 5,
+   "UseChar": 551420848,
+   "TimeValue": 1796380579000
+  },
+  {
+   "InvenIndex": 625531247,
+   "Id": 1401,
+   "Level": 5,
+   "UseChar": 551421945,
+   "TimeValue": 1796380692000
+  },
+  {
+   "InvenIndex": 625531249,
+   "Id": 63001,
+   "Level": 5,
+   "UseChar": 551421947,
+   "TimeValue": 1796380692000
+  },
+  {
+   "InvenIndex": 625531253,
+   "Id": 60701,
+   "UseChar": 551421951,
+   "TimeValue": 1796380692000
+  },
+  {
+   "InvenIndex": 625531257,
+   "Id": 66801,
+   "UseChar": 551421954,
+   "TimeValue": 1796380692000
+  },
+  {
+   "InvenIndex": 625531445,
+   "Id": 62701,
+   "Level": 1,
+   "UseChar": 551422086,
+   "TimeValue": 1796380704000
+  },
+  {
+   "InvenIndex": 625531446,
+   "Id": 60102,
+   "Level": 5,
+   "UseChar": 0,
+   "TimeValue": 1796380704000
+  },
+  {
+   "InvenIndex": 625531449,
+   "Id": 62601,
+   "Level": 5,
+   "UseChar": 551422088,
+   "TimeValue": 1796380704000
+  },
+  {
+   "InvenIndex": 625531450,
+   "Id": 901,
+   "Level": 5,
+   "UseChar": 551422089,
+   "TimeValue": 1796380704000
+  },
+  {
+   "InvenIndex": 625531504,
+   "Id": 61901,
+   "Level": 2,
+   "UseChar": 551422113,
+   "TimeValue": 1796380708000
+  },
+  {
+   "InvenIndex": 625531506,
+   "Id": 3101,
+   "Level": 1,
+   "UseChar": 551422115,
+   "TimeValue": 1796380708000
+  },
+  {
+   "InvenIndex": 625531598,
+   "Id": 62702,
+   "Level": 3,
+   "UseChar": 0,
+   "TimeValue": 1796380712000
+  },
+  {
+   "InvenIndex": 625531599,
+   "Id": 804,
+   "UseChar": 551422172,
+   "PotentialId": [
+    1,
+    2
+   ],
+   "TimeValue": 1796380712000
+  },
+  {
+   "InvenIndex": 625531600,
+   "Id": 62801,
+   "Level": 5,
+   "UseChar": 551422173,
+   "TimeValue": 1796380712000
+  },
+  {
+   "InvenIndex": 625531601,
+   "Id": 63301,
+   "Level": 3,
+   "UseChar": 551422174,
+   "TimeValue": 1796380712000
+  },
+  {
+   "InvenIndex": 625531738,
+   "Id": 1601,
+   "Level": 1,
+   "UseChar": 551422277,
+   "TimeValue": 1796380720000
+  },
+  {
+   "InvenIndex": 625531739,
+   "Id": 62802,
+   "Level": 5,
+   "UseChar": 0,
+   "TimeValue": 1796380720000
+  },
+  {
+   "InvenIndex": 625531741,
+   "Id": 1301,
+   "Level": 5,
+   "UseChar": 551422278,
+   "TimeValue": 1796380720000
+  },
+  {
+   "InvenIndex": 625531795,
+   "Id": 62101,
+   "UseChar": 551422330,
+   "TimeValue": 1796380724000
+  },
+  {
+   "InvenIndex": 625531860,
+   "Id": 3502,
+   "UseChar": 551422377,
+   "PotentialId": [
+    1,
+    2
+   ],
+   "TimeValue": 1796380729000
+  },
+  {
+   "InvenIndex": 625531861,
+   "Id": 63401,
+   "Level": 4,
+   "UseChar": 551422378,
+   "TimeValue": 1796380729000
+  },
+  {
+   "InvenIndex": 625541285,
+   "Id": 67604,
+   "Level": 1,
+   "UseChar": 551429496,
+   "PotentialId": [
+    1,
+    2
+   ],
+   "TimeValue": 1796381394000
+  },
+  {
+   "InvenIndex": 625541362,
+   "Id": 708,
+   "Level": 1,
+   "UseChar": 551429556,
+   "PotentialId": [
+    1,
+    2
+   ],
+   "TimeValue": 1796381401000
+  },
+  {
+   "InvenIndex": 625541409,
+   "Id": 3402,
+   "Level": 1,
+   "UseChar": 551429591,
+   "TimeValue": 1796381406000
+  },
+  {
+   "InvenIndex": 625541450,
+   "Id": 61305,
+   "Level": 1,
+   "UseChar": 551429620,
+   "TimeValue": 1796381410000
+  },
+  {
+   "InvenIndex": 625541519,
+   "Id": 506,
+   "Level": 1,
+   "UseChar": 551429648,
+   "TimeValue": 1796381414000
+  },
+  {
+   "InvenIndex": 625551857,
+   "Id": 61902,
+   "Level": 2,
+   "UseChar": 0,
+   "TimeValue": 1796382182000
+  },
+  {
+   "InvenIndex": 625551960,
+   "Id": 60201,
+   "Level": 1,
+   "UseChar": 551438134,
+   "TimeValue": 1796382190000
+  },
+  {
+   "InvenIndex": 625552055,
+   "Id": 62102,
+   "UseChar": 0,
+   "TimeValue": 1796382198000
+  },
+  {
+   "InvenIndex": 625552056,
+   "Id": 1501,
+   "UseChar": 551438232,
+   "TimeValue": 1796382198000
+  },
+  {
+   "InvenIndex": 625552106,
+   "Id": 4002,
+   "UseChar": 551438284,
+   "TimeValue": 1796382203000
+  }
+ ]
+}

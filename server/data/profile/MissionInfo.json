@@ -1,0 +1,34 @@
+{
+ "MissionInfo": [
+  {
+   "GroupId": 1,
+   "Id": 101,
+   "Value": 1
+  },
+  {
+   "GroupId": 1,
+   "Id": 110,
+   "Value": 1
+  },
+  {
+   "GroupId": 2,
+   "Id": 201,
+   "GroupType": 1,
+   "Value": 2
+  },
+  {
+   "GroupId": 2,
+   "Id": 210,
+   "GroupType": 1,
+   "Value": 4
+  },
+  {
+   "GroupId": 2,
+   "Id": 225,
+   "GroupType": 1,
+   "Value": 4
+  }
+ ],
+ "DailyMissionResetTime": 1796428800000,
+ "WeeklyMissionResetTime": 1796601600000
+}

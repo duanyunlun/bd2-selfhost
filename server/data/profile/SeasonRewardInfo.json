@@ -1,0 +1,19 @@
+{
+ "RewardInfo": [
+  {
+   "PackId": 3003,
+   "Season": 57,
+   "IsRewardReceived": true
+  },
+  {
+   "PackId": 3001,
+   "Season": 170,
+   "IsRewardReceived": true
+  },
+  {
+   "PackId": 3008,
+   "Season": 52,
+   "IsRewardReceived": true
+  }
+ ]
+}

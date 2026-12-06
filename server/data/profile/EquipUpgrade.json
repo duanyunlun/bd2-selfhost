@@ -1,0 +1,33 @@
+{
+ "EquipInfo": {
+  "InvenIndex": 6159665929,
+  "UseChar": 551406371,
+  "BaseInfo": {
+   "Id": 10010,
+   "Level": 8,
+   "MainOption": [
+    {
+     "GroupId": 1010010,
+     "Id": 3
+    }
+   ],
+   "SubOption": [
+    {
+     "GroupId": 10000,
+     "Id": 9
+    },
+    {
+     "GroupId": 10000,
+     "Id": 10
+    }
+   ],
+   "PrivateOption": {},
+   "Rank": [
+    2,
+    2,
+    0
+   ]
+  }
+ },
+ "ResultType": 1
+}

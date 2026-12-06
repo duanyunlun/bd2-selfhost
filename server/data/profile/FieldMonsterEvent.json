@@ -1,0 +1,14 @@
+{
+ "MonsterInfo": {
+  "MonsterId": 4001,
+  "RespawnTime": 1796601600000,
+  "GroupId": 6,
+  "ActiveFlag": true
+ },
+ "ItemInfo": [
+  {
+   "Type": 4,
+   "Count": 12600
+  }
+ ]
+}

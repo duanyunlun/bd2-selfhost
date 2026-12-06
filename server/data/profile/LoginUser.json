@@ -1,0 +1,90 @@
+{
+ "UserInfo": {
+  "OwnerIndex": 31962977,
+  "UserId": "裂空座",
+  "UserKey": "df79fcd41255ad9aa4fb7307622d7f96",
+  "LastPlayPackId": 1,
+  "InvenSlot": 100,
+  "StorageSlot": 100,
+  "Gold": 538476,
+  "FreeJewelry": 1200,
+  "EquipSlot": 500,
+  "Catalyst": 5709,
+  "Exp": 1146,
+  "LevelReward": 15,
+  "PortraitCostumeId": 64701,
+  "EquipStorageSlot": 100,
+  "PvpTicket": 40,
+  "FreeHuntingAp": 180,
+  "Mileage": 108,
+  "IsFirstGacha": true,
+  "PresetSlot": 5,
+  "OptimizeInfo": [
+   {
+    "OptimizeValue": true
+   },
+   {
+    "OptimizeIndex": 2,
+    "OptimizeValue": true,
+    "OptimizeProperty": "10,1.5"
+   },
+   {
+    "OptimizeIndex": 3,
+    "OptimizeValue": true
+   },
+   {
+    "OptimizeIndex": 4,
+    "OptimizeValue": true
+   },
+   {
+    "OptimizeIndex": 5,
+    "OptimizeValue": true,
+    "OptimizeProperty": "30,3"
+   },
+   {
+    "OptimizeIndex": 6,
+    "OptimizeValue": true,
+    "OptimizeProperty": "5"
+   },
+   {
+    "OptimizeIndex": 8,
+    "OptimizeValue": true,
+    "OptimizeProperty": "0"
+   },
+   {
+    "OptimizeIndex": 9,
+    "OptimizeValue": true
+   },
+   {
+    "OptimizeIndex": 10,
+    "OptimizeValue": true
+   }
+  ],
+  "ReturnStatusEndTime": 1177200000,
+  "MyRoomSlot": 9,
+  "TotalWarPresetSlot": 5,
+  "EventApFree": 5,
+  "FreeTorchLightAp": 60,
+  "JoinTime": 1796339886000,
+  "NewbiePassStep": 1,
+  "RogueLikeAp": 10,
+  "LoginDate": 1796383894433,
+  "DatingApFree": 3,
+  "CanCharAutoRevive": true,
+  "AutoReviveCastingCharInvenIndex": 551420844,
+  "MonsterHuntPresetSlot": 5,
+  "GuildRaidPresetSlot": 5,
+  "MyRoomDecoCoin": 60,
+  "ColosseumPresetSlot": 5,
+  "ColosseumApFree": 100,
+  "FishingMultiAp": 10,
+  "FishingFishInvenSlot": 30,
+  "FishingRodInvenSlot": 30,
+  "FishingItemInvenSlot": 200,
+  "FriendshipApFree": 2
+ },
+ "RewardInfoBundle": {},
+ "AutoTranslateFlag": 1,
+ "GlobalChatFlag": 1,
+ "VisualFlag": 1
+}

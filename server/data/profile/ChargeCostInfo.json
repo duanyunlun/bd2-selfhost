@@ -1,0 +1,76 @@
+{
+ "CostTimeInfo": [
+  {
+   "LastChargeTime": 1796358394000,
+   "CostItemInfo": {
+    "Type": 15,
+    "Count": 40
+   }
+  },
+  {
+   "LastChargeTime": 1796358394000,
+   "CostItemInfo": {
+    "Type": 21,
+    "Count": 180
+   }
+  },
+  {
+   "LastChargeTime": 1796358394000,
+   "CostItemInfo": {
+    "Type": 30,
+    "Count": 5
+   }
+  },
+  {
+   "LastChargeTime": 1796358394000,
+   "CostItemInfo": {
+    "Type": 32,
+    "Count": 60
+   }
+  },
+  {
+   "LastChargeTime": 1796358394000,
+   "CostItemInfo": {
+    "Type": 35,
+    "Count": 10
+   }
+  },
+  {
+   "LastChargeTime": 1796358394000,
+   "CostItemInfo": {
+    "Type": 41,
+    "Count": 3
+   }
+  },
+  {
+   "LastChargeTime": 1796256000000,
+   "CostItemInfo": {
+    "Type": 52,
+    "Count": 100
+   }
+  },
+  {
+   "LastChargeTime": 1796358394000,
+   "CostItemInfo": {
+    "Type": 55,
+    "Count": 10
+   }
+  },
+  {
+   "LastChargeTime": 1796358394000,
+   "CostItemInfo": {
+    "Type": 71,
+    "Count": 3
+   }
+  }
+ ],
+ "EventScheduleInfo": [
+  {
+   "ScheduleIndex": 1836,
+   "ItemType": 21,
+   "MaxCount": 180,
+   "StartTime": 1796256000000,
+   "EndTime": 1797465599000
+  }
+ ]
+}

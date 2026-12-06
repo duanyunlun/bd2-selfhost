@@ -1,0 +1,12 @@
+{
+ "MaxClearInfo": [
+  {
+   "PackId": 1,
+   "MaxClearId": 20
+  },
+  {
+   "PackId": 21,
+   "MaxClearId": 1
+  }
+ ]
+}

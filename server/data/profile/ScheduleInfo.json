@@ -1,0 +1,160 @@
+{
+ "ScheduleCalculateMileSeconds": 32400000,
+ "ScheduleInfo": [
+  {
+   "ContentId": 1,
+   "CurrentSeason": {
+    "Season": 171,
+    "StartTime": 1795996800000,
+    "EndTime": 1796569199000,
+    "RankRewardGroupId": 1
+   },
+   "NextSeason": {
+    "Season": 172,
+    "StartTime": 1796601600000,
+    "EndTime": 1797173999000,
+    "RankRewardGroupId": 1
+   }
+  },
+  {
+   "ContentId": 2,
+   "CurrentSeason": {
+    "Season": 58,
+    "StartTime": 1755129600000,
+    "EndTime": 253370678399000,
+    "RankRewardGroupId": 1
+   },
+   "NextSeason": {
+    "Season": 58,
+    "StartTime": 1755129600000,
+    "EndTime": 253370678399000,
+    "RankRewardGroupId": 1
+   }
+  },
+  {
+   "ContentId": 3,
+   "CurrentSeason": {
+    "Season": 140,
+    "StartTime": 1796230800000,
+    "EndTime": 1796835600000,
+    "RankRewardGroupId": 1
+   },
+   "NextSeason": {
+    "Season": 999999,
+    "StartTime": 253370764800000,
+    "EndTime": 253370764800000,
+    "RankRewardGroupId": 1
+   }
+  },
+  {
+   "ContentId": 4,
+   "CurrentSeason": {
+    "Season": 937,
+    "StartTime": 1796310000000,
+    "EndTime": 1796396400000,
+    "RankRewardGroupId": 1
+   },
+   "NextSeason": {
+    "Season": 999999,
+    "StartTime": 253370764800000,
+    "EndTime": 253370764800000,
+    "RankRewardGroupId": 1
+   }
+  },
+  {
+   "ContentId": 5,
+   "CurrentSeason": {
+    "Season": 33,
+    "StartTime": 1796256000000,
+    "EndTime": 1798642799000,
+    "RankRewardGroupId": 1
+   },
+   "NextSeason": {
+    "Season": 999999,
+    "StartTime": 253370764800000,
+    "EndTime": 253370764800000,
+    "RankRewardGroupId": 1
+   }
+  },
+  {
+   "ContentId": 6,
+   "CurrentSeason": {
+    "Season": 29,
+    "StartTime": 1795046400000,
+    "EndTime": 1795618799000,
+    "RankRewardGroupId": 1
+   },
+   "NextSeason": {
+    "Season": 30,
+    "StartTime": 1797465600000,
+    "EndTime": 1798037999000,
+    "RankRewardGroupId": 1
+   }
+  },
+  {
+   "ContentId": 7,
+   "CurrentSeason": {
+    "Season": 17,
+    "StartTime": 1796083200000,
+    "EndTime": 1798761600000,
+    "RankRewardGroupId": 1
+   },
+   "NextSeason": {
+    "Season": 999999,
+    "StartTime": 253370764800000,
+    "EndTime": 253370764800000,
+    "RankRewardGroupId": 1
+   }
+  },
+  {
+   "ContentId": 8,
+   "CurrentSeason": {
+    "Season": 53,
+    "StartTime": 1796256000000,
+    "EndTime": 1796828399000,
+    "RankRewardGroupId": 1
+   },
+   "NextSeason": {
+    "Season": 54,
+    "StartTime": 1796860800000,
+    "EndTime": 1797433199000,
+    "RankRewardGroupId": 1
+   }
+  },
+  {
+   "ContentId": 9,
+   "CurrentSeason": {
+    "Season": 3,
+    "StartTime": 1792627200000,
+    "EndTime": 1797433199000,
+    "RankRewardGroupId": 1
+   },
+   "NextSeason": {
+    "Season": 999999,
+    "StartTime": 253370764800000,
+    "EndTime": 253370764800000,
+    "RankRewardGroupId": 1
+   }
+  }
+ ],
+ "RegularSeasonInfo": [
+  {
+   "ContentId": 1,
+   "RegularSeason": 5
+  },
+  {
+   "ContentId": 2,
+   "RegularSeason": 6
+  },
+  {
+   "ContentId": 5,
+   "RegularSeason": 5
+  },
+  {
+   "ContentId": 8
+  },
+  {
+   "ContentId": 9
+  }
+ ]
+}

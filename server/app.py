@@ -1,0 +1,312 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""BD2 自建服务器入口。
+
+  python app.py                    # 默认 https://0.0.0.0:8443（需 cert/）
+  python app.py --port 8080        # 明文 HTTP，配合改客户端 ServerURLTable 或 hosts
+  python app.py --tls --port 443   # HTTPS，配合 hosts: 127.0.0.1 mt.bd2.pmang.cloud
+
+协议要点见 protocol.py / docs/PROGRESS.md。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import ssl
+import sys
+import time
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import dispatch  # noqa: E402
+import protocol  # noqa: E402
+from config import config  # noqa: E402
+from protocol import build_envelope  # noqa: E402
+from routes import Request, Response, load_routes  # noqa: E402
+from state.player import player  # noqa: E402
+from state.store import store  # noqa: E402
+from templates import templates  # noqa: E402
+
+BATCH_ENDPOINTS = {"Batch", "BatchRequest"}
+STATIC_PREFIXES = ("/cdn/", "/gamedata/", "/ServerData/", "/GameData/")
+JSON_HDR = {"Content-Type": "application/json; charset=utf-8"}
+
+
+# ------------------------------------------------------------------ 日志
+class Recorder:
+    def __init__(self):
+        d = config.abs_path("logging.dir")
+        os.makedirs(d, exist_ok=True)
+        self.path = os.path.join(d, f"requests-{time.strftime('%Y%m%d-%H%M%S')}.jsonl")
+        self.fh = open(self.path, "a", encoding="utf-8")
+
+    def write(self, rec: dict) -> None:
+        rec["ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        self.fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        self.fh.flush()
+
+
+REC: Recorder | None = None
+
+
+def _cookie_token(headers) -> str | None:
+    raw = headers.get("cookie") or headers.get("Cookie") or ""
+    for part in raw.split(";"):
+        part = part.strip()
+        if part.startswith("s="):
+            return part[2:].strip()
+    return None
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "BD2Server2/0.1"
+
+    # ------------------------------------------------------------ 基础
+    def log_message(self, fmt, *args):  # 关掉标准库默认日志
+        return
+
+    def _read_body(self) -> bytes:
+        n = int(self.headers.get("Content-Length") or 0)
+        return self.rfile.read(n) if n > 0 else b""
+
+    def _send(self, resp: Response) -> None:
+        body = resp.body or b""
+        self.send_response(resp.status)
+        for k, v in resp.headers.items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+
+    # ------------------------------------------------------------ 路由
+    def _endpoint(self, path: str) -> str:
+        name = path.rstrip("/").rsplit("/", 1)[-1]
+        if name.endswith("Request") and name != "BatchRequest":
+            name = name[: -len("Request")]
+        return name
+
+    def _handle(self, method: str) -> None:
+        body = self._read_body()
+        parsed = urlparse(self.path)
+        path = parsed.path or "/"
+
+        if path.startswith(STATIC_PREFIXES):
+            return self._serve_static(path)
+
+        endpoint = self._endpoint(path)
+        token = _cookie_token(self.headers)
+        user = store.user_by_session(token)
+        req = Request(method=method, path=path, endpoint=endpoint,
+                      headers=dict(self.headers), body=body,
+                      session_token=token, user=user)
+
+        if REC is not None:
+            rec = {"method": method, "path": path, "endpoint": endpoint,
+                   "cookie": bool(token), "body_len": len(body)}
+            if config.get("logging.record_bodies", True):
+                rec["body_head"] = body[:160].decode("utf-8", "replace")
+            REC.write(rec)
+
+        t0 = time.time()
+        try:
+            if endpoint in BATCH_ENDPOINTS:
+                from routes.batch import batch_request
+                resp = batch_request(req)
+            else:
+                resp = dispatch.handle(endpoint, req)
+        except Exception:
+            traceback.print_exc()
+            resp = Response(build_envelope(endpoint, obj={}, error_type=-1,
+                                           error_message="server error"), dict(JSON_HDR))
+
+        ms = (time.time() - t0) * 1000
+
+        # 日志用的 Seq / errorType（失败不影响主流程）
+        seq = None
+        if endpoint not in BATCH_ENDPOINTS and body:
+            try:
+                seq = protocol.parse_request(endpoint, body,
+                                             (user or {}).get("UserKey")).get("Seq")
+            except Exception:
+                seq = None
+        err = None
+        try:
+            payload = json.loads(resp.body)
+            if isinstance(payload, dict):
+                err = payload.get("errorType")
+            elif isinstance(payload, list):
+                bad = sum(1 for it in payload
+                          if (it.get("responseData") or {}).get("errorType") not in (0, None))
+                err = f"batch[{len(payload)}items/{bad}err]"
+        except Exception:
+            pass
+
+        if REC is not None:
+            REC.write({"kind": "response", "endpoint": endpoint, "seq": seq,
+                       "error_type": err, "ms": round(ms, 1),
+                       "bytes": len(resp.body)})
+        print(f"[{method}] {endpoint or path:26s} seq={str(seq):>5s} {len(body):6d}B -> "
+              f"{len(resp.body):6d}B {ms:6.1f}ms err={err} {'(session)' if token else ''}")
+        self._send(resp)
+
+    def do_PUT(self):
+        self._handle("PUT")
+
+    def do_POST(self):
+        self._handle("POST")
+
+    def do_GET(self):
+        self._handle("GET")
+
+    def do_HEAD(self):
+        self._handle("HEAD")
+
+    # ------------------------------------------------------------ 静态资源
+    def _map_cdn_rel(self, rel: str) -> str:
+        """把客户端请求的 CDN 相对路径映射到本地镜像。
+
+        客户端 URL 形如 `StandaloneWindows64/HD/<BundleVersion>/<name>.bundle`，
+        而本地镜像是固定版本目录（catalog 的 20261202213558）。版本段做**无关映射**，
+        否则版本号一变就要重下 16GB。
+        """
+        # 兼容两种写法：带 ServerData/ 前缀（客户端 URL）和不带（内部调用）
+        m = re.match(r"(?:ServerData/)?(StandaloneWindows64)/(HD|SD)/([^/]+)/(.+)$", rel)
+        if not m:
+            return rel
+        plat, res, ver, rest = m.groups()
+        root = config.abs_path("cdn.root_dir")
+        # 优先用客户端请求的版本目录；不存在则回退到 mirror_version
+        if os.path.isdir(os.path.join(root, plat, res, ver)):
+            use = ver
+        else:
+            use = config.get("cdn.mirror_version") or ver
+        return f"{plat}/{res}/{use}/{rest}"
+
+    def _serve_static(self, path: str) -> None:
+        import time as _t
+        _t0 = _t.time()
+        def _log(status, extra=""):
+            try:
+                with open(os.path.join(HERE, "logs", "cdn.log"), "a", encoding="utf-8") as f:
+                    f.write(f"{_t.strftime('%H:%M:%S')} {status} {path} {extra} {( _t.time()-_t0)*1000:.0f}ms\n")
+            except Exception:
+                pass
+        if path.startswith("/ServerData/"):
+            # 客户端 CDN URL = https://dl.bd2.pmang.cloud/ServerData/...
+            root = config.abs_path("cdn.root_dir")
+            rel = self._map_cdn_rel(path.lstrip("/"))
+        elif path.startswith("/cdn/"):
+            root = config.abs_path("cdn.root_dir")
+            rel = self._map_cdn_rel(path[len("/cdn/"):])
+        elif path.startswith("/GameData/"):
+            # 客户端 dbdata URL = {GameDataInfo}/{GameDataVersion}/release/common-dbdata.*
+            root = config.abs_path("cdn.gamedata_root_dir")
+            rel = path[len("/GameData/"):]
+        else:
+            root = config.abs_path("cdn.gamedata_root_dir")
+            rel = path[len("/gamedata/"):]
+        rel = rel.replace("/", os.sep)
+        full = os.path.normpath(os.path.join(root, rel))
+        root_norm = os.path.normpath(root)
+        if not full.startswith(root_norm) or not os.path.isfile(full):
+            print(f"[GET]  {path}  (404)")
+            _log(404, full[-80:])
+            return self._send(Response(b"not found", {"Content-Type": "text/plain"}, 404))
+
+        with open(full, "rb") as f:
+            data = f.read()
+        size = len(data)
+        _log(200, f"{size}B")
+        rng = self.headers.get("Range")
+        if rng:
+            try:
+                spec = rng.split("=", 1)[1]
+                a, _, b = spec.partition("-")
+                start = int(a) if a else 0
+                end = int(b) if b else size - 1
+                end = min(end, size - 1)
+                chunk = data[start:end + 1]
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(len(chunk)))
+                self.end_headers()
+                return self.wfile.write(chunk)
+            except Exception:
+                pass
+        self.send_response(200)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(size))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def main() -> None:
+    global REC
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--host", default=None)
+    ap.add_argument("--port", type=int, default=None)
+    ap.add_argument("--tls", action="store_true", help="启用 HTTPS")
+    ap.add_argument("--cert", default=None)
+    ap.add_argument("--key", default=None)
+    ap.add_argument("--config", default=None, help="配置文件路径（默认 config/server.json）")
+    args = ap.parse_args()
+
+    if args.config:
+        config.path = args.config
+        config.reload()
+
+    host = args.host or str(config.get("server.host", "0.0.0.0"))
+    port = args.port or int(config.get("server.port", 8443))
+    use_tls = bool(args.tls or config.get("server.tls", False))
+
+    load_routes()
+    import starter
+    starter.validate_starter()
+    REC = Recorder()
+    user = store.ensure_user(config)
+    player.seed(templates.obj("LoginUser"))
+
+    print("=" * 74)
+    print(f"BD2 自建服务器  {'https' if use_tls else 'http'}://{host}:{port}/")
+    print(f"  游戏服地址(ServerInfo): {config.get('public.base_url')}")
+    print(f"  账号: OwnerIndex={user['OwnerIndex']} UserId={user['UserId']} "
+          f"UserKey={user['UserKey']}")
+    print(f"  模板: profile={len(templates.objects)}  raw={len(templates.raw)}  "
+          f"已注册路由={len(load_routes())}")
+    print(f"  状态: {len(player.characters)} 角色 / "
+          f"{len((player.section('ItemInfo') or {}).get('ItemInfo') or [])} 道具 / "
+          f"{len((player.section('CostumeInfo') or {}).get('CostumeInfo') or [])} 服装")
+    print(f"  日志: {REC.path}")
+    print("=" * 74)
+
+    srv = ThreadingHTTPServer((host, port), Handler)
+    srv.daemon_threads = True
+    if use_tls:
+        cert = args.cert or config.abs_path("server.cert")
+        key = args.key or config.abs_path("server.key")
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(cert, key)
+        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+    try:
+        from admin import start_admin
+        start_admin()
+    except Exception as e:
+        print(f"  Debug 控制台启动失败: {e}")
+
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\n已停止")
+
+
+if __name__ == "__main__":
+    main()

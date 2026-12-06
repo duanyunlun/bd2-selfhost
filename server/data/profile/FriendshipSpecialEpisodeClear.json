@@ -1,0 +1,28 @@
+{
+ "RewardInfoBundle": {
+  "ItemInfo": [
+   {
+    "InvenIndex": 913862714,
+    "Id": 2079,
+    "Type": 8,
+    "Count": 750,
+    "TimeValue": 1796358519000
+   },
+   {
+    "Type": 3,
+    "Count": 100
+   }
+  ],
+  "ViewItemInfo": [
+   {
+    "Id": 2079,
+    "Type": 8,
+    "Count": 750
+   }
+  ]
+ },
+ "ClearInfo": {
+  "GroupId": 3502,
+  "Id": 6
+ }
+}

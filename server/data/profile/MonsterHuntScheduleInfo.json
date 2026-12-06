@@ -1,0 +1,361 @@
+{
+ "MonsterHuntScheduleInfo": [
+  {
+   "SeasonInfo": {
+    "Season": 85,
+    "StartTime": 1796860800000,
+    "EndTime": 1797433199000,
+    "RankRewardGroupId": 1
+   },
+   "MonsterHuntId": 79,
+   "InfoOpenDay": 7,
+   "CalculateEndDate": 1797465599000,
+   "RankRewardGroupId": 1
+  }
+ ],
+ "StartRegularSeason": 5,
+ "SeasonHistory": [
+  {
+   "Season": 1,
+   "MonsterHuntId": 1
+  },
+  {
+   "Season": 2,
+   "MonsterHuntId": 2
+  },
+  {
+   "Season": 3,
+   "MonsterHuntId": 3
+  },
+  {
+   "Season": 4,
+   "MonsterHuntId": 4
+  },
+  {
+   "Season": 5,
+   "MonsterHuntId": 5
+  },
+  {
+   "Season": 6,
+   "MonsterHuntId": 6
+  },
+  {
+   "Season": 7,
+   "MonsterHuntId": 7
+  },
+  {
+   "Season": 8,
+   "MonsterHuntId": 8
+  },
+  {
+   "Season": 9,
+   "MonsterHuntId": 9
+  },
+  {
+   "Season": 10,
+   "MonsterHuntId": 10
+  },
+  {
+   "Season": 11,
+   "MonsterHuntId": 11
+  },
+  {
+   "Season": 12,
+   "MonsterHuntId": 12
+  },
+  {
+   "Season": 13,
+   "MonsterHuntId": 13
+  },
+  {
+   "Season": 14,
+   "MonsterHuntId": 14,
+   "Hidden": true
+  },
+  {
+   "Season": 15,
+   "MonsterHuntId": 15
+  },
+  {
+   "Season": 16,
+   "MonsterHuntId": 16
+  },
+  {
+   "Season": 17,
+   "MonsterHuntId": 17
+  },
+  {
+   "Season": 18,
+   "MonsterHuntId": 18
+  },
+  {
+   "Season": 19,
+   "MonsterHuntId": 19,
+   "Hidden": true
+  },
+  {
+   "Season": 20,
+   "MonsterHuntId": 20
+  },
+  {
+   "Season": 21,
+   "MonsterHuntId": 21
+  },
+  {
+   "Season": 22,
+   "MonsterHuntId": 14
+  },
+  {
+   "Season": 23,
+   "MonsterHuntId": 23
+  },
+  {
+   "Season": 24,
+   "MonsterHuntId": 24
+  },
+  {
+   "Season": 25,
+   "MonsterHuntId": 25
+  },
+  {
+   "Season": 26,
+   "MonsterHuntId": 19
+  },
+  {
+   "Season": 27,
+   "MonsterHuntId": 26
+  },
+  {
+   "Season": 28,
+   "MonsterHuntId": 27
+  },
+  {
+   "Season": 29,
+   "MonsterHuntId": 28
+  },
+  {
+   "Season": 30,
+   "MonsterHuntId": 29
+  },
+  {
+   "Season": 31,
+   "MonsterHuntId": 30
+  },
+  {
+   "Season": 32,
+   "MonsterHuntId": 31
+  },
+  {
+   "Season": 33,
+   "MonsterHuntId": 32
+  },
+  {
+   "Season": 34,
+   "MonsterHuntId": 33
+  },
+  {
+   "Season": 35,
+   "MonsterHuntId": 34
+  },
+  {
+   "Season": 36,
+   "MonsterHuntId": 35
+  },
+  {
+   "Season": 37,
+   "MonsterHuntId": 36
+  },
+  {
+   "Season": 38,
+   "MonsterHuntId": 37
+  },
+  {
+   "Season": 39,
+   "MonsterHuntId": 38
+  },
+  {
+   "Season": 40,
+   "MonsterHuntId": 39
+  },
+  {
+   "Season": 41,
+   "MonsterHuntId": 40
+  },
+  {
+   "Season": 42,
+   "MonsterHuntId": 41
+  },
+  {
+   "Season": 43,
+   "MonsterHuntId": 42
+  },
+  {
+   "Season": 44,
+   "MonsterHuntId": 43
+  },
+  {
+   "Season": 45,
+   "MonsterHuntId": 44
+  },
+  {
+   "Season": 46,
+   "MonsterHuntId": 45
+  },
+  {
+   "Season": 47,
+   "MonsterHuntId": 46
+  },
+  {
+   "Season": 48,
+   "MonsterHuntId": 47
+  },
+  {
+   "Season": 49,
+   "MonsterHuntId": 48
+  },
+  {
+   "Season": 50,
+   "MonsterHuntId": 49
+  },
+  {
+   "Season": 51,
+   "MonsterHuntId": 50
+  },
+  {
+   "Season": 52,
+   "MonsterHuntId": 51
+  },
+  {
+   "Season": 53,
+   "MonsterHuntId": 52
+  },
+  {
+   "Season": 54,
+   "MonsterHuntId": 53
+  },
+  {
+   "Season": 55,
+   "MonsterHuntId": 54
+  },
+  {
+   "Season": 56,
+   "MonsterHuntId": 55
+  },
+  {
+   "Season": 57,
+   "MonsterHuntId": 56
+  },
+  {
+   "Season": 58,
+   "MonsterHuntId": 57
+  },
+  {
+   "Season": 59,
+   "MonsterHuntId": 59
+  },
+  {
+   "Season": 60,
+   "MonsterHuntId": 60
+  },
+  {
+   "Season": 61,
+   "MonsterHuntId": 58
+  },
+  {
+   "Season": 62,
+   "MonsterHuntId": 55
+  },
+  {
+   "Season": 63,
+   "MonsterHuntId": 61
+  },
+  {
+   "Season": 64,
+   "MonsterHuntId": 62
+  },
+  {
+   "Season": 65,
+   "MonsterHuntId": 59
+  },
+  {
+   "Season": 66,
+   "MonsterHuntId": 63
+  },
+  {
+   "Season": 67,
+   "MonsterHuntId": 64
+  },
+  {
+   "Season": 68,
+   "MonsterHuntId": 65
+  },
+  {
+   "Season": 69,
+   "MonsterHuntId": 66
+  },
+  {
+   "Season": 70,
+   "MonsterHuntId": 67
+  },
+  {
+   "Season": 71,
+   "MonsterHuntId": 68
+  },
+  {
+   "Season": 72,
+   "MonsterHuntId": 69
+  },
+  {
+   "Season": 73,
+   "MonsterHuntId": 68
+  },
+  {
+   "Season": 74,
+   "MonsterHuntId": 70
+  },
+  {
+   "Season": 75,
+   "MonsterHuntId": 65
+  },
+  {
+   "Season": 76,
+   "MonsterHuntId": 71
+  },
+  {
+   "Season": 77,
+   "MonsterHuntId": 72
+  },
+  {
+   "Season": 78,
+   "MonsterHuntId": 73
+  },
+  {
+   "Season": 79,
+   "MonsterHuntId": 72
+  },
+  {
+   "Season": 80,
+   "MonsterHuntId": 74
+  },
+  {
+   "Season": 81,
+   "MonsterHuntId": 75
+  },
+  {
+   "Season": 82,
+   "MonsterHuntId": 76
+  },
+  {
+   "Season": 83,
+   "MonsterHuntId": 77
+  },
+  {
+   "Season": 84,
+   "MonsterHuntId": 78
+  },
+  {
+   "Season": 85,
+   "MonsterHuntId": 79
+  }
+ ]
+}

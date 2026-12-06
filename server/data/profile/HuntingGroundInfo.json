@@ -1,0 +1,33 @@
+{
+ "HuntingGroundInfo": {
+  "CurrentId": 1,
+  "MonsterInfo": [
+   {
+    "MonsterId": 201,
+    "BattleDeck": 201,
+    "ActiveFlag": true
+   },
+   {
+    "MonsterId": 202,
+    "BattleDeck": 202,
+    "ActiveFlag": true
+   },
+   {
+    "MonsterId": 203,
+    "BattleDeck": 203,
+    "ActiveFlag": true
+   },
+   {
+    "MonsterId": 204,
+    "BattleDeck": 204,
+    "ActiveFlag": true
+   },
+   {
+    "MonsterId": 205,
+    "BattleDeck": 205,
+    "ActiveFlag": true
+   }
+  ],
+  "PackId": 1
+ }
+}

@@ -1,0 +1,13 @@
+{
+ "FishInfo": {
+  "Level": 1,
+  "BoatLevel": 1,
+  "BoatSkinId": 1,
+  "UseRodInvenIndex": 2496008,
+  "MultiApResetTime": 1796342400000
+ },
+ "MapId": [
+  1
+ ],
+ "RewardInfoBundle": {}
+}

@@ -1,0 +1,77 @@
+{
+ "RewardInfoBundle": {
+  "ItemInfo": [
+   {
+    "Id": 41,
+    "Type": 19,
+    "Count": 1,
+    "ExpiryTime": 18446744073677151616
+   },
+   {
+    "Id": 61,
+    "Type": 19,
+    "Count": 1,
+    "ExpiryTime": 18446744073677151616
+   },
+   {
+    "Id": 51,
+    "Type": 19,
+    "Count": 1,
+    "ExpiryTime": 18446744073677151616
+   },
+   {
+    "Type": 4,
+    "Count": 500
+   }
+  ],
+  "ViewItemInfo": [
+   {
+    "Id": 41,
+    "Type": 19,
+    "Count": 1
+   },
+   {
+    "Id": 61,
+    "Type": 19,
+    "Count": 1
+   },
+   {
+    "Id": 51,
+    "Type": 19,
+    "Count": 1
+   }
+  ]
+ },
+ "QuestInfo": {
+  "Id": 21
+ },
+ "ClearQuestId": 20,
+ "DeckInfo": [
+  {
+   "CharInvenIndex": 551406371,
+   "Sequence": 1
+  },
+  {
+   "CharInvenIndex": 551161169,
+   "Position": 1,
+   "Sequence": 2
+  },
+  {
+   "CharInvenIndex": 551009263,
+   "Position": 2,
+   "Sequence": 3
+  },
+  {
+   "CharInvenIndex": 551165008,
+   "Position": 3,
+   "Sequence": 4
+  },
+  {
+   "CharInvenIndex": 551008405,
+   "Position": 4,
+   "Sequence": 5
+  }
+ ],
+ "EndingRewardInfoBundle": {},
+ "ImmortalRewardInfoBundle": {}
+}

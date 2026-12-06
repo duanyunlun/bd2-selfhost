@@ -1,0 +1,23 @@
+{
+ "AvatarUseInfo": {},
+ "ItemInfo": [
+  {
+   "Id": 10020,
+   "Type": 49,
+   "Count": 1,
+   "TimeValue": 1796381086000
+  },
+  {
+   "Id": 20028,
+   "Type": 49,
+   "Count": 1,
+   "TimeValue": 1796381086000
+  },
+  {
+   "Id": 40040,
+   "Type": 49,
+   "Count": 1,
+   "TimeValue": 1796381086000
+  }
+ ]
+}

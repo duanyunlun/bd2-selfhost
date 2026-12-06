@@ -1,0 +1,14 @@
+{
+ "BattleDeck": 7,
+ "BuffStatInfo": [
+  {
+   "StatType": 2,
+   "StatValue": 0.025
+  },
+  {
+   "StatType": 4,
+   "StatValue": 0.0208
+  }
+ ],
+ "EngineType": 1
+}

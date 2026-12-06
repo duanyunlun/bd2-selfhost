@@ -1,0 +1,346 @@
+{
+ "UserInfo": {
+  "OwnerIndex": 32010837,
+  "UserId": "Guest_32010837",
+  "UserKey": "bdc3777aee3647c6d23c5318647dbdc1",
+  "InvenSlot": 100,
+  "StorageSlot": 100,
+  "EquipSlot": 500,
+  "LevelReward": 1,
+  "EquipStorageSlot": 100,
+  "PresetSlot": 5,
+  "OptimizeInfo": [
+   {
+    "OptimizeValue": true
+   },
+   {
+    "OptimizeIndex": 2,
+    "OptimizeValue": true,
+    "OptimizeProperty": "10,1.5"
+   },
+   {
+    "OptimizeIndex": 3,
+    "OptimizeValue": true
+   },
+   {
+    "OptimizeIndex": 4,
+    "OptimizeValue": true
+   },
+   {
+    "OptimizeIndex": 5,
+    "OptimizeValue": true,
+    "OptimizeProperty": "30,3"
+   },
+   {
+    "OptimizeIndex": 6,
+    "OptimizeValue": true,
+    "OptimizeProperty": "5"
+   },
+   {
+    "OptimizeIndex": 8,
+    "OptimizeValue": true,
+    "OptimizeProperty": "0"
+   },
+   {
+    "OptimizeIndex": 9,
+    "OptimizeValue": true
+   },
+   {
+    "OptimizeIndex": 10,
+    "OptimizeValue": true
+   }
+  ],
+  "ReturnStatusEndTime": 18446744073677151616,
+  "MyRoomSlot": 9,
+  "TotalWarPresetSlot": 5,
+  "JoinTime": 1796433414000,
+  "NewbiePassStep": 1,
+  "LoginDate": 1796433414533,
+  "MonsterHuntPresetSlot": 5,
+  "GuildRaidPresetSlot": 5,
+  "FishingFishInvenSlot": 30,
+  "FishingRodInvenSlot": 30,
+  "FishingItemInvenSlot": 200
+ },
+ "RewardInfoBundle": {
+  "ItemInfo": [
+   {
+    "Id": 101,
+    "Type": 7,
+    "Count": 1,
+    "PictorialbookInfo": {
+     "Id": 4,
+     "GroupId": 1
+    }
+   },
+   {
+    "InvenIndex": 74213036,
+    "Id": 27,
+    "Type": 13,
+    "Count": 1,
+    "TimeValue": 1796433414000,
+    "PictorialbookInfo": {
+     "Id": 5,
+     "GroupId": 30021
+    }
+   },
+   {
+    "InvenIndex": 917070510,
+    "Id": 1,
+    "Type": 14,
+    "Count": 1,
+    "TimeValue": 1796433414000
+   },
+   {
+    "Id": 1,
+    "Type": 25,
+    "Count": 1,
+    "TimeValue": 1796433414441
+   },
+   {
+    "Id": 181,
+    "Type": 25,
+    "Count": 1,
+    "TimeValue": 1796433414442
+   },
+   {
+    "Type": 4,
+    "Count": 10000
+   }
+  ],
+  "CharInfo": [
+   {
+    "InvenIndex": 552133975,
+    "Id": 6470,
+    "Hp": 264,
+    "Level": 1,
+    "UseCostume": 626244617,
+    "TalentLevel": 1,
+    "SolidarityReward": 1,
+    "ExpiryTime": 18446744073677151616,
+    "PictorialbookInfo": [
+     {
+      "Id": 1,
+      "GroupId": 31
+     }
+    ],
+    "ConnectPotentialCostume": 64701
+   },
+   {
+    "InvenIndex": 552133976,
+    "Id": 6480,
+    "Hp": 181,
+    "Level": 1,
+    "UseCostume": 626244619,
+    "TalentLevel": 1,
+    "SolidarityReward": 1,
+    "ExpiryTime": 18446744073677151616,
+    "PictorialbookInfo": [
+     {
+      "Id": 1,
+      "GroupId": 32
+     }
+    ],
+    "ConnectPotentialCostume": 64801
+   },
+   {
+    "InvenIndex": 552133977,
+    "Id": 6490,
+    "Hp": 164,
+    "Level": 1,
+    "UseCostume": 626244620,
+    "TalentLevel": 1,
+    "SolidarityReward": 1,
+    "ExpiryTime": 18446744073677151616,
+    "PictorialbookInfo": [
+     {
+      "Id": 2,
+      "GroupId": 1
+     },
+     {
+      "Id": 1,
+      "GroupId": 33
+     }
+    ],
+    "ConnectPotentialCostume": 64901
+   },
+   {
+    "InvenIndex": 552133982,
+    "Id": 6500,
+    "Hp": 160,
+    "Level": 1,
+    "UseCostume": 626244621,
+    "TalentLevel": 1,
+    "SolidarityReward": 1,
+    "ExpiryTime": 18446744073677151616,
+    "PictorialbookInfo": [
+     {
+      "Id": 1,
+      "GroupId": 34
+     }
+    ],
+    "ConnectPotentialCostume": 65001
+   },
+   {
+    "InvenIndex": 552133983,
+    "Id": 6010,
+    "Hp": 7,
+    "Level": 1,
+    "UseCostume": 626244622,
+    "TalentLevel": 1,
+    "SolidarityReward": 1,
+    "ExpiryTime": 18446744073677151616,
+    "PictorialbookInfo": [
+     {
+      "Id": 2,
+      "GroupId": 9
+     },
+     {
+      "Id": 1,
+      "GroupId": 35
+     }
+    ],
+    "ConnectPotentialCostume": 60101
+   }
+  ],
+  "CostumeInfo": [
+   {
+    "InvenIndex": 626244617,
+    "Id": 64701,
+    "UseChar": 552133975,
+    "PictorialbookInfo": [
+     {
+      "Id": 7,
+      "GroupId": 61
+     }
+    ],
+    "TimeValue": 1796433414313
+   },
+   {
+    "InvenIndex": 626244619,
+    "Id": 64801,
+    "UseChar": 552133976,
+    "PictorialbookInfo": [
+     {
+      "Id": 7,
+      "GroupId": 62
+     }
+    ],
+    "TimeValue": 1796433414339
+   },
+   {
+    "InvenIndex": 626244620,
+    "Id": 64901,
+    "UseChar": 552133977,
+    "PictorialbookInfo": [
+     {
+      "Id": 7,
+      "GroupId": 63
+     }
+    ],
+    "TimeValue": 1796433414367
+   },
+   {
+    "InvenIndex": 626244621,
+    "Id": 65001,
+    "UseChar": 552133982,
+    "PictorialbookInfo": [
+     {
+      "Id": 7,
+      "GroupId": 64
+     }
+    ],
+    "TimeValue": 1796433414394
+   },
+   {
+    "InvenIndex": 626244622,
+    "Id": 60101,
+    "UseChar": 552133983,
+    "PictorialbookInfo": [
+     {
+      "Id": 7,
+      "GroupId": 28
+     }
+    ],
+    "TimeValue": 1796433414420
+   }
+  ],
+  "ViewItemInfo": [
+   {
+    "Id": 64701,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Id": 6470,
+    "Type": 6,
+    "Count": 1
+   },
+   {
+    "Id": 64801,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Id": 6480,
+    "Type": 6,
+    "Count": 1
+   },
+   {
+    "Id": 64901,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Id": 6490,
+    "Type": 6,
+    "Count": 1
+   },
+   {
+    "Id": 65001,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Id": 6500,
+    "Type": 6,
+    "Count": 1
+   },
+   {
+    "Id": 60101,
+    "Type": 11,
+    "Count": 1
+   },
+   {
+    "Id": 6010,
+    "Type": 6,
+    "Count": 1
+   },
+   {
+    "Id": 101,
+    "Type": 7,
+    "Count": 1
+   },
+   {
+    "Id": 27,
+    "Type": 13,
+    "Count": 1
+   },
+   {
+    "Id": 1,
+    "Type": 14,
+    "Count": 1
+   },
+   {
+    "Id": 1,
+    "Type": 25,
+    "Count": 1
+   },
+   {
+    "Id": 181,
+    "Type": 25,
+    "Count": 1
+   }
+  ]
+ }
+}

@@ -1,0 +1,1602 @@
+{
+ "AchievementClear": {
+  "source": "AchievementClear.json",
+  "ts": "2026-12-04T19:04:15",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 4,
+  "packetCode": 168,
+  "errorType": 0,
+  "length": 8,
+  "schema_ok": true
+ },
+ "AchievementInfo": {
+  "source": "AchievementInfo.json",
+  "ts": "2026-12-05T12:49:26",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 330,
+  "packetCode": 166,
+  "errorType": 0,
+  "length": 440,
+  "schema_ok": true
+ },
+ "ActiveMap": {
+  "source": "ActiveMap.json",
+  "ts": "2026-12-05T11:15:41",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "AllCharRefresh": {
+  "source": "AllCharRefresh.json",
+  "ts": "2026-12-05T12:49:38",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 39,
+  "packetCode": 165,
+  "errorType": 0,
+  "length": 52,
+  "schema_ok": true
+ },
+ "Attendance": {
+  "source": "Attendance.json",
+  "ts": "2026-12-05T12:49:37",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 42,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 56,
+  "schema_ok": true
+ },
+ "AttendanceInfo": {
+  "source": "AttendanceInfo.json",
+  "ts": "2026-12-05T12:49:40",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 8,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 12,
+  "schema_ok": true
+ },
+ "AvatarInfo": {
+  "source": "AvatarInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 52,
+  "packetCode": 467,
+  "errorType": 0,
+  "length": 72,
+  "schema_ok": true
+ },
+ "AvatarShopWishListInfo": {
+  "source": "AvatarShopWishListInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 470,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "BalanceVersionCheck": {
+  "source": "BalanceVersionCheck.json",
+  "ts": "2026-12-05T12:49:22",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 186,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "BattleEnd": {
+  "source": "BattleEnd.json",
+  "ts": "2026-12-05T11:15:24",
+  "key": "43e179922f0a2bc7f532c19b13d994db",
+  "bytes": 289,
+  "packetCode": 15,
+  "errorType": 0,
+  "length": 388,
+  "schema_ok": true
+ },
+ "BattleEnter": {
+  "source": "BattleEnter.json",
+  "ts": "2026-12-05T11:14:21",
+  "key": "43e179922f0a2bc7f532c19b13d994db",
+  "bytes": 30,
+  "packetCode": 52,
+  "errorType": 0,
+  "length": 40,
+  "schema_ok": true
+ },
+ "BattleExit": {
+  "source": "BattleExit.json",
+  "ts": "2026-12-05T11:15:26",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 388,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "BattleStart": {
+  "source": "BattleStart.json",
+  "ts": "2026-12-05T09:30:29",
+  "key": "bdc3777aee3647c6d23c5318647dbdc1",
+  "bytes": 4,
+  "packetCode": 14,
+  "errorType": 0,
+  "length": 8,
+  "schema_ok": true
+ },
+ "BattleVerifyState": {
+  "source": "BattleVerifyState.json",
+  "ts": "2026-12-05T09:29:03",
+  "key": "bdc3777aee3647c6d23c5318647dbdc1",
+  "bytes": 843,
+  "packetCode": 142,
+  "errorType": 0,
+  "length": 1124,
+  "schema_ok": true
+ },
+ "CafeteriaInfo": {
+  "source": "CafeteriaInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 351,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "CashBonusInfo": {
+  "source": "CashBonusInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 588,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "CashMailInfo": {
+  "source": "CashMailInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 2,
+  "packetCode": 140,
+  "errorType": 0,
+  "length": 4,
+  "schema_ok": true
+ },
+ "CashShopInfo": {
+  "source": "CashShopInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 1227,
+  "packetCode": 60,
+  "errorType": 0,
+  "length": 1636,
+  "schema_ok": true
+ },
+ "CashShopPurchaseCountInfo": {
+  "source": "CashShopPurchaseCountInfo.json",
+  "ts": "2026-12-04T18:51:33",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 432,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "CharAllRevival": {
+  "source": "CharAllRevival.json",
+  "ts": "2026-12-05T09:30:41",
+  "key": "bdc3777aee3647c6d23c5318647dbdc1",
+  "bytes": 339,
+  "packetCode": 11,
+  "errorType": 0,
+  "length": 452,
+  "schema_ok": true
+ },
+ "CharAwakeInfo": {
+  "source": "CharAwakeInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "CharGrowth": {
+  "source": "CharGrowth.json",
+  "ts": "2026-12-05T09:26:22",
+  "key": "bdc3777aee3647c6d23c5318647dbdc1",
+  "bytes": 71,
+  "packetCode": 433,
+  "errorType": 0,
+  "length": 96,
+  "schema_ok": true
+ },
+ "CharInfo": {
+  "source": "CharInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 1559,
+  "packetCode": 9,
+  "errorType": 0,
+  "length": 2080,
+  "schema_ok": true
+ },
+ "CharPartnerInfo": {
+  "source": "CharPartnerInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 65,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "CharScoutInfo": {
+  "source": "CharScoutInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 13,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 20,
+  "schema_ok": true
+ },
+ "CharVoteInfo": {
+  "source": "CharVoteInfo.json",
+  "ts": "2026-12-05T12:49:56",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 156,
+  "packetCode": 581,
+  "errorType": 0,
+  "length": 208,
+  "schema_ok": true
+ },
+ "ChargeCostInfo": {
+  "source": "ChargeCostInfo.json",
+  "ts": "2026-12-05T12:49:24",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 160,
+  "packetCode": 123,
+  "errorType": 0,
+  "length": 216,
+  "schema_ok": true
+ },
+ "ColosseumUserInfo": {
+  "source": "ColosseumUserInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 16,
+  "packetCode": 473,
+  "errorType": 0,
+  "length": 24,
+  "schema_ok": true
+ },
+ "CommunityReward": {
+  "source": "CommunityReward.json",
+  "ts": "2026-12-04T18:22:24",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 8,
+  "packetCode": 290,
+  "errorType": 0,
+  "length": 12,
+  "schema_ok": true
+ },
+ "CommunityRewardInfo": {
+  "source": "CommunityRewardInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 20,
+  "packetCode": 289,
+  "errorType": 0,
+  "length": 28,
+  "schema_ok": true
+ },
+ "ContentOpen": {
+  "source": "ContentOpen.json",
+  "ts": "2026-12-04T18:44:01",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 29,
+  "packetCode": 622,
+  "errorType": 0,
+  "length": 40,
+  "schema_ok": true
+ },
+ "Cooking": {
+  "source": "Cooking.json",
+  "ts": "2026-12-05T11:10:23",
+  "key": "43e179922f0a2bc7f532c19b13d994db",
+  "bytes": 23,
+  "packetCode": 48,
+  "errorType": 0,
+  "length": 32,
+  "schema_ok": true
+ },
+ "CostumeInfo": {
+  "source": "CostumeInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 1117,
+  "packetCode": 40,
+  "errorType": 0,
+  "length": 1492,
+  "schema_ok": true
+ },
+ "CostumeNodeActivation": {
+  "source": "CostumeNodeActivation.json",
+  "ts": "2026-12-04T18:56:08",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 268,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "CostumePotentialConnect": {
+  "source": "CostumePotentialConnect.json",
+  "ts": "2026-12-04T20:13:11",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "CostumeUse": {
+  "source": "CostumeUse.json",
+  "ts": "2026-12-05T11:44:50",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 41,
+  "errorType": -3,
+  "length": 0,
+  "schema_ok": true
+ },
+ "DailyChallengeInfo": {
+  "source": "DailyChallengeInfo.json",
+  "ts": "2026-12-05T10:30:32",
+  "key": "a614fb77f7b99815c5350b0937d6daa6",
+  "bytes": 36,
+  "packetCode": 690,
+  "errorType": 0,
+  "length": 48,
+  "schema_ok": true
+ },
+ "DailyStoryInfo": {
+  "source": "DailyStoryInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 538,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "DatingInfo": {
+  "source": "DatingInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 361,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "DeckCharAutoRevive": {
+  "source": "DeckCharAutoRevive.json",
+  "ts": "2026-12-05T09:29:11",
+  "key": "bdc3777aee3647c6d23c5318647dbdc1",
+  "bytes": 143,
+  "packetCode": 373,
+  "errorType": 0,
+  "length": 192,
+  "schema_ok": true
+ },
+ "DeckCostumeSettingInfo": {
+  "source": "DeckCostumeSettingInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 397,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "DeckInfo": {
+  "source": "DeckInfo.json",
+  "ts": "2026-12-04T18:06:30",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 111,
+  "packetCode": 8,
+  "errorType": 0,
+  "length": 148,
+  "schema_ok": true
+ },
+ "DeckSave": {
+  "source": "DeckSave.json",
+  "ts": "2026-12-05T11:15:12",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 10,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "DispatchInfo": {
+  "source": "DispatchInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "EatFoodAuto": {
+  "source": "EatFoodAuto.json",
+  "ts": "2026-12-05T11:11:42",
+  "key": "43e179922f0a2bc7f532c19b13d994db",
+  "bytes": 11,
+  "packetCode": 27,
+  "errorType": 0,
+  "length": 16,
+  "schema_ok": true
+ },
+ "EquipBatchUse": {
+  "source": "EquipBatchUse.json",
+  "ts": "2026-12-05T09:27:43",
+  "key": "bdc3777aee3647c6d23c5318647dbdc1",
+  "bytes": 40,
+  "packetCode": 276,
+  "errorType": 0,
+  "length": 56,
+  "schema_ok": true
+ },
+ "EquipInfo": {
+  "source": "EquipInfo.json",
+  "ts": "2026-12-05T12:49:25",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 287,
+  "packetCode": 34,
+  "errorType": 0,
+  "length": 384,
+  "schema_ok": true
+ },
+ "EquipPresetInfo": {
+  "source": "EquipPresetInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 253,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "EquipSequenceUpgrade": {
+  "source": "EquipSequenceUpgrade.json",
+  "ts": "2026-12-04T18:18:52",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 115,
+  "packetCode": 176,
+  "errorType": 0,
+  "length": 156,
+  "schema_ok": true
+ },
+ "EquipUpgrade": {
+  "source": "EquipUpgrade.json",
+  "ts": "2026-12-04T18:18:50",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 52,
+  "packetCode": 37,
+  "errorType": 0,
+  "length": 72,
+  "schema_ok": true
+ },
+ "EquipUse": {
+  "source": "EquipUse.json",
+  "ts": "2026-12-04T18:59:24",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 43,
+  "packetCode": 35,
+  "errorType": 0,
+  "length": 60,
+  "schema_ok": true
+ },
+ "EventExchangeInfo": {
+  "source": "EventExchangeInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 352,
+  "packetCode": 183,
+  "errorType": 0,
+  "length": 472,
+  "schema_ok": true
+ },
+ "EventExchangeReward": {
+  "source": "EventExchangeReward.json",
+  "ts": "2026-12-04T18:51:20",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 230,
+  "packetCode": 184,
+  "errorType": 0,
+  "length": 308,
+  "schema_ok": true
+ },
+ "EventHubInfo": {
+  "source": "EventHubInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 192,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 256,
+  "schema_ok": true
+ },
+ "EventMissionInfo": {
+  "source": "EventMissionInfo.json",
+  "ts": "2026-12-05T12:49:30",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 681,
+  "packetCode": 127,
+  "errorType": 0,
+  "length": 908,
+  "schema_ok": true
+ },
+ "EventRewardHistory": {
+  "source": "EventRewardHistory.json",
+  "ts": "2026-12-05T12:49:32",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 29,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 40,
+  "schema_ok": true
+ },
+ "EventScheduleInfo": {
+  "source": "EventScheduleInfo.json",
+  "ts": "2026-12-05T12:49:19",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 3211,
+  "packetCode": 163,
+  "errorType": 0,
+  "length": 4284,
+  "schema_ok": true
+ },
+ "EvilCastleDailyRewardState": {
+  "source": "EvilCastleDailyRewardState.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 441,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "EvilCastleTowerInfo": {
+  "source": "EvilCastleTowerInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 200,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "FieldDeckInfo": {
+  "source": "FieldDeckInfo.json",
+  "ts": "2026-12-05T12:49:52",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 80,
+  "packetCode": 273,
+  "errorType": 0,
+  "length": 108,
+  "schema_ok": true
+ },
+ "FieldDeckSave": {
+  "source": "FieldDeckSave.json",
+  "ts": "2026-12-05T10:25:21",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "FieldMonsterEvent": {
+  "source": "FieldMonsterEvent.json",
+  "ts": "2026-12-05T11:10:42",
+  "key": "43e179922f0a2bc7f532c19b13d994db",
+  "bytes": 23,
+  "packetCode": 83,
+  "errorType": 0,
+  "length": 32,
+  "schema_ok": true
+ },
+ "FieldObjectInfo": {
+  "source": "FieldObjectInfo.json",
+  "ts": "2026-12-04T18:06:30",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 28,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "FieldObjectReward": {
+  "source": "FieldObjectReward.json",
+  "ts": "2026-12-05T11:13:32",
+  "key": "43e179922f0a2bc7f532c19b13d994db",
+  "bytes": 90,
+  "packetCode": 29,
+  "errorType": 0,
+  "length": 120,
+  "schema_ok": true
+ },
+ "FieldTrapInfo": {
+  "source": "FieldTrapInfo.json",
+  "ts": "2026-12-04T18:06:30",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 171,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "FireWorksInfo": {
+  "source": "FireWorksInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 554,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "FishingCollectionInfo": {
+  "source": "FishingCollectionInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 465,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "FishingInfo": {
+  "source": "FishingInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 25,
+  "packetCode": 456,
+  "errorType": 0,
+  "length": 36,
+  "schema_ok": true
+ },
+ "FishingItemInfo": {
+  "source": "FishingItemInfo.json",
+  "ts": "2026-12-05T12:49:35",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 36,
+  "packetCode": 459,
+  "errorType": 0,
+  "length": 48,
+  "schema_ok": true
+ },
+ "FishingTrapInfo": {
+  "source": "FishingTrapInfo.json",
+  "ts": "2026-12-05T10:30:30",
+  "key": "a614fb77f7b99815c5350b0937d6daa6",
+  "bytes": 2,
+  "packetCode": 457,
+  "errorType": 0,
+  "length": 4,
+  "schema_ok": true
+ },
+ "FriendInfoList": {
+  "source": "FriendInfoList.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 204,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "FriendReceiveList": {
+  "source": "FriendReceiveList.json",
+  "ts": "2026-12-04T18:07:22",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 210,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "FriendRecommend": {
+  "source": "FriendRecommend.json",
+  "ts": "2026-12-04T18:07:20",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 528,
+  "packetCode": 211,
+  "errorType": 0,
+  "length": 704,
+  "schema_ok": true
+ },
+ "FriendSendList": {
+  "source": "FriendSendList.json",
+  "ts": "2026-12-04T18:07:23",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 209,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "FriendshipCounseling": {
+  "source": "FriendshipCounseling.json",
+  "ts": "2026-12-04T20:31:09",
+  "key": "38c0cb00add90255ad28fe4fa52b66f5",
+  "bytes": 20,
+  "packetCode": 613,
+  "errorType": 0,
+  "length": 28,
+  "schema_ok": true
+ },
+ "FriendshipInfo": {
+  "source": "FriendshipInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 24,
+  "packetCode": 612,
+  "errorType": 0,
+  "length": 32,
+  "schema_ok": true
+ },
+ "FriendshipSpecialEpisodeClear": {
+  "source": "FriendshipSpecialEpisodeClear.json",
+  "ts": "2026-12-04T20:31:21",
+  "key": "38c0cb00add90255ad28fe4fa52b66f5",
+  "bytes": 48,
+  "packetCode": 624,
+  "errorType": 0,
+  "length": 64,
+  "schema_ok": true
+ },
+ "FriendshipSpecialEpisodeInfo": {
+  "source": "FriendshipSpecialEpisodeInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 42,
+  "packetCode": 623,
+  "errorType": 0,
+  "length": 56,
+  "schema_ok": true
+ },
+ "GachaBuy": {
+  "source": "GachaBuy.json",
+  "ts": "2026-12-05T12:50:16",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 147,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 196,
+  "schema_ok": true
+ },
+ "GachaBuyPreview": {
+  "source": "GachaBuyPreview.json",
+  "ts": "2026-12-05T11:16:17",
+  "key": "43e179922f0a2bc7f532c19b13d994db",
+  "bytes": 246,
+  "packetCode": 175,
+  "errorType": 0,
+  "length": 328,
+  "schema_ok": true
+ },
+ "GachaInfo": {
+  "source": "GachaInfo.json",
+  "ts": "2026-12-05T12:49:32",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 644,
+  "packetCode": 145,
+  "errorType": 0,
+  "length": 860,
+  "schema_ok": true
+ },
+ "GuildInitInfo": {
+  "source": "GuildInitInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 332,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "GuildRaidSeasonReward": {
+  "source": "GuildRaidSeasonReward.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 2,
+  "packetCode": 310,
+  "errorType": 0,
+  "length": 4,
+  "schema_ok": true
+ },
+ "HuntDispatchInfo": {
+  "source": "HuntDispatchInfo.json",
+  "ts": "2026-12-05T12:49:29",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 189,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "HuntingGroundInfo": {
+  "source": "HuntingGroundInfo.json",
+  "ts": "2026-12-05T10:25:28",
+  "key": "2d1c70e80478ad37699851f3d61fbe3e",
+  "bytes": 56,
+  "packetCode": 134,
+  "errorType": 0,
+  "length": 76,
+  "schema_ok": true
+ },
+ "HuntingGroundInfoList": {
+  "source": "HuntingGroundInfoList.json",
+  "ts": "2026-12-05T12:49:54",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 60,
+  "packetCode": 387,
+  "errorType": 0,
+  "length": 80,
+  "schema_ok": true
+ },
+ "IdCardPresetInfo": {
+  "source": "IdCardPresetInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 450,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "IdCardRecovery": {
+  "source": "IdCardRecovery.json",
+  "ts": "2026-12-05T10:27:59",
+  "key": "0ab0dc110f8e426f925a6c7aaa1fc08f",
+  "bytes": 745,
+  "packetCode": 452,
+  "errorType": 0,
+  "length": 996,
+  "schema_ok": true
+ },
+ "InnOpen": {
+  "source": "InnOpen.json",
+  "ts": "2026-12-05T09:30:40",
+  "key": "bdc3777aee3647c6d23c5318647dbdc1",
+  "bytes": 2,
+  "packetCode": 109,
+  "errorType": 0,
+  "length": 4,
+  "schema_ok": true
+ },
+ "ItemInfo": {
+  "source": "ItemInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 1399,
+  "packetCode": 21,
+  "errorType": 0,
+  "length": 1868,
+  "schema_ok": true
+ },
+ "JoinUser": {
+  "source": "JoinUser.json",
+  "ts": "2026-12-05T09:16:54",
+  "key": "(fixed)",
+  "bytes": 847,
+  "packetCode": 2,
+  "errorType": 0,
+  "length": 1132,
+  "schema_ok": true
+ },
+ "LifeHelperRewardInfo": {
+  "source": "LifeHelperRewardInfo.json",
+  "ts": "2026-12-05T10:30:31",
+  "key": "7c65931600d5598d2af436bdb709830e",
+  "bytes": 3,
+  "packetCode": 629,
+  "errorType": 0,
+  "length": 4,
+  "schema_ok": true
+ },
+ "LifeUserInfo": {
+  "source": "LifeUserInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 594,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "LoginEvent": {
+  "source": "LoginEvent.json",
+  "ts": "2026-12-05T12:49:22",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "LoginUser": {
+  "source": "LoginUser.json",
+  "ts": "2026-12-05T12:49:18",
+  "key": "(fixed)",
+  "bytes": 263,
+  "packetCode": 3,
+  "errorType": 0,
+  "length": 352,
+  "schema_ok": true
+ },
+ "MailHistoryInfo": {
+  "source": "MailHistoryInfo.json",
+  "ts": "2026-12-04T18:21:03",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 1050,
+  "packetCode": 138,
+  "errorType": 0,
+  "length": 1400,
+  "schema_ok": true
+ },
+ "MailInfo": {
+  "source": "MailInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 2,
+  "packetCode": 131,
+  "errorType": 0,
+  "length": 4,
+  "schema_ok": true
+ },
+ "MailOpen": {
+  "source": "MailOpen.json",
+  "ts": "2026-12-04T18:21:04",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 33,
+  "packetCode": 132,
+  "errorType": 0,
+  "length": 44,
+  "schema_ok": true
+ },
+ "MaintenanceInfo": {
+  "source": "MaintenanceInfo.json",
+  "ts": "2026-12-05T12:49:14",
+  "key": "(plain)",
+  "bytes": 88,
+  "packetCode": null,
+  "errorType": 0,
+  "length": 120,
+  "schema_ok": true
+ },
+ "MasterTitleInfo": {
+  "source": "MasterTitleInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 15,
+  "packetCode": 590,
+  "errorType": 0,
+  "length": 20,
+  "schema_ok": true
+ },
+ "MasterTitleInfoUpdate": {
+  "source": "MasterTitleInfoUpdate.json",
+  "ts": "2026-12-05T09:18:25",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 592,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "MiniEventHubInfo": {
+  "source": "MiniEventHubInfo.json",
+  "ts": "2026-12-05T12:49:55",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 534,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "MiniGameDefenseInfo": {
+  "source": "MiniGameDefenseInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 3,
+  "packetCode": 393,
+  "errorType": 0,
+  "length": 4,
+  "schema_ok": true
+ },
+ "MiniGameHubInfo": {
+  "source": "MiniGameHubInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 49,
+  "packetCode": 390,
+  "errorType": 0,
+  "length": 68,
+  "schema_ok": true
+ },
+ "MiniGameUserRecordInfo": {
+  "source": "MiniGameUserRecordInfo.json",
+  "ts": "2026-12-05T11:35:07",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 635,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "MissionClear": {
+  "source": "MissionClear.json",
+  "ts": "2026-12-05T11:08:54",
+  "key": "43e179922f0a2bc7f532c19b13d994db",
+  "bytes": 31,
+  "packetCode": 120,
+  "errorType": 0,
+  "length": 44,
+  "schema_ok": true
+ },
+ "MissionInfo": {
+  "source": "MissionInfo.json",
+  "ts": "2026-12-05T12:49:31",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 90,
+  "packetCode": 118,
+  "errorType": 0,
+  "length": 120,
+  "schema_ok": true
+ },
+ "MissionSectionReward": {
+  "source": "MissionSectionReward.json",
+  "ts": "2026-12-04T18:21:54",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 22,
+  "packetCode": 122,
+  "errorType": 0,
+  "length": 32,
+  "schema_ok": true
+ },
+ "MonsterHuntDeckInfo": {
+  "source": "MonsterHuntDeckInfo.json",
+  "ts": "2026-12-05T12:49:35",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 263,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "MonsterHuntScheduleInfo": {
+  "source": "MonsterHuntScheduleInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 551,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 736,
+  "schema_ok": true
+ },
+ "MonsterHuntUserInfo": {
+  "source": "MonsterHuntUserInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 8,
+  "packetCode": 196,
+  "errorType": 0,
+  "length": 12,
+  "schema_ok": true
+ },
+ "MonsterInfo": {
+  "source": "MonsterInfo.json",
+  "ts": "2026-12-05T12:49:50",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 80,
+  "packetCode": 51,
+  "errorType": 0,
+  "length": 108,
+  "schema_ok": true
+ },
+ "MyLikeInfo": {
+  "source": "MyLikeInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 218,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "MyRoomItemInfo": {
+  "source": "MyRoomItemInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 232,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "NoticeDetailInfo": {
+  "source": "NoticeDetailInfo.json",
+  "ts": "2026-12-04T18:08:27",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 1441,
+  "packetCode": 195,
+  "errorType": 0,
+  "length": 1924,
+  "schema_ok": true
+ },
+ "NoticeInfo": {
+  "source": "NoticeInfo.json",
+  "ts": "2026-12-05T12:49:21",
+  "key": "(plain)",
+  "bytes": 120,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 160,
+  "schema_ok": true
+ },
+ "PackBuy": {
+  "source": "PackBuy.json",
+  "ts": "2026-12-05T09:17:19",
+  "key": "bdc3777aee3647c6d23c5318647dbdc1",
+  "bytes": 42,
+  "packetCode": 6,
+  "errorType": 0,
+  "length": 56,
+  "schema_ok": true
+ },
+ "PackEventBattleInfo": {
+  "source": "PackEventBattleInfo.json",
+  "ts": "2026-12-05T12:49:34",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 214,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "PackEventStoryInfo": {
+  "source": "PackEventStoryInfo.json",
+  "ts": "2026-12-05T12:49:33",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 220,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "PackInGameInfo": {
+  "source": "PackInGameInfo.json",
+  "ts": "2026-12-04T18:06:30",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 194,
+  "packetCode": 5,
+  "errorType": 0,
+  "length": 260,
+  "schema_ok": true
+ },
+ "PackInfo": {
+  "source": "PackInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 30,
+  "packetCode": 4,
+  "errorType": 0,
+  "length": 40,
+  "schema_ok": true
+ },
+ "PackPreviewInfo": {
+  "source": "PackPreviewInfo.json",
+  "ts": "2026-12-05T12:49:47",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 14,
+  "packetCode": 104,
+  "errorType": 0,
+  "length": 20,
+  "schema_ok": true
+ },
+ "PassInfo": {
+  "source": "PassInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 114,
+  "packetCode": 124,
+  "errorType": 0,
+  "length": 152,
+  "schema_ok": true
+ },
+ "PassReward": {
+  "source": "PassReward.json",
+  "ts": "2026-12-05T11:08:50",
+  "key": "43e179922f0a2bc7f532c19b13d994db",
+  "bytes": 13,
+  "packetCode": 126,
+  "errorType": 0,
+  "length": 20,
+  "schema_ok": true
+ },
+ "PersonalInfo": {
+  "source": "PersonalInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 199,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "PictorialBookInfo": {
+  "source": "PictorialBookInfo.json",
+  "ts": "2026-12-05T12:49:36",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 347,
+  "packetCode": 111,
+  "errorType": 0,
+  "length": 464,
+  "schema_ok": true
+ },
+ "PresetInfo": {
+  "source": "PresetInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 178,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "PrestigeSkinInfo": {
+  "source": "PrestigeSkinInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 15,
+  "packetCode": 425,
+  "errorType": 0,
+  "length": 20,
+  "schema_ok": true
+ },
+ "PvpBattleUserInfo": {
+  "source": "PvpBattleUserInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 9,
+  "packetCode": 86,
+  "errorType": 0,
+  "length": 12,
+  "schema_ok": true
+ },
+ "QuestClear": {
+  "source": "QuestClear.json",
+  "ts": "2026-12-05T11:16:00",
+  "key": "43e179922f0a2bc7f532c19b13d994db",
+  "bytes": 158,
+  "packetCode": 18,
+  "errorType": 0,
+  "length": 212,
+  "schema_ok": true
+ },
+ "QuestMaxClearInfo": {
+  "source": "QuestMaxClearInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 12,
+  "packetCode": 137,
+  "errorType": 0,
+  "length": 16,
+  "schema_ok": true
+ },
+ "QuestUpdate": {
+  "source": "QuestUpdate.json",
+  "ts": "2026-12-05T11:16:00",
+  "key": "43e179922f0a2bc7f532c19b13d994db",
+  "bytes": 4,
+  "packetCode": 19,
+  "errorType": 0,
+  "length": 8,
+  "schema_ok": true
+ },
+ "RecipeInfo": {
+  "source": "RecipeInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 4,
+  "packetCode": 46,
+  "errorType": 0,
+  "length": 8,
+  "schema_ok": true
+ },
+ "RoomChatReportAndBlockInfo": {
+  "source": "RoomChatReportAndBlockInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 11,
+  "packetCode": 521,
+  "errorType": 0,
+  "length": 16,
+  "schema_ok": true
+ },
+ "RootSortIdInfo": {
+  "source": "RootSortIdInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 9,
+  "packetCode": 367,
+  "errorType": 0,
+  "length": 12,
+  "schema_ok": true
+ },
+ "SaveFieldCharControlDeckType": {
+  "source": "SaveFieldCharControlDeckType.json",
+  "ts": "2026-12-05T09:18:10",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 288,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "SaveTotalBattlePower": {
+  "source": "SaveTotalBattlePower.json",
+  "ts": "2026-12-05T12:49:53",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 4,
+  "packetCode": 258,
+  "errorType": 0,
+  "length": 8,
+  "schema_ok": true
+ },
+ "SaveUserPosition": {
+  "source": "SaveUserPosition.json",
+  "ts": "2026-12-05T11:16:01",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 7,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "ScheduleInfo": {
+  "source": "ScheduleInfo.json",
+  "ts": "2026-12-05T12:49:23",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 453,
+  "packetCode": 117,
+  "errorType": 0,
+  "length": 604,
+  "schema_ok": true
+ },
+ "SeasonRewardInfo": {
+  "source": "SeasonRewardInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 28,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 40,
+  "schema_ok": true
+ },
+ "ServerInfo": {
+  "source": "ServerInfo.json",
+  "ts": "2026-12-05T12:49:15",
+  "key": "(plain)",
+  "bytes": 247,
+  "packetCode": null,
+  "errorType": 0,
+  "length": 332,
+  "schema_ok": true
+ },
+ "ServerNowTime": {
+  "source": "ServerNowTime.json",
+  "ts": "2026-12-05T12:48:53",
+  "key": "(plain)",
+  "bytes": 7,
+  "packetCode": 130,
+  "errorType": 0,
+  "length": 12,
+  "schema_ok": true
+ },
+ "SkyWayScheduleInfo": {
+  "source": "SkyWayScheduleInfo.json",
+  "ts": "2026-12-04T18:06:30",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 46,
+  "packetCode": 162,
+  "errorType": 0,
+  "length": 64,
+  "schema_ok": true
+ },
+ "SpineInteractionAchievementInfo": {
+  "source": "SpineInteractionAchievementInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 532,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "SquareRewardInfo": {
+  "source": "SquareRewardInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 2,
+  "packetCode": 525,
+  "errorType": 0,
+  "length": 4,
+  "schema_ok": true
+ },
+ "SupporterBattleInfo": {
+  "source": "SupporterBattleInfo.json",
+  "ts": "2026-12-05T11:14:22",
+  "key": "43e179922f0a2bc7f532c19b13d994db",
+  "bytes": 704,
+  "packetCode": 439,
+  "errorType": 0,
+  "length": 940,
+  "schema_ok": true
+ },
+ "SupporterRegister": {
+  "source": "SupporterRegister.json",
+  "ts": "2026-12-04T18:07:32",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 101,
+  "packetCode": 435,
+  "errorType": 0,
+  "length": 136,
+  "schema_ok": true
+ },
+ "SupporterStatus": {
+  "source": "SupporterStatus.json",
+  "ts": "2026-12-04T18:07:24",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 438,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "TodayQuestInfo": {
+  "source": "TodayQuestInfo.json",
+  "ts": "2026-12-05T12:49:50",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 196,
+  "packetCode": 64,
+  "errorType": 0,
+  "length": 264,
+  "schema_ok": true
+ },
+ "TotalWarRewardState": {
+  "source": "TotalWarRewardState.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 252,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "TutorialClear": {
+  "source": "TutorialClear.json",
+  "ts": "2026-12-05T11:16:08",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 102,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "TutorialInfo": {
+  "source": "TutorialInfo.json",
+  "ts": "2026-12-04T19:31:37",
+  "key": "df79fcd41255ad9aa4fb7307622d7f96",
+  "bytes": 44,
+  "packetCode": 101,
+  "errorType": 0,
+  "length": 60,
+  "schema_ok": true
+ },
+ "UpdateAgeGate": {
+  "source": "UpdateAgeGate.json",
+  "ts": "2026-12-05T09:17:15",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 0,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "UserContentsInfo": {
+  "source": "UserContentsInfo.json",
+  "ts": "2026-12-05T10:27:58",
+  "key": "0ab0dc110f8e426f925a6c7aaa1fc08f",
+  "bytes": 97,
+  "packetCode": 215,
+  "errorType": 0,
+  "length": 132,
+  "schema_ok": true
+ },
+ "UserLevelReward": {
+  "source": "UserLevelReward.json",
+  "ts": "2026-12-04T19:04:19",
+  "key": "f8792fe36a60e5da52a4ba3a54b53eb5",
+  "bytes": 16,
+  "packetCode": 73,
+  "errorType": 0,
+  "length": 24,
+  "schema_ok": true
+ },
+ "UserNicknameChange": {
+  "source": "UserNicknameChange.json",
+  "ts": "2026-12-05T10:28:20",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 74,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "UserPortraitChange": {
+  "source": "UserPortraitChange.json",
+  "ts": "2026-12-05T09:18:11",
+  "key": "bdc3777aee3647c6d23c5318647dbdc1",
+  "bytes": 3,
+  "packetCode": 75,
+  "errorType": 0,
+  "length": 4,
+  "schema_ok": true
+ },
+ "WaypointInfo": {
+  "source": "WaypointInfo.json",
+  "ts": "2026-12-05T12:49:51",
+  "key": "9c62d7380b8c25be90238a1729e13fb8",
+  "bytes": 6,
+  "packetCode": 31,
+  "errorType": 0,
+  "length": 8,
+  "schema_ok": true
+ },
+ "WaypointSave": {
+  "source": "WaypointSave.json",
+  "ts": "2026-12-05T11:15:38",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 32,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ },
+ "WaypointUse": {
+  "source": "WaypointUse.json",
+  "ts": "2026-12-05T11:15:45",
+  "key": "011a00c62b2f192c59607cd24b73ff44",
+  "bytes": 0,
+  "packetCode": 33,
+  "errorType": 0,
+  "length": 0,
+  "schema_ok": true
+ }
+}

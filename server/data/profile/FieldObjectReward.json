@@ -1,0 +1,73 @@
+{
+ "RewardInfoBundle": {},
+ "FieldBuffInfo": [
+  {
+   "BuffId": 19
+  }
+ ],
+ "CharInfo": [
+  {
+   "InvenIndex": 551406371,
+   "Id": 22,
+   "Hp": 1141,
+   "Level": 50,
+   "Exp": 2073,
+   "UseCostume": 625510326,
+   "TalentLevel": 1,
+   "TalentExp": 1,
+   "SolidarityReward": 1,
+   "ExpiryTime": 18446744073677151616,
+   "ConnectPotentialCostume": 202
+  },
+  {
+   "InvenIndex": 551161169,
+   "Id": 302,
+   "Hp": 1141,
+   "Level": 50,
+   "Exp": 1853,
+   "UseCostume": 625255227,
+   "TalentLevel": 1,
+   "SolidarityReward": 1,
+   "ExpiryTime": 18446744073677151616,
+   "ConnectPotentialCostume": 3001
+  },
+  {
+   "InvenIndex": 551009263,
+   "Id": 332,
+   "Hp": 776,
+   "Level": 49,
+   "Exp": 10473,
+   "UseCostume": 625107685,
+   "TalentLevel": 1,
+   "SolidarityReward": 1,
+   "ExpiryTime": 18446744073677151616,
+   "ConnectPotentialCostume": 3303
+  },
+  {
+   "InvenIndex": 551165008,
+   "Id": 10,
+   "Hp": 391,
+   "Level": 20,
+   "UseCostume": 625259012,
+   "TalentLevel": 1,
+   "SolidarityReward": 1,
+   "ExpiryTime": 18446744073677151616,
+   "ConnectPotentialCostume": 101
+  },
+  {
+   "InvenIndex": 551008405,
+   "Id": 6490,
+   "Hp": 450,
+   "Level": 11,
+   "Exp": 34,
+   "UseCostume": 625106428,
+   "TalentLevel": 1,
+   "SolidarityReward": 1,
+   "ExpiryTime": 18446744073677151616,
+   "ConnectPotentialCostume": 64901
+  }
+ ],
+ "MonsterInfo": {
+  "ActiveFlag": true
+ }
+}

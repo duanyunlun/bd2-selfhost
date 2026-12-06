@@ -1,0 +1,32 @@
+{
+ "MiniGameHubInfo": [
+  {
+   "EventUid": 705
+  },
+  {
+   "Slot": 1,
+   "EventUid": 788
+  },
+  {
+   "Slot": 2,
+   "EventUid": 870
+  },
+  {
+   "Slot": 3,
+   "EventUid": 1007
+  },
+  {
+   "Slot": 4,
+   "EventUid": 1103
+  },
+  {
+   "Slot": 5,
+   "EventUid": 1434
+  },
+  {
+   "Slot": 6,
+   "EventUid": 1711,
+   "ProgressType": 1
+  }
+ ]
+}

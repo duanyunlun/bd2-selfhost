@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+logs/
+state/*.json
+_snapshots/
+_keys_tmp.json
+_req_maint.txt
+cert/*.key
+cert/*.pem
+state/_*.txt
+gamedata/
+cert/*.pem
+cert/*.key
+state/*.sqlite3
+state/*.sqlite3-wal
+state/*.sqlite3-shm
+state/*.migrated-*

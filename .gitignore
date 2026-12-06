@@ -1,0 +1,41 @@
+# ---- 大型资源（不进 git）----
+cdn/
+analysis/
+decompiled/
+data/fixtures/
+backups/
+_trash/
+legacy/
+
+# ---- 服务端运行时 ----
+server/logs/
+server/state/
+server/__pycache__/
+server/**/__pycache__/
+server/_snapshots/
+server/gamedata/
+
+# ---- 客户端临时/产物 ----
+client/scratch/
+client/plugins/*/bin/
+client/plugins/*/obj/
+client/plugins/**/*.dll
+client/plugins/**/traffic.log
+client/plugins/**/*.disabled
+client/plugins/**/*.disabled2
+
+# ---- 通用 ----
+*.log
+*.tmp
+*.bak
+*.reg
+*.zip
+*.7z
+*.png
+*.jpg
+Thumbs.db
+desktop.ini
+.vs/
+.idea/
+
+tools/bin/

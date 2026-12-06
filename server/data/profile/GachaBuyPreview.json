@@ -1,0 +1,45 @@
+{
+ "PreviewItemInfo": {
+  "CostumeInfo": [
+   {
+    "Id": 406
+   },
+   {
+    "Id": 65001,
+    "SortId": 1
+   },
+   {
+    "Id": 64901,
+    "SortId": 2
+   },
+   {
+    "Id": 901,
+    "SortId": 3
+   },
+   {
+    "Id": 62802,
+    "SortId": 4
+   },
+   {
+    "Id": 62701,
+    "SortId": 5
+   },
+   {
+    "Id": 1301,
+    "SortId": 6
+   },
+   {
+    "Id": 64801,
+    "SortId": 7
+   },
+   {
+    "Id": 1301,
+    "SortId": 8
+   },
+   {
+    "Id": 62501,
+    "SortId": 9
+   }
+  ]
+ }
+}
