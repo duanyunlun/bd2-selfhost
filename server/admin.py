@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -212,7 +213,10 @@ button{cursor:pointer}button:hover{background:#2f3540}
 <h1>BD2 单机 Debug 控制台</h1>
 <div class="muted">改完需要<b>重启客户端</b>才能看到（服务端状态已立刻生效）。</div>
 
-<div class="card"><h2>状态</h2><div id="summary" class="muted">加载中…</div></div>
+<div class="card"><h2>状态</h2><div id="summary" class="muted">加载中…</div>
+  <button id="reset-save" onclick="resetSave()">重置存档</button>
+  <span id="reset-result" class="muted" role="status"></span>
+</div>
 
 <div class="card"><h2>角色</h2>
   <div class="row"><input id="q" placeholder="搜名字或 Id" oninput="renderChars()">
@@ -239,7 +243,25 @@ button{cursor:pointer}button:hover{background:#2f3540}
 let CHARS=[];
 async function jget(u){const r=await fetch(u);return await r.json()}
 async function jpost(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return await r.json()}
-async function refresh(){const s=await jget('/admin/state');
+async function resetSave(){
+ const button=document.getElementById('reset-save');
+ const status=document.getElementById('reset-result');
+ if(!confirm('请先关闭游戏。确认清除当前自建服存档并从头开始？'))return;
+ button.disabled=true;
+ status.textContent='正在重置…';
+ try {
+  const result=await jpost('/admin/reset_save',{confirm:true});
+  if(!result.ok)throw new Error(result.error||'重置失败');
+  status.textContent='新档已建立，可以启动游戏。';
+  document.getElementById('raw').textContent='';
+  await Promise.allSettled([refresh(),loadChars()]);
+ } catch(error) {
+  status.textContent=error.message;
+ } finally {
+  button.disabled=false;
+ }
+}
+async function refresh(){const s=await jget('/admin/summary');
  document.getElementById('summary').textContent =
   `OwnerIndex=${s.user.OwnerIndex} 等级=${s.user.Level||'-'} 金币=${s.user.Gold} 免费钻=${s.user.FreeJewelry} | 角色 ${s.counts.characters} / 服装 ${s.counts.costumes} / 道具 ${s.counts.items} / 装备 ${s.counts.equips} | dirty: ${s.dirty.join(',')||'-'}`;}
 async function loadChars(){CHARS=await jget('/admin/chars');renderChars()}
@@ -307,33 +329,59 @@ class Handler(BaseHTTPRequestHandler):
         p = urlparse(self.path).path
         b = self._body()
         try:
-            if p == "/admin/grant_char":
-                return self._json(grant_char(int(b.get("charId")), int(b.get("level", 100))))
-            if p == "/admin/grant_item":
-                return self._json(grant_item(int(b.get("itemId")), int(b.get("count", 1)),
-                                             int(b.get("itemType", 1))))
-            if p == "/admin/set_currency":
-                return self._json(set_currency(**b))
-            if p == "/admin/set_level":
-                return self._json(set_level(int(b.get("level", 1))))
-            if p == "/admin/switch_account":
-                from store import repo
-                owner = int(b.get("owner_index") or 0)
-                acct = repo.get_account(owner)
-                if acct is None:
-                    return self._json({"ok": False, "error": f"no account {owner}"}, 404)
-                repo.set_current_account(int(acct["id"]))
-                player.reload()
-                player.seed()
-                return self._json({"ok": True, "owner_index": owner,
-                                   "account_id": acct["id"]})
-            if p == "/admin/unlock_all":
-                return self._json(unlock_all())
-            if p == "/admin/grant_all_chars":
-                return self._json(grant_all_chars(int(b.get("level", 100))))
-            return self._json({"error": "not found"}, 404)
+            with player.lock:
+                self._post(p, b)
         except Exception as e:
             return self._json({"ok": False, "error": str(e)}, 500)
+
+    def _post(self, p, b):
+        if p == "/admin/reset_save":
+            return self._reset_save(b)
+        if p == "/admin/grant_char":
+            return self._json(grant_char(int(b.get("charId")), int(b.get("level", 100))))
+        if p == "/admin/grant_item":
+            return self._json(grant_item(int(b.get("itemId")), int(b.get("count", 1)),
+                                         int(b.get("itemType", 1))))
+        if p == "/admin/set_currency":
+            return self._json(set_currency(**b))
+        if p == "/admin/set_level":
+            return self._json(set_level(int(b.get("level", 1))))
+        if p == "/admin/switch_account":
+            from store import repo
+            owner = int(b.get("owner_index") or 0)
+            acct = repo.get_account(owner)
+            if acct is None:
+                return self._json({"ok": False, "error": f"no account {owner}"}, 404)
+            repo.set_current_account(int(acct["id"]))
+            player.reload()
+            player.seed()
+            return self._json({"ok": True, "owner_index": owner, "account_id": acct["id"]})
+        if p == "/admin/unlock_all":
+            return self._json(unlock_all())
+        if p == "/admin/grant_all_chars":
+            return self._json(grant_all_chars(int(b.get("level", 100))))
+        return self._json({"error": "not found"}, 404)
+
+    def _reset_save(self, body):
+        port = self.server.server_port
+        hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+        host = self.headers.get("Host", "").lower()
+        origin = self.headers.get("Origin")
+        if (self.client_address[0] not in ("127.0.0.1", "::1") or host not in hosts
+                or (origin is not None and origin != f"http://{host}")):
+            return self._json({"ok": False, "error": "请从本机管理台发起重置。"}, 403)
+        if (self.headers.get_content_type() != "application/json"
+                or not isinstance(body, dict) or body.get("confirm") is not True):
+            return self._json({"ok": False, "error": "需要确认重置。"}, 400)
+        if os.name == "nt":
+            tasks = subprocess.run(["tasklist.exe", "/FI", "IMAGENAME eq BrownDust II.exe", "/FO", "CSV", "/NH"],
+                                   capture_output=True, check=True, timeout=5)
+            if b'"browndust ii.exe"' in tasks.stdout.lower():
+                return self._json({"ok": False, "error": "请关闭游戏后再重置。"}, 409)
+
+        from tools.new_account import build_fresh_state, seed
+        seed(build_fresh_state(), player)
+        return self._json({"ok": True, "counts": state_summary()["counts"]})
 
 
 def start_admin() -> ThreadingHTTPServer | None:
