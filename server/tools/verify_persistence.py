@@ -130,6 +130,16 @@ chars_after = len(player.characters)
 report(chars_after >= chars_before, f"角色发放（{chars_before} -> {chars_after}）")
 report("CharInfo" in b3 or "ItemInfo" in b3, f"返回 bundle 结构: {list(b3.keys())}")
 
+def decode_resp(endpoint, resp):
+    env = json.loads(resp.body.decode("utf-8"))
+    data = env.get("data") or ""
+    if not data:
+        return {}
+    inner = protocol.aes.decrypt(data, KEY)
+    raw = base64.b64decode(inner.strip())
+    return protocol.decode(endpoint + "Response", raw)
+
+
 # ---------------------------------------------------------------- 测试 4
 print("\n[4] 模拟重启：重新连库读取")
 player.save()
@@ -140,6 +150,37 @@ player.account = {}
 player.load()
 report(count_of(4) == snap_gold, f"重启后金币仍为 {count_of(4)}（期望 {snap_gold}）")
 report(count_of(3) == snap_dia, f"重启后钻石仍为 {count_of(3)}（期望 {snap_dia}）")
+
+# ---------------------------------------------------------------- 测试 5
+print("\n[5] 新卡带初始出生点（MapId=0）与跨包 ClearQuestIds 隔离")
+# 构造一条旧版伪造 (0,0,0) 占位记录，模拟旧档未保存过位置的卡带
+states = player.data["sections"].setdefault("PackStates", {})
+states.pop("2", None)
+states["3"] = {
+    "PackId": 3,
+    "QuestInfo": [starter.first_quest(3)] if starter.first_quest(3) else [],
+    "ClearQuestIds": [1, 2, 3],
+    "Position": '{"MapId":301,"PlayerPosition":{"x":0,"y":0,"z":0},"ColleaguePositions":null}',
+}
+
+r2 = decode_resp("PackInGameInfo", ROUTES["PackInGameInfo"](make_req("PackInGameInfo", {"PackId": 2})))
+p2 = json.loads(r2.get("Position") or "{}")
+report(int(p2.get("MapId") or 0) == 0, f"新卡带 pack=2 首次进入 MapId={p2.get('MapId')}（应为 0 交由客户端选入口）")
+report(not (r2.get("ClearQuestIds") or []), f"新卡带 pack=2 ClearQuestIds={r2.get('ClearQuestIds')}（不应混入 pack21 或模板进度）")
+
+r3 = decode_resp("PackInGameInfo", ROUTES["PackInGameInfo"](make_req("PackInGameInfo", {"PackId": 3})))
+p3 = json.loads(r3.get("Position") or "{}")
+report(int(p3.get("MapId") or 0) == 0, f"旧档伪造原点 pack=3 自动归零 MapId={p3.get('MapId')}（应为 0）")
+report(not (r3.get("ClearQuestIds") or []), f"旧档伪造 pack=3 清除模板 ClearQuestIds={r3.get('ClearQuestIds')}")
+
+real_pos = '{"MapId":201,"PlayerPosition":{"x":12.5,"y":0.0,"z":-7.25},"ColleaguePositions":[{"x":11.5,"y":0.0,"z":-7.25}]}'
+ROUTES["SaveUserPosition"](make_req("SaveUserPosition", {"PackId": 2, "PackPosition": real_pos}))
+r2_after = decode_resp("PackInGameInfo", ROUTES["PackInGameInfo"](make_req("PackInGameInfo", {"PackId": 2})))
+report(r2_after.get("Position") == real_pos, f"pack=2 真实坐标保存并复现: {r2_after.get('Position')}")
+
+r3_still = decode_resp("PackInGameInfo", ROUTES["PackInGameInfo"](make_req("PackInGameInfo", {"PackId": 3})))
+p3_still = json.loads(r3_still.get("Position") or "{}")
+report(int(p3_still.get("MapId") or 0) == 0, f"pack=2 存坐标不影响 pack=3（MapId={p3_still.get('MapId')}）")
 
 print()
 if fail:

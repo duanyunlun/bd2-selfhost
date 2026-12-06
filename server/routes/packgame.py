@@ -53,7 +53,7 @@ def _states() -> dict:
     return sec
 
 
-def _state(pack_id: int | None = None, *, use_client_spawn: bool = False) -> dict:
+def _state(pack_id: int | None = None, *, use_client_spawn: bool = True) -> dict:
     pack = int(pack_id or 0) or packdata.current_pack()
     states = _states()
     st = states.get(str(pack))
@@ -64,11 +64,45 @@ def _state(pack_id: int | None = None, *, use_client_spawn: bool = False) -> dic
     return st
 
 
-def _map_id(position: str) -> int:
+def _parse_position(position: str) -> dict | None:
     try:
-        return int(json.loads(position).get("MapId") or 0)
+        data = json.loads(position)
+        return data if isinstance(data, dict) else None
     except Exception:
-        return 0
+        return None
+
+
+def _map_id(position: str) -> int:
+    data = _parse_position(position)
+    return int(data.get("MapId") or 0) if data else 0
+
+
+def _pos_brief(position: str) -> str:
+    data = _parse_position(position)
+    if not data:
+        return "(invalid)"
+    p = data.get("PlayerPosition")
+    if isinstance(p, dict):
+        return f"({p.get('x', 0)},{p.get('y', 0)},{p.get('z', 0)})"
+    return "(none)"
+
+
+def _is_synthetic_zero_position(position: str) -> bool:
+    """判定是否为旧版服务端伪造的占位坐标（非零 MapId + 原点 (0,0,0) + 无队友坐标）。"""
+    data = _parse_position(position)
+    if not data:
+        return True
+    if int(data.get("MapId") or 0) <= 0:
+        return False
+    p = data.get("PlayerPosition")
+    if not isinstance(p, dict):
+        return True
+    is_origin = (
+        float(p.get("x") or 0) == 0.0
+        and float(p.get("y") or 0) == 0.0
+        and float(p.get("z") or 0) == 0.0
+    )
+    return is_origin and data.get("ColleaguePositions") is None
 
 
 # ------------------------------------------------------------------ 奖励
@@ -124,12 +158,17 @@ def pack_in_game_info(req: Request) -> Response:
     except Exception:
         r = {}
     pack_id = int(r.get("PackId") or 0) or None
-    st = _state(pack_id, use_client_spawn=pack_id is not None and pack_id != packdata.current_pack())
+    st = _state(pack_id)
     entry_pack = int(st.get("PackId") or pack_id or 21)
+    # 兼容旧档：未经过客户端 SaveUserPosition 的伪造 (0,0,0) 占位坐标归零为 MapId=0，
+    # 让客户端 LoadingUI 通过 GateSpotData 计算真实入口并回传坐标。
+    if not st.get("_position_saved") and _is_synthetic_zero_position(st.get("Position") or ""):
+        st["Position"] = starter.blank_position(0)
     # 记录"当前卡带"，后续 current_pack() 以它为准
     player.data.setdefault("progress", {})["current_pack"] = entry_pack
     player.user["LastPlayPackId"] = entry_pack
     obj = packdata.sanitize(copy.deepcopy(st), entry_pack, "PackInGameInfo")
+    obj.pop("_position_saved", None)
     # 官方"首次进入"奖励：PackInGameInfo.RewardInfoBundle = ItemInfo[{Type:3,Count:150}]
     # （抓包 entry 622 /PackInGameInfo 实证）。只发一次，靠 reward_log 幂等。
     # 注意：必须**写进状态**（ItemInfo），不能只放在响应里——否则客户端只看到一次，
@@ -152,14 +191,24 @@ def pack_in_game_info(req: Request) -> Response:
         print(f"[!] PackInGameInfo 事务判定不一致: already={already} newly={newly} "
               f"pack={entry_pack}")
 
-    # 已看完演出的任务 id：客户端 willPlayProlog 依赖它，缺了会卡在加载幕布
-    cleared = (player.data.get("progress") or {}).get("cleared_quests") or []
-    if cleared:
-        obj["ClearQuestIds"] = [int(x) for x in cleared]
     if not obj.get("QuestInfo"):
         first = starter.first_quest(obj.get("PackId") or 21)
         if first:
             obj["QuestInfo"] = [first]
+
+    # 已通关任务 id 必须按卡带隔离：每张卡带的 QuestTable 都从 1 开始编号。
+    # 跨包污染会导致新卡带 GateSpotData 误走 _questAfterMapData（错图/错坐标）以及 willPlayProlog 误判。
+    prog = player.data.get("progress") or {}
+    by_pack = prog.get("cleared_quests_by_pack") or {}
+    pack_cleared = by_pack.get(str(entry_pack)) or []
+    if not pack_cleared and prog.get("cleared_quests"):
+        # 仅兼容旧档里已推进过主线的卡带，不把旧全局列表污染到首条任务未清的新卡带
+        first = starter.first_quest(entry_pack)
+        active_ids = [int(q.get("Id") or 0) for q in (obj.get("QuestInfo") or [])]
+        if first and active_ids and min(active_ids) > int(first["Id"]):
+            pack_cleared = [int(x) for x in prog["cleared_quests"]
+                            if int(x) < min(active_ids)]
+    obj["ClearQuestIds"] = [int(x) for x in pack_cleared]
 
     # 狩猎场状态（字段 12）。
     # 客户端收到 PackInGameInfo 时会执行：
@@ -191,6 +240,8 @@ def pack_in_game_info(req: Request) -> Response:
 
     print(f"[PackInGameInfo] request packId={pack_id} -> state pack="
           f"{obj.get('PackId')} mapId={_map_id(obj.get('Position') or '')} "
+          f"pos={_pos_brief(obj.get('Position') or '')} "
+          f"clear={len(obj.get('ClearQuestIds') or [])} "
           f"activeQuest={[q.get('Id') for q in obj.get('QuestInfo') or []]}")
     return reply(req, "PackInGameInfo", obj)
 
@@ -204,13 +255,17 @@ def save_user_position(req: Request) -> Response:
         r = {}
     pack_id = int(r.get("PackId") or 0)
     position = str(r.get("PackPosition") or "")
-    if position:
+    new_map = _map_id(position)
+    if position and new_map > 0:
         obj = _state(pack_id or None)
         old = _map_id(obj.get("Position") or "")
         obj["Position"] = position
         obj["PackId"] = pack_id or obj.get("PackId")
+        obj["_position_saved"] = True
         player.mark_dirty(SECTION)
-        print(f"[SaveUserPosition] pack={pack_id} map {old} -> {_map_id(position)}")
+        print(f"[SaveUserPosition] pack={pack_id} map {old} -> {new_map} pos={_pos_brief(position)}")
+    elif position:
+        print(f"[SaveUserPosition] 忽略无效位置 pack={pack_id} map={new_map} pos={_pos_brief(position)}")
     return reply(req, "SaveUserPosition", {})
 
 
@@ -278,9 +333,11 @@ def quest_clear(req: Request) -> Response:
         if int(p.get("Id") or 0) == pack_id:
             p["ClearQuestCount"] = max(int(p.get("ClearQuestCount") or 0), quest_id)
     prog = player.data.setdefault("progress", {})
-    cleared = prog.setdefault("cleared_quests", [])
-    if quest_id not in cleared:
-        cleared.append(quest_id)
+    by_pack = prog.setdefault("cleared_quests_by_pack", {})
+    pack_cleared = by_pack.setdefault(str(pack_id), [])
+    if quest_id not in pack_cleared:
+        pack_cleared.append(quest_id)
+    obj["ClearQuestIds"] = list(pack_cleared)
     player.mark_dirty(SECTION, "PackInfo", save=False)
 
     newly = player.save_atomic(reward_kind="quest", reward_ref=quest_id)

@@ -227,31 +227,41 @@ def first_quest_map(pack_id: int = 1) -> int:
     return 1
 
 
-def pack_in_game_base(pack_id: int = 1, *, use_client_spawn: bool = False) -> dict:
-    """构造初始卡带状态。场景内首次进入时可交由客户端选择出生点。"""
-    import protocol
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "templates", "PackInGameInfo.bin")
-    obj = {}
-    try:
-        with open(path, "rb") as f:
-            raw = f.read()
-        if raw:
-            obj = protocol.decode("PackInGameInfoResponse", raw)
-    except Exception as e:
-        print(f"[starter] PackInGameInfo 模板解码失败: {e}")
-    # 只放"当前激活"的任务：官服此时通常 1 条；后续任务由 QuestClear 响应带下去
-    first = first_quest(pack_id)
-    obj["QuestInfo"] = [first] if first else []
-    # MapId=0 让客户端使用卡带自己的入口，正数地图 ID 表示恢复已保存的位置。
-    # 保留合法 JSON，客户端会反序列化成 MapPositionData。
-    import packdata
-    obj = packdata.sanitize(obj, pack_id, "PackInGameInfo")
-    obj["PackId"] = pack_id
-    obj["Position"] = json.dumps(
-        {"MapId": 0 if use_client_spawn else first_quest_map(pack_id),
+def blank_position(map_id: int = 0) -> str:
+    """合法的空 MapPositionData JSON；MapId=0 表示交由客户端 GateSpotData 选入口。"""
+    return json.dumps(
+        {"MapId": int(map_id),
          "PlayerPosition": {"x": 0, "y": 0, "z": 0},
          "ColleaguePositions": None}, separators=(",", ":"))
-    return obj
+
+
+def pack_in_game_base(pack_id: int = 1, *, use_client_spawn: bool = True) -> dict:
+    """构造全新卡带状态：不继承官方模板进度，默认 MapId=0 交由客户端选择出生点。"""
+    # 只放"当前激活"的任务：官服此时通常 1 条；后续任务由 QuestClear 响应带下去
+    first = first_quest(pack_id)
+    # 关键：严禁从官方 PackInGameInfo.bin（成熟 Pack 1 账号抓包）继承 ClearQuestIds /
+    # MapActiveInfo / MonsterInfo 等玩家进度；否则客户端会误判任务已清，导致：
+    #   1. GateSpotData 选到 _questAfterMapData（新卡带出生地图/坐标错误）；
+    #   2. willPlayProlog 为 false，跳序章且失去客户端出生点兜底。
+    # MapId=0 让客户端通过 GateSpotData 读取卡带真实入口坐标，并触发 SaveUserPosition 落库。
+    return {
+        "PackId": int(pack_id),
+        "CharInfo": [],
+        "TalentNpcInfo": [],
+        "TalentObjectInfo": [],
+        "TalentSkillInfo": [],
+        "FieldBuffInfo": [],
+        "ResearchObjectId": [],
+        "ClearQuestIds": [],
+        "QuestInfo": [first] if first else [],
+        "Position": blank_position(0 if use_client_spawn else first_quest_map(pack_id)),
+        "MonsterInfo": [],
+        "ContentRankStatueInfo": [],
+        "StatueRewardObtainId": [],
+        "ReputationInfo": [],
+        "MapActiveInfo": [],
+        "HasActiveBattle": False,
+    }
 
 def _quest_rows(pack_id: int = 1) -> list[dict]:
     path = os.path.join(QUEST_TABLE_DIR, f"QuestTable{pack_id}.jsonl")
