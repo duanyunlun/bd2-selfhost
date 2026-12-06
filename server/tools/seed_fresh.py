@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
 import starter  # noqa: E402
+from config import config  # noqa: E402
 from state.player import PlayerState  # noqa: E402
 
 
@@ -42,24 +43,13 @@ def build_fresh(gold: int = 0, jewelry: int = 0, level: int = 1) -> dict:
         "PortraitCostumeId": starter.STARTER_CHARS[0]["costume_id"],
     })
 
-    deck = starter.starter_deck()
-    sections = {
-        "CharInfo": {"CharInfo": _strip_private(starter.starter_char_rows())},
-        "CostumeInfo": {"CostumeInfo": starter.starter_costume_rows()},
-        "ItemInfo": {"ItemInfo": starter.starter_item_rows()},
-        "EquipInfo": {"EquipInfo": []},
-        "DeckInfo": {"DeckInfo": deck},
-        "FieldDeckInfo": {"FieldDeckInfo": deck},
-        "MailInfo": {"MailInfo": []},
-        "Attendance": {},
-        "AttendanceInfo": {},
-        "MissionInfo": {},
-        "AchievementInfo": {},
-        "PackInGameInfo": starter.pack_in_game_base(21),
-        # 全新账号：卡带未推进、教程未完成、进度清零
-        "PackInfo": {"PackInfo": [{"Id": 21, "ClearQuestCount": 0},
-                                  {"Id": 1, "ClearQuestCount": 0}]},
-    }
+    # 关键：用 starter.fresh_sections() 写满**所有**分节（含任务/成就/教程/通行证/
+    # 抽卡计数/充值计时/用户内容身份…），这样 player.seed() 启动时没有缺失分节，
+    # 就不会去回退官方模板——否则新号会继承官方成熟账号的进度（有资源、无引导）。
+    owner = int(config.get("auth.owner_index", 32000001))
+    uid = str(config.get("auth.user_id") or f"Guest_{owner}")
+    sections = starter.fresh_sections(owner, uid)
+
     return {
         "user": user,
         "sections": sections,

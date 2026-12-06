@@ -188,3 +188,56 @@ explorer.exe "D:\Neowiz\Browndust2\BrownDust2_10000002\BrownDust II.exe"   # 启
   只要该目录存在就无视 PlayerPrefs 配置 —— 不拦截就会把自建服资源写进官服缓存。
 - **不改名、不移动、不改权限**官服缓存目录；该插件只在自建服模式部署（官服只留 BD2Trace）。
 - 实测：隔离后自建服运行期间，`D:\Gamfs_BrownDust II` 写入 0 个文件。
+
+## 新建账号（严格幂等，2026-12-06）
+
+### 为什么不能"删库重启"
+`player.seed()` 会把**缺失分节按官方模板补上**，而 `data/templates/*.bin` 是
+官方一个成熟账号的快照（39 角色 / 76 道具 / 51 成就 / 22 个已过教程 / 充值记录 /
+`UserContentsInfo.OwnerIndex=32010837` / `UserId=断云轮`）。所以"删库重启"得到的
+不是新号，而是一个**带着官方进度的假新号**（一进游戏就有资源、没有新手引导）。
+
+### 正确做法
+```powershell
+cd D:\BD2SelfHost\server
+python tools\new_account.py            # 建全新账号
+python tools\new_account.py --verify   # 连跑两次，校验两次结果完全一致（幂等）
+python tools\verify_fresh.py           # 校验存档无旧内容残留
+python tools\verify_fresh_endpoints.py # 校验"回退模板"的接口无官方进度残留
+```
+
+`new_account.py` 做的四件事（原子，失败不留中间态）：
+1. 清空 account 的全部衍生表：section / quest / pack_progress / map_active /
+   battle_state / reward_log / user_flag；
+2. 重置 `account` 行的 `last_play_pack` / `position_json`（这两个字段会留在行里，
+   不清就是旧内容——以前的漏洞）；
+3. 用 `starter.fresh_sections()` 写满**全部 26 个分节**（玩家状态全零；只有商店目录/
+   活动排期这类静态池才取模板），这样 seed() 没有缺口可以回退；
+4. `user` / `counters` / `progress` 按官方 JoinUser 初值。
+
+幂等校验：连续两次建号，对「归一化快照」（分节名 + 各列表长度 + 货币/身份 +
+account 行，忽略时间戳）取哈希，两次必须相同。当前基准：`954b07f82a107a3f`。
+
+### 新号的官方初始值（不是 bug）
+- Gold **10,000**：来自官方 `JoinUser` 的 `STARTER_ITEMS` 最后一项
+  `{Type:4, Count:10000}`（Type 4 = 金币）。**官方新号本来就有 1 万金币**，
+  不是残留；任务奖励会在此基础上累加（写进 `ItemInfo` 的 Type 4 条目）。
+- 角色 5 / 道具 6 / 服装 5 / 成就 0 / 已过教程 0 / 已清任务 0。
+
+### 堵住的三个残留入口
+| 入口 | 症状 | 修法 |
+|---|---|---|
+| 缺失分节按模板回填 | 39 角色 / 51 成就 / 22 过教程 | `fresh_sections()` 写满全部分节 |
+| `LoginUser` 以官方模板为底 | Gold 74013 / Catalyst 399 泄漏，`OwnerIndex=32010837` | 改 `fill_defaults` 骨架，资源字段兜底 0 |
+| 10 个接口无路由直接回模板 | 图鉴已收集 / 活动任务已领 / 狩猎派遣在跑 | `dispatch` 对新号清空模板中的玩家进度列表（`STATIC_ENDPOINTS` 白名单除外） |
+
+### 单存档硬约束
+单机模式只允许一个存档：`repo.create_account` 遇到已存在的号直接返回/拒绝新建，
+`UserStore.create_user()` 直接抛错，服务端启动打印「存档数量: 1」。
+
+### 尚缺：序章与店长取名
+`MasterTitleInfo` / `MasterTitleInfoUpdate` 已接管（返回空名字→触发命名框，写入可持久化）。
+但取名弹窗是**序章剧情时间轴**里的 marker，前置开关 `willPlayProlog`
+（`GameFieldManager.cs:6286`）目前为 false，所以整段序章不播、取名也不出现。
+以前能弹是因为官方模板里的旧进度误触发了序章——清干净后暴露了这个缺口。
+下一步要按 `willPlayProlog` 的判定条件正确模拟「刚进序章卡带」的状态。

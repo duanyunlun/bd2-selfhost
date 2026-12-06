@@ -23,6 +23,10 @@ def list_accounts() -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def count_accounts() -> int:
+    return int(get_conn().execute("SELECT COUNT(*) FROM account").fetchone()[0])
+
+
 def get_account(owner_index: int) -> dict | None:
     row = get_conn().execute("SELECT * FROM account WHERE owner_index=?",
                              (int(owner_index),)).fetchone()
@@ -37,6 +41,21 @@ def get_account_by_id(account_id: int) -> dict | None:
 
 def create_account(owner_index: int, user_id: str, user_key: str,
                    last_play_pack: int = 21) -> dict:
+    """建账号记录。
+
+    **单机模式只允许一个存档**：库里已经有账号就直接返回那一个，绝不新建。
+    这是硬性约束（见 app.py 启动自检），防止任何代码路径意外孵化出第二个档
+    导致进度分裂、或被人利用来做多号。
+    """
+    existing = list_accounts()
+    if existing:
+        acct = existing[0]
+        if int(acct["owner_index"]) != int(owner_index):
+            raise RuntimeError(
+                f"单机模式只允许一个存档，但已存在 owner_index={acct['owner_index']} 的账号，"
+                f"拒绝再创建 owner_index={owner_index}")
+        return acct
+
     conn = get_conn()
     ts = now()
     with conn:
@@ -300,3 +319,15 @@ def delete_account_data(account_id: int) -> None:
         for table in ("section", "quest", "pack_progress", "map_active",
                       "battle_state", "reward_log", "user_flag"):
             conn.execute(f"DELETE FROM {table} WHERE account_id=?", (int(account_id),))
+
+
+def reset_account_row(account_id: int, last_play_pack: int = 21) -> None:
+    """把 account 行的进度字段重置回初始值。
+
+    delete_account_data 只清衍生表，account 行里的 last_play_pack / position_json
+    会保留上一次游玩的位置——重建新号时这属于"旧内容"，必须一起清。
+    """
+    conn = get_conn()
+    with conn:
+        conn.execute("UPDATE account SET last_play_pack=?, position_json='' WHERE id=?",
+                     (int(last_play_pack), int(account_id)))

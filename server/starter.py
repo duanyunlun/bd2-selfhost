@@ -345,3 +345,138 @@ def validate_starter() -> None:
         raise RuntimeError(f"种子服装缺少渲染节点(CostumeNodeGroupTable): {missing}")
     print(f"[starter] 服装自检通过: {len(rows)}/{len(rows)} "
           f"(角色 {len(rows)} 个)")
+
+
+# ---------------------------------------------------------------------------
+# 新号全量分节（防止"新号读到旧存档/官方模板进度"）
+# ---------------------------------------------------------------------------
+# 官方模板 data/templates/*.bin 是**官方一个成熟账号**的快照（39 角色 / 76 道具 /
+# 51 成就 / 22 个已过教程 / 充值记录 / 抽卡次数 / 甚至官方账号的 OwnerIndex）。
+# 建新号时如果让 player.seed() 去"补缺失分节"，就会把这些旧进度灌进新号，
+# 表现就是：一进游戏就有资源、没有新手引导、成就已解锁。
+#
+# 所以新号必须**显式写满所有分节**：
+#   * 玩家状态类 -> 用下面的空白值（或 starter 的官方 JoinUser 初始内容）
+#   * 纯静态池类（商店目录 / 活动排期）-> 才允许取模板（对所有玩家都一样）
+
+# 这些分节的内容对所有玩家完全相同，取模板无副作用
+STATIC_SECTIONS = {
+    "EventScheduleInfo",     # 活动排期表
+    "ScheduleInfo",          # 常规赛季/排期
+    "CashShopInfo",          # 商店商品目录
+}
+
+
+def _template_obj(endpoint: str, msg: str) -> dict:
+    """读官方模板并解码（仅用于 STATIC_SECTIONS）。"""
+    import protocol
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "templates", endpoint + ".bin")
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+        return protocol.decode(msg, raw) if raw else {}
+    except Exception as e:
+        print(f"[starter] 模板解码失败 {endpoint}: {e}")
+        return {}
+
+
+def fresh_section(endpoint: str, owner_index: int = 32000001,
+                  user_id: str = "Guest_32000001") -> dict | None:
+    """返回某个分节的「全新账号」内容。None 表示交给上层（静态类取模板）。
+
+    原则：凡是随玩家进度变化的字段一律清零；身份字段一律换成本机账号。
+    """
+    deck = starter_deck()
+
+    if endpoint == "CharInfo":
+        return {"CharInfo": [{k: v for k, v in r.items() if not k.startswith("_")}
+                             for r in starter_char_rows()]}
+    if endpoint == "CostumeInfo":
+        return {"CostumeInfo": starter_costume_rows()}
+    if endpoint == "ItemInfo":
+        return {"ItemInfo": starter_item_rows()}
+    if endpoint in ("DeckInfo", "FieldDeckInfo"):
+        return {endpoint: deck}
+    if endpoint == "EquipInfo":
+        return {"EquipInfo": []}
+    if endpoint == "MailInfo":
+        return {"MailInfo": []}
+    if endpoint == "AchievementInfo":
+        return {"AchievementInfo": []}
+    if endpoint == "MissionInfo":
+        # 任务进度清零；重置时间由服务端按当前时间发放，这里给 0 让客户端重建
+        return {"MissionInfo": [], "DailyMissionResetTime": 0, "WeeklyMissionResetTime": 0}
+    if endpoint == "Attendance":
+        return {"AttendanceAlwaysInfo": [], "LoginPassPackageInfo": []}
+    if endpoint == "AttendanceInfo":
+        return {"AttendanceTime": []}
+    if endpoint == "PassInfo":
+        return {"PassInfo": [], "PassRewardInfo": []}
+    if endpoint == "QuestMaxClearInfo":
+        return {"MaxClearInfo": []}
+    if endpoint == "TutorialInfo":
+        return {"TutorialClearId": []}
+    if endpoint == "PackInfo":
+        # 只放初始两张卡带，进度都从 0 开始、未购买
+        return {"PackInfo": [{"Id": 21, "ClearQuestCount": 0},
+                             {"Id": 1, "ClearQuestCount": 0}]}
+    if endpoint == "PackInGameInfo":
+        return pack_in_game_base(21)
+    if endpoint == "CharPartnerInfo":
+        return {}
+    if endpoint == "GachaInfo":
+        # 保留卡池排期（静态），清空玩家侧抽卡计数
+        obj = _template_obj(endpoint, "GachaInfoResponse")
+        obj["GachaUserInfo"] = []
+        obj["GachaFixedInfo"] = []
+        return obj
+    if endpoint == "ChargeCostInfo":
+        # 清空充值/限购计时，保留活动排期
+        obj = _template_obj(endpoint, "ChargeCostInfoResponse")
+        obj["CostTimeInfo"] = []
+        return obj
+    if endpoint == "UserContentsInfo":
+        # 模板里带着官方账号身份（OwnerIndex=32010837 等），必须整个换成本机账号
+        return {
+            "OwnerIndex": int(owner_index),
+            "UserId": str(user_id),
+            "PortraitCostumeId": STARTER_CHARS[0]["costume_id"],
+            "PvpSeason": 0,
+            "PvpVp": 0,
+            "RoomInfo": {
+                "OwnerIndex": int(owner_index),
+                "UserId": str(user_id),
+                "PortraitCostumeId": STARTER_CHARS[0]["costume_id"],
+                "PrimaryMyRoomId": 1,
+            },
+            "TotalBattlePower": 0,
+            "GuildBaseInfo": {},
+            "AchievementLevel": 1,
+            "IdCardInfo": {},
+            "MonsterhuntRankTopPercent": 100.0,
+            "ColosseumSeason": 0,
+        }
+    return None
+
+
+def fresh_sections(owner_index: int = 32000001,
+                   user_id: str = "Guest_32000001") -> dict:
+    """新号的全量分节：覆盖 state.player.SECTIONS 里的每一个键。
+
+    保证 seed() 没有"缺失分节"可以回退到官方模板。
+    """
+    import state.player as _p
+    out = {}
+    for ep, msg in _p.SECTIONS.items():
+        if ep in STATIC_SECTIONS:
+            out[ep] = _template_obj(ep, msg)
+            continue
+        obj = fresh_section(ep, owner_index, user_id)
+        if obj is None:
+            # 兜底：未知的玩家状态分节 -> 取模板但清空所有列表字段
+            obj = _template_obj(ep, msg)
+            for k in list(obj.keys()):
+                if isinstance(obj[k], list):
+                    obj[k] = []
+        out[ep] = obj
+    return out

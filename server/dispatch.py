@@ -26,10 +26,37 @@ JSON_HDR = {"Content-Type": "application/json; charset=utf-8"}
 FIELD_SCOPED = {"MonsterInfo", "HuntingGroundInfo", "HuntingGroundInfoList",
                 "FieldMonsterEvent", "PackInGameInfo", "PackPreviewInfo", "Overwhelm"}
 
+# 模板内容对所有玩家完全相同（公告/维护/排期/商店目录），新号也可以直接回模板。
+# 不在此表里的端点，模板都带**官方那个真实账号的进度**——新号必须清空后再回，
+# 否则会"掺进旧内容"（例如图鉴已收集、活动任务已领、狩猎派遣在跑）。
+STATIC_ENDPOINTS = {
+    "MaintenanceInfo", "ServerInfo", "ServerNowTime", "BalanceVersionCheck",
+    "ScheduleInfo", "EventScheduleInfo", "CashShopInfo", "NoticeInfo",
+    "StateCheckInfoJson", "UpdateAgeGate", "PolicyInfo", "CouponInfo",
+}
+
 
 def mode() -> str:
     m = str(config.get("state.mode", "hybrid") or "hybrid").lower()
     return m if m in ("template", "hybrid", "fresh") else "hybrid"
+
+
+def is_fresh_account() -> bool:
+    """当前存档是否"全新账号"（seed_fresh 打的标记）。"""
+    return bool((player.data.get("progress") or {}).get("_fresh"))
+
+
+def _blank_player_state(obj):
+    """把模板里的玩家进度清掉：所有顶层列表字段置空。
+
+    只用于"新号 + 该端点没有专门路由"的回退路径；静态端点不走这里。
+    """
+    if not isinstance(obj, dict):
+        return obj
+    for k in list(obj.keys()):
+        if isinstance(obj[k], list):
+            obj[k] = []
+    return obj
 
 
 def _dirty(endpoint: str) -> bool:
@@ -72,7 +99,10 @@ def _seq_patch(endpoint: str, req: Request | None, key: str, raw: bytes) -> byte
 
 
 def _raw_response(endpoint: str, req: Request | None, key: str, raw: bytes) -> bytes:
-    """官方字节 → 信封；有 Seq 字段的按请求回填（只对 RecipeInfo/FieldObjectResearch）。"""
+    """官方字节 → 信封；有 Seq 字段的按请求回填（只对 RecipeInfo/FieldObjectResearch）。
+
+    新号 + 非静态端点：先清空模板里的玩家进度列表，避免旧账号内容掺进来。
+    """
     if endpoint in FIELD_SCOPED:
         # 全局保险：模板来自别的包，先剔掉非法怪物 id / 别包 HuntingGroundInfo
         import packdata
@@ -82,6 +112,19 @@ def _raw_response(endpoint: str, req: Request | None, key: str, raw: bytes) -> b
             return build_envelope(endpoint, obj=cleaned, key=key)
         except Exception as e:
             print(f"[dispatch] {endpoint} sanitize 失败: {e}")
+    # 新号：模板里带的官方玩家进度必须清掉（静态端点除外）
+    if is_fresh_account() and endpoint not in STATIC_ENDPOINTS:
+        try:
+            obj = protocol.decode(response_name(endpoint), raw)
+            cleaned = _blank_player_state(obj)
+            if _response_has_seq(endpoint):
+                seq0 = _request_seq(endpoint, req, key)
+                if seq0 is not None:
+                    cleaned["Seq"] = int(seq0)
+            return build_envelope(endpoint, obj=cleaned, key=key)
+        except Exception as e:
+            print(f"[dispatch] {endpoint} 新号清空失败，回退原始模板: {e}")
+
     if not _response_has_seq(endpoint):
         return build_envelope(endpoint, raw=raw, key=key)
     seq = _request_seq(endpoint, req, key)

@@ -249,6 +249,27 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+def _assert_single_account() -> None:
+    """单机模式硬性自检：本地只允许一个存档。
+
+    多个账号会让进度分裂、也等于给了"多号"的口子，所以启动时大声报出来。
+    只告警不自动清理——删数据太危险，交给人确认。
+    """
+    try:
+        from store import repo
+        n = repo.count_accounts()
+        if n > 1:
+            print("  [!!!] 检测到多个存档，单机模式应当只有 1 个：")
+            for a in repo.list_accounts():
+                print(f"        id={a['id']} owner_index={a['owner_index']} "
+                      f"user_id={a['user_id']} last_play_pack={a['last_play_pack']}")
+            print("        请手工确认并清理，只保留要玩的那一份。")
+        else:
+            print(f"  存档数量: {n}（单机模式应恒为 1）")
+    except Exception as e:
+        print(f"  [!] 单存档自检失败: {type(e).__name__}: {e}")
+
+
 def _backup_on_boot() -> None:
     """启动时先落一份存档备份：之后无论怎么折腾，都能回到"这次启动前"的状态。
 
@@ -326,6 +347,7 @@ def main() -> None:
           f"{len((player.section('ItemInfo') or {}).get('ItemInfo') or [])} 道具 / "
           f"{len((player.section('CostumeInfo') or {}).get('CostumeInfo') or [])} 服装")
     print(f"  日志: {REC.path}")
+    _assert_single_account()
     _backup_on_boot()
     print("=" * 74)
 

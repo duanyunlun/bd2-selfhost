@@ -100,12 +100,26 @@ def notice_info(req: Request) -> Response:
 
 # ------------------------------------------------------------------ 登录
 def _login_user_info(user: dict) -> dict:
-    """以真实 LoginUser 样本为模板，替换成我们自己的账号身份；数值取自玩家状态。"""
-    obj = templates.obj("LoginUser") or fill_defaults("LoginUserResponse")
-    info = obj.get("UserInfo")
-    if not isinstance(info, dict) or not info:
-        info = fill_defaults("UserDBInfo")
+    """构造 LoginUser 响应。
+
+    注意：**不能**以官方 LoginUser 模板为底。那份模板是官方一个真实账号的快照
+    （OwnerIndex=32010837、UserId=断云轮、Gold=74013、Catalyst=399…），
+    只覆盖 player.user 里存在的键，会导致其余资源字段泄漏官方数值
+    （表现为新号一进游戏就有金币/催化剂）。
+
+    所以骨架用 fill_defaults（全字段归零），再叠加本机玩家状态。
+    """
+    obj = fill_defaults("LoginUserResponse")
+    if not isinstance(obj.get("UserInfo"), dict) or not obj["UserInfo"]:
+        obj["UserInfo"] = fill_defaults("UserDBInfo")
+    info = obj["UserInfo"]
+    # 玩家状态优先（含 Gold/FreeJewelry/槽位/LastPlayPackId 等）
     info.update({k: v for k, v in player.user.items() if v not in (None, "")})
+    # 资源类字段兜底为 0，避免任何模板残留
+    for k in ("Gold", "FreeJewelry", "Jewelry", "Catalyst", "Exp", "Mileage",
+              "PvpTicket", "FreeHuntingAp", "DatingApFree", "EventApFree",
+              "FreeTorchLightAp", "RogueLikeAp", "FishingMultiAp", "FriendshipApFree"):
+        info.setdefault(k, 0)
     info.update({
         "OwnerIndex": int(user["OwnerIndex"]),
         "UserId": str(user["UserId"]),
