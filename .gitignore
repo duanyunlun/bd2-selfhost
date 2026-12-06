@@ -1,5 +1,5 @@
 # ---- 大型资源（不进 git）----
-cdn/
+# cdn 已移到 D:\BD2CDN（仓库外）
 analysis/
 decompiled/
 data/fixtures/

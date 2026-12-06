@@ -1,0 +1,47 @@
+{
+  "_comment": "原版客户端基准清单。restore_original.ps1 按此校验；任何文件哈希不符即视为被改动。",
+  "game_dir": "D:\\Neowiz\\Browndust2\\BrownDust2_10000002",
+  "backup_dir": "D:\\BD2SelfHost\\backups\\original-managed",
+  "files": [
+    {
+      "path": "BrownDust II_Data\\Managed\\Assembly-CSharp.dll",
+      "sha256": "1F4C8DDE23CDB1F2492A47C16BF81D58E65DC8D485AA8123E579545D659BE361",
+      "size": 54544896,
+      "note": "唯一的游戏逻辑补丁目标"
+    },
+    {
+      "path": "launcher.settings",
+      "sha256": "D5B0123C4DC8DB8B337105E1315479196960869C2EB02E19D28E47F82BE13EA1",
+      "size": 43,
+      "note": "启动器配置"
+    },
+    {
+      "path": "BrownDust II_Data\\Managed\\Neo.Unity.Neon.dll",
+      "sha256": "5CC0DD5DBF196EF6B8A714F8C9B4F065D3EC83CCDA5C58E4D4D5E0053306CCAE",
+      "note": "Neon SDK（我们不改它，仅校验）"
+    },
+    {
+      "path": "BrownDust II_Data\\Managed\\Neo.Unity.Neon.Auth.Firebase.Apple.dll",
+      "sha256": "F44DEDF2994A7C793D16229242E2BE3FC0F25018FDE9D42B2666893DD2D5E8A8",
+      "note": "仅校验"
+    },
+    {
+      "path": "BrownDust II_Data\\Managed\\Neo.Unity.Neon.Auth.Firebase.Google.dll",
+      "sha256": "A65A9E63F5CBA3601FFA71DB18AC0F7AC1158718BEE39867031CFE51D53C6A1D",
+      "note": "仅校验"
+    }
+  ],
+  "injected_artifacts": [
+    { "path": "winhttp.dll", "note": "BepInEx 注入器" },
+    { "path": "doorstop_config.ini", "note": "BepInEx doorstop 配置" },
+    { "path": ".doorstop_version", "note": "BepInEx 版本标记" },
+    { "path": "changelog.txt", "note": "BepInEx 附带" },
+    { "path": "BepInEx", "note": "BepInEx 插件目录（含 BD2CefFix）", "is_dir": true }
+  ],
+  "patched_hashes": {
+    "1F4C8DDE": "官方原版",
+    "0AEED426": "Neon 短路 + IAP 补丁",
+    "ADFF5F54": "上一版 + 登录兜底（子代理）",
+    "98209821": "当前：Neon 短路 + IAP + 登录 AES key 兜底"
+  }
+}
