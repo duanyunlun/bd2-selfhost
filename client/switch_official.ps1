@@ -32,6 +32,10 @@ if ($crossing) {
   Write-Host '=== 1) 已经是官服，跳过保存（不覆盖自建服档）==='
 }
 
+Write-Host '=== 1.5) 完整性: 还原为发行方默认 Low（防止官服被检测到抬高）==='
+& pwsh -NoProfile -File (Join-Path $Root 'client\fix_integrity.ps1') -Mode official 2>&1 |
+  ForEach-Object { "  $_" }
+
 Write-Host '=== 2) 还原官方原版客户端 ==='
 & pwsh -NoProfile -File (Join-Path $Root 'client\restore_original.ps1') -KeepTrace 2>&1 |
   Select-Object -Last 8 | ForEach-Object { "  $_" }

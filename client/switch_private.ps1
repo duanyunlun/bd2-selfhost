@@ -33,6 +33,10 @@ if ($crossing) {
   Write-Host '=== 1) 已经在自建服，跳过保存（不覆盖官服档）==='
 }
 
+Write-Host '=== 1.5) 完整性: 游戏目录提到 Medium（仅自建服需要）==='
+& pwsh -NoProfile -File (Join-Path $Root 'client\fix_integrity.ps1') -Mode private 2>&1 |
+  ForEach-Object { "  $_" }
+
 Write-Host '=== 2) 应用自建服客户端补丁 ==='
 & pwsh -NoProfile -File (Join-Path $Root 'client\apply_private.ps1') 2>&1 |
   Select-Object -Last 12 | ForEach-Object { "  $_" }

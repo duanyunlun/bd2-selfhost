@@ -65,6 +65,20 @@ Write-Host ("   当前: {0}   ->   目标: {1}" -f (Get-ModeOfDll), $label)
 Write-Host '=================================================='
 Write-Host ''
 
+# 完整性标签需要管理员：只有和当前模式不匹配时才提权（同模式重复启动不会弹 UAC）
+& pwsh -NoProfile -File (Join-Path $Root 'client\fix_integrity.ps1') -Mode $Mode -Check
+if ($LASTEXITCODE -ne 0) {
+  $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+  if (-not $isAdmin) {
+    Write-Host '  需要管理员权限调整完整性标签，正在提权...'
+    $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Mode', $Mode)
+    if ($NoPause) { $argv += '-NoPause' }
+    Start-Process -FilePath (Get-Process -Id $PID).Path -Verb RunAs -ArgumentList $argv -WorkingDirectory $Root
+    exit 0
+  }
+}
+
 try {
   Stop-GameHard
 

@@ -1,63 +1,65 @@
-# 修正完整性级别（Integrity Level）——自建服能正常运行的前提之一
+# 按模式修正完整性级别（Integrity Level）
 #
-#   pwsh client\fix_integrity.ps1            # 应用到推荐状态
-#   pwsh client\fix_integrity.ps1 -Revert    # 还原成发行方默认
+#   pwsh client\fix_integrity.ps1 -Mode private    # 自建服：D:\Neowiz -> Medium
+#   pwsh client\fix_integrity.ps1 -Mode official   # 官服：D:\Neowiz -> Low（发行方默认，防检测）
+#   pwsh client\fix_integrity.ps1 -Mode private -Check   # 只检查，已符合返回 0，不符合返回 1
 #
 # 背景：
-#   发行方把整个 D:\Neowiz 安装目录打上了 Low Mandatory Level。
+#   发行方把整个 D:\Neowiz 打上了 Low Mandatory Level。
 #   Windows 规则：进程完整性 = min(父进程, 可执行文件标签)，所以 BrownDust II.exe
-#   永远以「低完整性」运行，写不进任何 Medium 完整性的目录。
-#   典型症状：Player.log 建不出来、bundle 缓存(D:\Gamfs_BrownDust II)写不进去、
-#   资源加载永远 "Request timeout"，看起来像网络问题，其实是权限。
+#   默认永远以「低完整性」运行，写不进 Medium 完整性的目录。
+#   自建服需要它写 bundle 缓存（D:\Gamfs_BrownDust II，Medium），所以必须临时提到 Medium；
+#   但官服要保持发行方原样的 Low，避免完整性被抬高后被反作弊侧检测。
 #
-# 本脚本做两件事：
-#   1) 把 D:\Neowiz 整棵树改成 Medium -> 游戏进程变成 Medium，可正常写缓存/日志；
-#   2) 把 client\state\{official,private} 设成 Low -> 无论游戏是 Medium 还是 Low 都写得进
-#      （Windows 允许向下写）。
+#   client\state\{official,private} 始终设为 Low：Medium 进程可以向下写，Low 进程也能写，
+#   两种模式都安全。
 #
-# 需要管理员权限。只改标签，不改任何文件内容，-Revert 可完全还原。
+# 需要管理员权限（改 OBJ 的完整性标签要 WRITE_OWNER）。
 param(
-  [switch]$Revert
+  [ValidateSet('private', 'official')]
+  [string]$Mode = 'private',
+  [switch]$Check,
+  [switch]$Revert          # 等价于 -Mode official
 )
 $ErrorActionPreference = 'Stop'
 
-$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
-  [Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdmin) { throw '需要管理员权限（改完整性标签）' }
+if ($Revert) { $Mode = 'official' }
 
 $gameRoot  = 'D:\Neowiz'
 $stateRoot = 'D:\BD2SelfHost\client\state'
+$want      = if ($Mode -eq 'private') { 'Medium' } else { 'Low' }
 
-if ($Revert) {
-  Write-Host "=== 还原 $gameRoot -> Low（发行方默认）==="
-  icacls $gameRoot /setintegritylevel "(OI)(CI)Low" /T /C | Out-Null
-  foreach ($d in @('official', 'private')) {
-    $p = Join-Path $stateRoot $d
-    if (Test-Path $p) {
-      Write-Host "=== 还原 $p -> Medium ==="
-      icacls $p /setintegritylevel "(OI)(CI)Medium" /T /C | Out-Null
-    }
-  }
+function Get-IntegrityLabel([string]$path) {
+  $out = (icacls $path 2>&1 | Out-String)
+  if ($out -match 'Mandatory Label\\(\w+) Mandatory Level') { return $Matches[1] }
+  return 'Unknown'
+}
+
+$cur = if (Test-Path $gameRoot) { Get-IntegrityLabel $gameRoot } else { 'Missing' }
+
+if ($Check) {
+  if ($cur -eq $want) { exit 0 } else { exit 1 }
+}
+
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+  [Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $isAdmin) { throw "需要管理员权限（当前 $gameRoot 是 $cur，需要 $want）" }
+
+if ($cur -ne $want) {
+  Write-Host ("  完整性: {0}  {1} -> {2}" -f $gameRoot, $cur, $want)
+  icacls $gameRoot /setintegritylevel "(OI)(CI)$want" /T /C | Out-Null
 } else {
-  Write-Host "=== $gameRoot -> Medium（让游戏进程不再低完整性）==="
-  icacls $gameRoot /setintegritylevel "(OI)(CI)Medium" /T /C | Out-Null
-  foreach ($d in @('official', 'private')) {
-    $p = Join-Path $stateRoot $d
-    if (Test-Path $p) {
-      Write-Host "=== $p -> Low（保证低完整性进程也写得了）==="
+  Write-Host ("  完整性: {0} 已是 {1}" -f $gameRoot, $want)
+}
+
+# state 目录始终 Low
+foreach ($d in @('official', 'private')) {
+  $p = Join-Path $stateRoot $d
+  if (Test-Path $p) {
+    if ((Get-IntegrityLabel $p) -ne 'Low') {
       icacls $p /setintegritylevel "(OI)(CI)Low" /T /C | Out-Null
     }
   }
 }
 
-Write-Host ''
-Write-Host '=== 复核 ==='
-icacls $gameRoot | Select-String 'Mandatory Label' | ForEach-Object { "  $gameRoot : " + $_.Line.Trim() }
-$exe = Join-Path $gameRoot 'Browndust2\BrownDust2_10000002\BrownDust II.exe'
-if (Test-Path $exe) {
-  icacls $exe | Select-String 'Mandatory Label' | ForEach-Object { "  exe        : " + $_.Line.Trim() }
-}
-foreach ($d in @('official', 'private')) {
-  $p = Join-Path $stateRoot $d
-  if (Test-Path $p) { icacls $p | Select-String 'Mandatory Label' | ForEach-Object { "  $p : " + $_.Line.Trim() } }
-}
+Write-Host ("  {0} = {1}" -f $gameRoot, (Get-IntegrityLabel $gameRoot))

@@ -133,6 +133,12 @@ explorer.exe "D:\Neowiz\Browndust2\BrownDust2_10000002\BrownDust II.exe"   # 启
   所以 `BrownDust II.exe` 永远是**低完整性进程**，写不进任何 Medium 目录。
 - 后果：`Player.log` 建不出来、bundle 缓存 `D:\Gamfs_BrownDust II` 写不进去、资源加载永远
   `ConnectionError : Request timeout`（看起来像网络问题，其实是权限）。
-- 解决：`pwsh client\fix_integrity.ps1`（管理员）——把 `D:\Neowiz` 改成 Medium，
-  把 `client\state\{official,private}` 设成 Low（向下写总是允许，游戏无论什么完整性都写得进）。
-- 还原：`pwsh client\fix_integrity.ps1 -Revert`。
+- **按模式切换（必须）**：`D:\Neowiz` 的完整性属于「自建服专属配置」——
+  自建服必须是 Medium（否则进不了游戏），官服必须还原成发行方默认的 Low（防止被反作弊侧检测）。
+- switch_private.ps1 / switch_official.ps1 会自动调用
+  `client\fix_integrity.ps1 -Mode private|official` 完成切换；
+  `client\state\{official,private}` 始终保持 Low（向下写总是允许，两种模式都写得进）。
+- 需要管理员：launch.ps1 会先 `-Check`，标签不匹配且当前非管理员时自动提权（弹一次 UAC）；
+  同模式重复启动不会弹。
+- 手动：`pwsh client\fix_integrity.ps1 -Mode private|official`、`-Check`、`-Mode official`（= -Revert）。
+- 官服启动器更新/重装会把标签打回 Low，症状会复现（进游戏卡黑屏 + 满屏 Request timeout），重跑一次即可。
