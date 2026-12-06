@@ -227,8 +227,8 @@ def first_quest_map(pack_id: int = 1) -> int:
     return 1
 
 
-def pack_in_game_base(pack_id: int = 1) -> dict:
-    """PackInGameInfo 初始状态：官方模板（地图/坐标/活跃区）+ 完整任务列表。"""
+def pack_in_game_base(pack_id: int = 1, *, use_client_spawn: bool = False) -> dict:
+    """构造初始卡带状态。场景内首次进入时可交由客户端选择出生点。"""
     import protocol
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "templates", "PackInGameInfo.bin")
     obj = {}
@@ -242,13 +242,13 @@ def pack_in_game_base(pack_id: int = 1) -> dict:
     # 只放"当前激活"的任务：官服此时通常 1 条；后续任务由 QuestClear 响应带下去
     first = first_quest(pack_id)
     obj["QuestInfo"] = [first] if first else []
-    # 序章起点：QuestTable pack1 第一条任务的 MapId=1（模板里的 MapId=4 是"屋里"，会跳过开场）。
-    # 这里给**合法 JSON**而不是空串——空串会被客户端反序列化成 null，后面直接 NRE。
+    # MapId=0 让客户端使用卡带自己的入口，正数地图 ID 表示恢复已保存的位置。
+    # 保留合法 JSON，客户端会反序列化成 MapPositionData。
     import packdata
     obj = packdata.sanitize(obj, pack_id, "PackInGameInfo")
     obj["PackId"] = pack_id
     obj["Position"] = json.dumps(
-        {"MapId": first_quest_map(pack_id),
+        {"MapId": 0 if use_client_spawn else first_quest_map(pack_id),
          "PlayerPosition": {"x": 0, "y": 0, "z": 0},
          "ColleaguePositions": None}, separators=(",", ":"))
     return obj

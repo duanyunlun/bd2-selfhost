@@ -117,11 +117,12 @@ class Handler(BaseHTTPRequestHandler):
 
         t0 = time.time()
         try:
-            if endpoint in BATCH_ENDPOINTS:
-                from routes.batch import batch_request
-                resp = batch_request(req)
-            else:
-                resp = dispatch.handle(endpoint, req)
+            with player.lock:
+                if endpoint in BATCH_ENDPOINTS:
+                    from routes.batch import batch_request
+                    resp = batch_request(req)
+                else:
+                    resp = dispatch.handle(endpoint, req)
         except Exception:
             traceback.print_exc()
             resp = Response(build_envelope(endpoint, obj={}, error_type=-1,

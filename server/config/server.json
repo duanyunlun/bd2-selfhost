@@ -34,7 +34,10 @@
     "needs_age_verification": false
   },
   "gacha": {
-    "enabled": false
+    "enabled": true,
+    "mode": "fixed",
+    "fixed_char_id": 6090,
+    "free": true
   },
   "shop": {
     "enabled": false

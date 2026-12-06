@@ -153,7 +153,8 @@ def save_sections(account_id: int, sections: dict[str, dict]) -> None:
 def save_sections_atomic(account_id: int, sections: dict[str, dict],
                          dirty: str | None = None,
                          reward_kind: str | None = None,
-                         reward_ref: int | None = None) -> bool:
+                         reward_ref: int | None = None, *,
+                         reset_pack: int | None = None) -> bool:
     """一个事务里完成：占发奖记录 + 写全部分节 + 写 _dirty 标记。
 
     **为什么需要**：任务进度和奖励分两次提交时，中间崩溃会留下
@@ -166,6 +167,10 @@ def save_sections_atomic(account_id: int, sections: dict[str, dict],
     ts = now()
     newly = False
     with conn:
+        if reset_pack is not None:
+            _delete_account_data(conn, account_id)
+            conn.execute("UPDATE account SET last_play_pack=?, position_json='' WHERE id=?",
+                         (int(reset_pack), int(account_id)))
         if reward_kind is not None and reward_ref is not None:
             cur = conn.execute(
                 "INSERT OR IGNORE INTO reward_log(account_id,kind,ref_id,granted_at) "
@@ -349,13 +354,17 @@ def save_battle(account_id: int, battle_id: int, phase: int, payload: dict) -> N
             (int(account_id), int(battle_id), int(phase),
              json.dumps(payload, ensure_ascii=False)))
 
+def _delete_account_data(conn, account_id: int) -> None:
+    for table in ("section", "quest", "pack_progress", "map_active",
+                  "battle_state", "reward_log", "user_flag"):
+        conn.execute(f"DELETE FROM {table} WHERE account_id=?", (int(account_id),))
+
+
 def delete_account_data(account_id: int) -> None:
     """清空账号衍生数据（fresh 重开用）。"""
     conn = get_conn()
     with conn:
-        for table in ("section", "quest", "pack_progress", "map_active",
-                      "battle_state", "reward_log", "user_flag"):
-            conn.execute(f"DELETE FROM {table} WHERE account_id=?", (int(account_id),))
+        _delete_account_data(conn, account_id)
 
 
 def reset_account_row(account_id: int, last_play_pack: int = 21) -> None:

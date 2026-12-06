@@ -71,23 +71,18 @@ def build_fresh_state() -> dict:
     }
 
 
-def wipe(account_id: int, owner_index: int) -> None:
-    repo.delete_account_data(account_id)
-    repo.reset_account_row(account_id, 21)
-
-
-def seed(state: dict) -> None:
-    st = PlayerState()
-    acct = st._account()
-    wipe(acct["id"], state["owner_index"])
-    st.data["user"] = state["user"]
-    st.data["sections"] = state["sections"]
-    st.data["counters"] = state["counters"]
-    st.data["progress"] = state["progress"]
-    st.data["meta"]["seeded"] = True
-    st.data["meta"]["fresh"] = True
-    st.data["meta"]["dirty"] = sorted(state["sections"].keys())
-    st.save()
+def seed(state: dict, st: PlayerState | None = None) -> None:
+    if st is None:
+        st = PlayerState()
+    with st.lock:
+        acct = st._account()
+        sections = state["sections"]
+        payload = dict(sections, user=state["user"], progress=state["progress"],
+                       counters=state["counters"])
+        repo.save_sections_atomic(acct["id"], payload, ",".join(sorted(sections)),
+                                  reset_pack=int(state["user"]["LastPlayPackId"]))
+        st.reload()
+        st.data["meta"]["seeded"] = True
 
 
 def snapshot() -> dict:

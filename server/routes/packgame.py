@@ -26,23 +26,42 @@ from state.player import player
 
 from ._util import key_of, reply
 
-SECTION = "PackInGameInfo"
+SECTION = "PackStates"          # 按 packId 分槽存放每个卡带的在场景状态
+LEGACY_SECTION = "PackInGameInfo"
 
 # 奖励里的"角色/服装"类型；其它都进 ItemInfo
 REWARD_TYPE_CHAR = 6
 REWARD_TYPE_COSTUME = 11
 
 
-def _state(pack_id: int | None = None) -> dict:
+def _states() -> dict:
+    """所有卡带的状态表 { "21": {...}, "1": {...} }。
+
+    必须按 packId 分槽：只留一个槽位时，进过 A 卡带再回 B，B 的位置/任务会被覆盖，
+    客户端拿到别的卡带的地图数据后会用错表（表现为 DataNotFoundException：
+    FieldRewardObjectTable id:xxxx - packId: yy）。
+    """
     sec = player.data["sections"].get(SECTION)
-    if not isinstance(sec, dict) or "QuestInfo" not in sec:
-        sec = starter.pack_in_game_base(pack_id or 21)
+    if not isinstance(sec, dict):
+        sec = {}
+        # 迁移旧的单槽状态
+        old = player.data["sections"].get(LEGACY_SECTION)
+        if isinstance(old, dict) and "QuestInfo" in old:
+            pid = int(old.get("PackId") or 21)
+            sec[str(pid)] = old
         player.data["sections"][SECTION] = sec
-    if pack_id and int(sec.get("PackId") or 0) != pack_id:
-        sec = starter.pack_in_game_base(pack_id)
-        player.data["sections"][SECTION] = sec
-        player.mark_dirty(SECTION)
     return sec
+
+
+def _state(pack_id: int | None = None, *, use_client_spawn: bool = False) -> dict:
+    pack = int(pack_id or 0) or packdata.current_pack()
+    states = _states()
+    st = states.get(str(pack))
+    if not isinstance(st, dict) or "QuestInfo" not in st:
+        st = starter.pack_in_game_base(pack, use_client_spawn=use_client_spawn)
+        states[str(pack)] = st
+        player.mark_dirty(SECTION)
+    return st
 
 
 def _map_id(position: str) -> int:
@@ -105,14 +124,18 @@ def pack_in_game_info(req: Request) -> Response:
     except Exception:
         r = {}
     pack_id = int(r.get("PackId") or 0) or None
-    obj = packdata.sanitize(copy.deepcopy(_state(pack_id)), None, "PackInGameInfo")
+    st = _state(pack_id, use_client_spawn=pack_id is not None and pack_id != packdata.current_pack())
+    entry_pack = int(st.get("PackId") or pack_id or 21)
+    # 记录"当前卡带"，后续 current_pack() 以它为准
+    player.data.setdefault("progress", {})["current_pack"] = entry_pack
+    player.user["LastPlayPackId"] = entry_pack
+    obj = packdata.sanitize(copy.deepcopy(st), entry_pack, "PackInGameInfo")
     # 官方"首次进入"奖励：PackInGameInfo.RewardInfoBundle = ItemInfo[{Type:3,Count:150}]
     # （抓包 entry 622 /PackInGameInfo 实证）。只发一次，靠 reward_log 幂等。
     # 注意：必须**写进状态**（ItemInfo），不能只放在响应里——否则客户端只看到一次，
     # 重启后从存档重建就没了（表现为"拿到过 150 钻石但不见了"）。
     # 而且"发奖记录"和"分节内容"要在同一个事务里提交，避免坏档。
     from store import repo  # noqa
-    entry_pack = int(obj.get("PackId") or 21)
     already = repo.granted(player.account_id, "pack_entry", entry_pack)
     if not already:
         applied = _apply_reward_entry({"Type": 3, "Id": 0, "Count": 150})
@@ -137,6 +160,35 @@ def pack_in_game_info(req: Request) -> Response:
         first = starter.first_quest(obj.get("PackId") or 21)
         if first:
             obj["QuestInfo"] = [first]
+
+    # 狩猎场状态（字段 12）。
+    # 客户端收到 PackInGameInfo 时会执行：
+    #     HuntingGroundHelper.SetCurrent(packInGameInfoResponse.HuntingGroundInfo)
+    # 如果卡带自带 HuntingGroundTable（本地表行数 > 0 即判定"有狩猎场"），
+    # 而这里不给该字段 → 当前狩猎场为 null → PackManager.Enter 里
+    # `GetCurrentHuntingGround().CurrentId` 直接 NullReferenceException。
+    # 这是"进入卡带"统一流程的一部分，不是某个卡带的特例。
+    hg_rows = packdata.table_rows(entry_pack, "HuntingGroundTable")
+    if hg_rows:
+        hg_rows = sorted(hg_rows, key=lambda d: int(d.get("Id") or 0))
+        cur = hg_rows[0]
+        hg_monsters = [{"MonsterId": int(m), "ActiveFlag": False}
+                       for m in (cur.get("MonsterId") or [])]
+        boss = int(cur.get("BossId") or 0)
+        if boss:
+            hg_monsters.append({"MonsterId": boss, "ActiveFlag": False})
+        obj["HuntingGroundInfo"] = {
+            "CurrentId": int(cur.get("Id") or 0),
+            "HighestId": int(hg_rows[-1].get("Id") or 0),
+            "PackId": int(entry_pack),
+            "MonsterInfo": hg_monsters,
+            "IsAuto": False,
+        }
+        print(f"[PackInGameInfo] 狩猎场: pack={entry_pack} "
+              f"current={obj['HuntingGroundInfo']['CurrentId']} "
+              f"highest={obj['HuntingGroundInfo']['HighestId']} "
+              f"monsters={len(hg_monsters)}")
+
     print(f"[PackInGameInfo] request packId={pack_id} -> state pack="
           f"{obj.get('PackId')} mapId={_map_id(obj.get('Position') or '')} "
           f"activeQuest={[q.get('Id') for q in obj.get('QuestInfo') or []]}")

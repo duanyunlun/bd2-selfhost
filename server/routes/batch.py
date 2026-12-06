@@ -7,11 +7,13 @@
 """
 from __future__ import annotations
 
+import base64
 import json
 import traceback
+from dataclasses import replace
 
 import dispatch
-from protocol import aes, strip_pkcs7
+from protocol import FIXED_KEY, FIXED_KEY_PACKETS, PLAIN_PACKETS, aes, strip_pkcs7
 from routes import Request, Response, route
 
 JSON_HDR = {"Content-Type": "application/json; charset=utf-8"}
@@ -40,7 +42,15 @@ def batch_request(req: Request) -> Response:
         if not name:
             continue
         try:
-            body = dispatch.envelope(name, req)
+            request_data = it.get("requestData", "")
+            if not isinstance(request_data, str):
+                raise ValueError("requestData 必须是 Base64 字符串")
+            # 外层已经解密，子请求内容是 Base64。转成现有单请求路由接受的格式。
+            base64.b64decode(request_data, validate=True)
+            if request_data and name not in PLAIN_PACKETS:
+                request_data = aes.encrypt(request_data, FIXED_KEY if name in FIXED_KEY_PACKETS else key)
+            sub = replace(req, path=path, endpoint=name, body=request_data.encode("ascii"))
+            body = dispatch.envelope(name, sub)
             payload = json.loads(body)
         except Exception as e:
             traceback.print_exc()
