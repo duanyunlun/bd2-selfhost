@@ -42,3 +42,6 @@ tools/bin/
 
 # 客户端配置档（含账号令牌，绝不入库）
 client/profiles/
+
+# 抓包会话（每次启动生成，不入库）
+traffic/

@@ -9,7 +9,8 @@
 #      changelog.txt / BepInEx\）移到 backups\quarantine-<时间戳>\，不直接删除
 #   3) 结束时打印每个文件的校验结果
 param(
-  [switch]$Verify
+  [switch]$Verify,
+  [switch]$KeepTrace      # 保留 BepInEx（官服也要抓包时用）
 )
 $ErrorActionPreference = 'Stop'
 
@@ -56,9 +57,10 @@ foreach ($f in $m.files) {
 # ---------- 2) 注入产物 ----------
 Write-Host "`n=== 注入产物 ==="
 $toQuarantine = @()
+if ($KeepTrace) { Write-Host '  （-KeepTrace：保留 BepInEx，不移动注入产物）' }
 foreach ($a in $m.injected_artifacts) {
   $p = Join-Path $game $a.path
-  if (Test-Path $p) {
+  if ((Test-Path $p) -and (-not $KeepTrace)) {
     Write-Host ("  [存在] {0}  ({1})" -f $a.path, $a.note)
     $toQuarantine += $p
   } else {
@@ -116,7 +118,7 @@ foreach ($f in $m.files) {
 }
 foreach ($a in $m.injected_artifacts) {
   $p = Join-Path $game $a.path
-  if (Test-Path $p) { Write-Host ("  [!!] 注入产物仍在: {0}" -f $a.path); $allOk = $false }
+  if ((Test-Path $p) -and (-not $KeepTrace)) { Write-Host ("  [!!] 注入产物仍在: {0}" -f $a.path); $allOk = $false }
 }
 if ($allOk) {
   Write-Host "`n  客户端已完全还原为官方原版 ✅"

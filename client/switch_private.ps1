@@ -54,6 +54,8 @@ Stop-Game
 Write-Host '=== 1) 保存当前（官服）状态 ==='
 Save-Profile $official
 
+Set-Content (Join-Path $Root 'client\profiles\mode.txt') 'private' -Encoding UTF8 -NoNewline
+
 Write-Host '=== 2) 应用自建服客户端补丁 ==='
 & pwsh -NoProfile -File (Join-Path $Root 'client\apply_private.ps1') 2>&1 |
   Select-Object -Last 10 | ForEach-Object { "  $_" }

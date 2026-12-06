@@ -59,8 +59,10 @@ Stop-Game
 Write-Host '=== 1) 保存当前（自建服）状态 ==='
 Save-Profile $private
 
+Set-Content (Join-Path $Root 'client\profiles\mode.txt') 'official' -Encoding UTF8 -NoNewline
+
 Write-Host '=== 2) 还原官方原版客户端 ==='
-& pwsh -NoProfile -File (Join-Path $Root 'client\restore_original.ps1') 2>&1 |
+& pwsh -NoProfile -File (Join-Path $Root 'client\restore_original.ps1') -KeepTrace 2>&1 |
   Select-Object -Last 6 | ForEach-Object { "  $_" }
 
 Write-Host '=== 3) 恢复官方状态 ==='
