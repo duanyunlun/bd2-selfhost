@@ -142,3 +142,49 @@ explorer.exe "D:\Neowiz\Browndust2\BrownDust2_10000002\BrownDust II.exe"   # 启
   同模式重复启动不会弹。
 - 手动：`pwsh client\fix_integrity.ps1 -Mode private|official`、`-Check`、`-Mode official`（= -Revert）。
 - 官服启动器更新/重装会把标签打回 Low，症状会复现（进游戏卡黑屏 + 满屏 Request timeout），重跑一次即可。
+
+## 本机账号与存档机制（2026-12-06 梳理）
+
+### 账号
+- **固定单账号**：`server\config\server.json` 的 `auth.owner_index = 32000001`、
+  `user_id = Guest_32000001`、`user_key = 0123...`（32 hex）。
+- 服务端按 `owner_index` 找账号，找不到就建。客户端身份不参与判定
+  （Neon 登录已被补丁短路），所以换客户端存档/清 LocalLow 都**不会**变成新号。
+- 账号记录在 `server\state\users.json`（`UserStore`），只存 OwnerIndex/UserId/UserKey/时间戳；
+  删掉它会按配置重建同一个号（owner_index 不变），不影响 SQLite 里的进度。
+
+### 存档
+- 进度全在 `server\state\bd2.sqlite3`（SQLite，WAL 模式）：
+  - `account`      账号主记录（owner_index / last_play_pack / position）
+  - `section`      26 个分节 JSON：CharInfo(角色) / ItemInfo(道具) / CostumeInfo(服装) /
+                   EquipInfo / DeckInfo / PackInGameInfo(任务+坐标+地图激活) /
+                   TutorialInfo(已过教程) / progress(cleared_quests) / user(槽位+货币) …
+  - `quest` / `pack_progress` / `map_active`  语义化表（当前未使用，进度在同名 section 里）
+  - `user_flag`    一次性标记（`_dirty` = 哪些 section 被定制过，不是"未保存"）
+  - `reward_log`   幂等发奖记录
+- 写入时机：每次 `mark_dirty()` / `save()` 都立即 commit 到 SQLite，不是退出时才写。
+- 重启继承已验证：任务 1→2、坐标 `MapId=211 (-8.6, 2.9, 9.0)`、`cleared_quests=[1]`
+  在关游戏 + 停服务端 + checkpoint 后完整保留，重启后原地续玩。
+- `player.seed()` 是**只补不改**的（`if ep in sections: continue`），重启不会覆盖已有进度。
+
+### 备份（防丢档）
+- 工具：`python server\tools\state_backup.py backup|list|verify|restore|check|checkpoint`
+- 服务端**每次启动自动备份**一份到 `backups\state\<时间>-boot\`（保留最近 20 份），
+  启动横幅会打印「存档已备份 + 账号/pack/角色/道具/服装」。
+- 备份用 SQLite `backup()` API（会合并 WAL），**不是裸拷文件**；
+  裸拷 `bd2.sqlite3` 会漏掉还在 `-wal` 里的进度（实测 WAL 曾达 262KB > 主库 120KB）。
+- 退出时（atexit / SIGTERM / 最终 finally）自动 `wal_checkpoint(TRUNCATE)`。
+  注意：`Stop-Process -Force` 属于硬杀，钩子跑不到，WAL 会残留 → 之后跑
+  `python tools\state_backup.py checkpoint` 收一下即可（不跑也不丢数据，下次备份会合并）。
+- 手动备份/恢复：
+  `python tools\state_backup.py backup`、`... restore <目录名>`
+  （restore 会先自动备份当前档，再覆盖，可逆）。
+- `tools\reset_state.ps1` 已改为**清空前强制备份+校验**，失败就中止；不再指向废弃的 `player.json`。
+
+### 资源缓存与官服的隔离
+- 自建服专属缓存：`client\state\private\BundleCache`。
+- 由插件 `BD2CacheRedirect` 在运行时把 `AppManager.TryChangeCaching(path)` 的参数改写过去。
+  原因：`IntroUI::CheckPCInstallation` 优先用盘符级共享缓存 `D:\Gamfs_BrownDust II`，
+  只要该目录存在就无视 PlayerPrefs 配置 —— 不拦截就会把自建服资源写进官服缓存。
+- **不改名、不移动、不改权限**官服缓存目录；该插件只在自建服模式部署（官服只留 BD2Trace）。
+- 实测：隔离后自建服运行期间，`D:\Gamfs_BrownDust II` 写入 0 个文件。

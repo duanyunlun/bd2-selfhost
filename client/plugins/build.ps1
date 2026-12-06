@@ -5,7 +5,7 @@
 #
 # 输出覆盖 client\plugins\<名字>.dll；部署到游戏目录用 client\deploy_plugins.ps1。
 param(
-  [string[]]$Name = @('BD2CefFix', 'BD2HostRewrite', 'BD2Trace'),
+  [string[]]$Name = @('BD2CefFix', 'BD2HostRewrite', 'BD2Trace', 'BD2CacheRedirect'),
   [string]$GameDir = 'D:\Neowiz\Browndust2\BrownDust2_10000002'
 )
 $ErrorActionPreference = 'Stop'

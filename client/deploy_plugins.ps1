@@ -27,7 +27,7 @@ $off  = Join-Path $Root "backups\plugins-off\$Mode-$(Get-Date -Format 'yyyyMMdd-
 
 # 每个模式允许存在的插件
 $sets = @{
-  private  = @('BD2CefFix', 'BD2HostRewrite', 'BD2Trace')
+  private  = @('BD2CefFix', 'BD2HostRewrite', 'BD2Trace', 'BD2CacheRedirect')
   official = @('BD2Trace')
 }
 $want = $sets[$Mode]

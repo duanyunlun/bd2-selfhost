@@ -50,6 +50,7 @@ if ($crossing) {
 
 Write-Host '=== 4) 切换数据目录 ==='
 Set-StateDir 'private'
+# 资源缓存隔离由 BepInEx 插件 BD2CacheRedirect 在运行时完成（不碰官服缓存目录）
 
 if (-not $NoServer) {
   Write-Host '=== 5) 启动服务端 443 ==='

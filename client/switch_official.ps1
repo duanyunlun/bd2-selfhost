@@ -53,6 +53,7 @@ if ($crossing) {
 
 Write-Host '=== 4) 切换数据目录 ==='
 Set-StateDir 'official'
+# 官服模式下 BD2CacheRedirect 插件不部署，缓存行为与原版一致
 
 Write-Host '=== 5) 检查 hosts 未被改写 ==='
 $hostsPath = "$env:SystemRoot\System32\drivers\etc\hosts"

@@ -249,6 +249,46 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+def _backup_on_boot() -> None:
+    """启动时先落一份存档备份：之后无论怎么折腾，都能回到"这次启动前"的状态。
+
+    放在 serve_forever 之前、账号播种之后；失败只告警，不阻塞启动。
+    """
+    try:
+        import importlib.util
+        path = os.path.join(HERE, "tools", "state_backup.py")
+        if not os.path.exists(path):
+            return
+        spec = importlib.util.spec_from_file_location("state_backup", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        out = mod.do_backup("boot")
+        info = mod.summarize(os.path.join(out, "bd2.sqlite3"))
+        print(f"  存档已备份: {out}")
+        print(f"         账号={info['account'] and info['account'].get('owner_index')} "
+              f"pack={info['pack']} 角色={info['characters']} "
+              f"道具={info['items']} 服装={info['costumes']}")
+        removed = mod.rotate()
+        if removed:
+            print(f"         已清理旧备份 {len(removed)} 份")
+    except Exception as e:
+        print(f"  [!] 启动备份失败（不影响运行）: {type(e).__name__}: {e}")
+
+
+def _checkpoint_on_exit() -> None:
+    """退出时把 WAL 合并进主库，保证 bd2.sqlite3 自身就是完整快照。"""
+    try:
+        import importlib.util
+        path = os.path.join(HERE, "tools", "state_backup.py")
+        spec = importlib.util.spec_from_file_location("state_backup", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.checkpoint()
+        print("  存档已 checkpoint（WAL 已合并）")
+    except Exception as e:
+        print(f"  [!] 退出 checkpoint 失败: {type(e).__name__}: {e}")
+
+
 def main() -> None:
     global REC
     ap = argparse.ArgumentParser()
@@ -286,6 +326,7 @@ def main() -> None:
           f"{len((player.section('ItemInfo') or {}).get('ItemInfo') or [])} 道具 / "
           f"{len((player.section('CostumeInfo') or {}).get('CostumeInfo') or [])} 服装")
     print(f"  日志: {REC.path}")
+    _backup_on_boot()
     print("=" * 74)
 
     srv = ThreadingHTTPServer((host, port), Handler)
@@ -302,10 +343,29 @@ def main() -> None:
     except Exception as e:
         print(f"  Debug 控制台启动失败: {e}")
 
+    # 任何退出路径都 checkpoint 一次，避免数据只留在 WAL 里
+    import atexit
+    import signal
+    atexit.register(_checkpoint_on_exit)
+
+    def _on_term(signum, frame):
+        print(f"\n收到信号 {signum}，正在退出…")
+        _checkpoint_on_exit()
+        os._exit(0)
+
+    for sig in (signal.SIGTERM, getattr(signal, "SIGBREAK", None), getattr(signal, "SIGHUP", None)):
+        if sig is not None:
+            try:
+                signal.signal(sig, _on_term)
+            except Exception:
+                pass
+
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         print("\n已停止")
+    finally:
+        _checkpoint_on_exit()
 
 
 if __name__ == "__main__":
