@@ -43,5 +43,6 @@ def route(*names):
 def load_routes() -> dict:
     from . import (auth, batch, char, costume, item, equip, deck, gacha, mail, mission,
                    attendance, user, preset, schedule, achievement, pack, shop,
-                   passinfo, tutorial, partner, battle, fielddeck, packgame, packcontent)  # noqa: F401
+                   passinfo, tutorial, partner, battle, fielddeck, packgame, packcontent,
+                   mastertitle)  # noqa: F401
     return ROUTES
