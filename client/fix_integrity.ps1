@@ -43,9 +43,14 @@ if ($Check) {
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
   [Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdmin) { throw "需要管理员权限（当前 $gameRoot 是 $cur，需要 $want）" }
 
-if ($cur -ne $want) {
+# 只有"确实需要改"时才要求管理员。级别已经正确时重复启动不该报错、也不该弹 UAC。
+$needChange = ($cur -ne $want)
+if ($needChange -and -not $isAdmin) {
+  throw "需要管理员权限（当前 $gameRoot 是 $cur，需要 $want）"
+}
+
+if ($needChange) {
   Write-Host ("  完整性: {0}  {1} -> {2}" -f $gameRoot, $cur, $want)
   icacls $gameRoot /setintegritylevel "(OI)(CI)$want" /T /C | Out-Null
 } else {
@@ -57,7 +62,11 @@ foreach ($d in @('official', 'private')) {
   $p = Join-Path $stateRoot $d
   if (Test-Path $p) {
     if ((Get-IntegrityLabel $p) -ne 'Low') {
-      icacls $p /setintegritylevel "(OI)(CI)Low" /T /C | Out-Null
+      if ($isAdmin) {
+        icacls $p /setintegritylevel "(OI)(CI)Low" /T /C | Out-Null
+      } else {
+        Write-Host "  [!] $p 需要改为 Low，但当前不是管理员，跳过"
+      }
     }
   }
 }

@@ -21,23 +21,59 @@ $bepBak = Join-Path $Root 'backups\bepinex'
 $running = Get-Process -Name 'BrownDust II' -ErrorAction SilentlyContinue
 if ($running) { Write-Host "  停止游戏 PID=$($running.Id)"; $running | ForEach-Object { $_.Kill() }; Start-Sleep -Seconds 4 }
 
-Write-Host '=== 1) 从官方原版重建补丁链 ==='
-Copy-Item $orig $dll -Force
-Set-ItemProperty $dll -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue
-foreach ($p in 'patch_only_neon.ps1','patch_iap.ps1','patch_login_bypass.ps1') {
-  $path = Join-Path $patch $p
-  if (-not (Test-Path $path)) { throw "缺少补丁脚本: $path" }
-  Write-Host "  -> $p"
-  $out  = & pwsh -NoProfile -File $path 2>&1
-  $code = $LASTEXITCODE
-  $out | Select-Object -Last 1 | ForEach-Object { "     $_" }
-  if ($code -ne 0) {
-    $out | Select-Object -Last 6 | ForEach-Object { "     !! $_" }
-    throw "补丁失败(exit=$code): $p（补丁链必须全部成功，否则会静默漏打）"
+# 补丁链很贵（3 个 dnlib 脚本、各起一个 pwsh 进程，实测 ~44 秒）。所以分三级：
+#   1) 当前 DLL 已是目标补丁版本        -> 什么都不做（最快）
+#   2) 有"已打好的成品 DLL"且哈希匹配   -> 直接覆盖（不到 1 秒）
+#   3) 成品缺失 / 版本不符（游戏更新过）-> 才从原版重建，并把成品存档供下次复用
+$manifest = Get-Content (Join-Path $Root 'client\manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$expectPatch = ([string]$manifest.current_patched).ToUpper()
+$patchedBak  = Join-Path $Root 'backups\patched-managed\Assembly-CSharp.dll'
+
+function Get-Hash8([string]$p) {
+  if (-not (Test-Path $p)) { return '' }
+  return (Get-FileHash $p -Algorithm SHA256).Hash.Substring(0, 8).ToUpper()
+}
+
+$curHash = Get-Hash8 $dll
+
+if ($curHash -eq $expectPatch) {
+  Write-Host '=== 1) DLL 已是自建服补丁版本，无需改动 ==='
+  Write-Host "  DLL = $curHash"
+  $h = $curHash
+} elseif ((Get-Hash8 $patchedBak) -eq $expectPatch) {
+  Write-Host '=== 1) 用已打好的成品 DLL 覆盖（跳过重建）==='
+  Set-ItemProperty $dll -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue
+  Copy-Item $patchedBak $dll -Force
+  $h = Get-Hash8 $dll
+  Write-Host "  DLL = $h"
+  if ($h -ne $expectPatch) { throw "覆盖后哈希不符: $h（期望 $expectPatch）" }
+} else {
+  Write-Host '=== 1) 从官方原版重建补丁链（成品缺失或版本不符）==='
+  Copy-Item $orig $dll -Force
+  Set-ItemProperty $dll -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue
+  foreach ($p in 'patch_only_neon.ps1','patch_iap.ps1','patch_login_bypass.ps1') {
+    $path = Join-Path $patch $p
+    if (-not (Test-Path $path)) { throw "缺少补丁脚本: $path" }
+    Write-Host "  -> $p"
+    $out  = & pwsh -NoProfile -File $path 2>&1
+    $code = $LASTEXITCODE
+    $out | Select-Object -Last 1 | ForEach-Object { "     $_" }
+    if ($code -ne 0) {
+      $out | Select-Object -Last 6 | ForEach-Object { "     !! $_" }
+      throw "补丁失败(exit=$code): $p（补丁链必须全部成功，否则会静默漏打）"
+    }
+  }
+  $h = Get-Hash8 $dll
+  Write-Host "  DLL = $h"
+  if ($h -eq $expectPatch) {
+    # 把成品存档，下次直接覆盖，不用再跑 44 秒
+    New-Item -ItemType Directory -Force -Path (Split-Path $patchedBak) | Out-Null
+    Copy-Item $dll $patchedBak -Force
+    Write-Host "  已缓存成品: $patchedBak"
+  } else {
+    Write-Host "  [!] 重建结果 $h 与 manifest($expectPatch) 不符，不缓存"
   }
 }
-$h = (Get-FileHash $dll -Algorithm SHA256).Hash.Substring(0,8)
-Write-Host "  DLL = $h"
 
 Write-Host '=== 2) 确保 BepInEx + 插件集合就位 ==='
 foreach ($n in 'winhttp.dll','doorstop_config.ini','.doorstop_version','changelog.txt','BepInEx') {
