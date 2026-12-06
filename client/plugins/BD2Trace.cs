@@ -18,11 +18,17 @@ namespace BD2Trace
     ///       traffic.jsonl  每条事件一行 JSON
     ///
     /// 事件类型：
-    ///   req      请求（url/method/headers/bodyBase64）
-    ///   resp     响应正文（DownloadHandler.text）
-    ///   send     客户端编码出的 base64（加密后的请求体）
-    ///   recv     客户端收到的 base64（加密后的响应体）
+    ///   req      请求（url / method / body(base64) / access_token）
+    ///   resp     响应（status / error / body）；在 UnityWebRequest.Dispose 前取，
+    ///            不依赖游戏代码去读 DownloadHandler.text，因此一定成对出现
     ///   note     启动/异常等说明
+    ///
+    /// 挂钩点只有两个（都在 UnityWebRequest 上）：
+    ///   SendWebRequest() 前  -> req
+    ///   Dispose() 前      -> resp
+    /// 不再全局 patch Convert.ToBase64String/FromBase64String：
+    /// 那样会命中进程内所有 base64（贴图、存档、SDK），既慢又干扰判断；
+    /// 加密后的请求/响应体本身已经完整包含在 req/resp 的 body 里。
     [BepInPlugin(Guid, "BD2 Trace", "2.0.0")]
     public class TracePlugin : BaseUnityPlugin
     {
@@ -57,7 +63,6 @@ namespace BD2Trace
 
                 var h = new Harmony(Guid);
                 int n = 0;
-                n += HookBase64(h);
                 n += HookWeb(h);
                 Note("harmony hooks = " + n + ", session = " + _sessionDir);
                 Logger.LogInfo("[Trace] 会话已开启: " + _sessionDir + " (hooks=" + n + ")");
@@ -114,8 +119,7 @@ namespace BD2Trace
             sb.Append("\"client_version\":\"").Append(Esc(Application.version)).Append("\",");
 
 
-            sb.Append("\"assembly_csharp_sha256\":\"").Append(dllHash).Append("\",");
-
+            sb.Append("\"assembly_csharp_sha256\":\"").Append(dllHash).Append("\"");
 
             sb.Append("}");
             File.WriteAllText(Path.Combine(_sessionDir, "session.json"), sb.ToString(), new UTF8Encoding(false));
@@ -148,59 +152,33 @@ namespace BD2Trace
         }
 
         // ── 钩子 ───────────────────────────────────────────────────
-        private static int HookBase64(Harmony h)
+        private int HookWeb(Harmony h)
         {
             int n = 0;
             var BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
-            var miTo = typeof(TracePlugin).GetMethod("ToB64Post", BF);
-            var miFrom = typeof(TracePlugin).GetMethod("FromB64Pre", BF);
-            var t = typeof(Convert);
-
-            var m1 = t.GetMethod("ToBase64String", new[] { typeof(byte[]) });
-            var m2 = t.GetMethod("ToBase64String", new[] { typeof(byte[]), typeof(Base64FormattingOptions) });
-            var m3 = t.GetMethod("FromBase64String", new[] { typeof(string) });
-            var m4 = t.GetMethod("FromBase64String", new[] { typeof(string), typeof(Base64FormattingOptions) });
-
-            if (m1 != null && miTo != null) { h.Patch(m1, postfix: new HarmonyMethod(miTo)); n++; }
-            if (m2 != null && miTo != null) { h.Patch(m2, postfix: new HarmonyMethod(miTo)); n++; }
-            if (m3 != null && miFrom != null) { h.Patch(m3, prefix: new HarmonyMethod(miFrom)); n++; }
-            if (m4 != null && miFrom != null) { h.Patch(m4, prefix: new HarmonyMethod(miFrom)); n++; }
-            return n;
-        }
-
-        private static int HookWeb(Harmony h)
-        {
-            int n = 0;
-            var BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
-            var miText = typeof(TracePlugin).GetMethod("DlTextPost", BF);
-            var miUrl = typeof(TracePlugin).GetMethod("UrlPost", BF);
             var miSend = typeof(TracePlugin).GetMethod("SendPrefix", BF);
-
-            var dh = AccessTools.TypeByName("UnityEngine.Networking.DownloadHandler");
+            var miDisp = typeof(TracePlugin).GetMethod("DisposePrefix", BF);
             var uwr = typeof(UnityWebRequest);
-
-            var pText = dh != null ? dh.GetProperty("text") : null;
-            if (pText != null && miText != null) { h.Patch(pText.GetGetMethod(), postfix: new HarmonyMethod(miText)); n++; }
-
-            var pUrl = uwr.GetProperty("url");
-            if (pUrl != null && miUrl != null) { h.Patch(pUrl.GetGetMethod(), postfix: new HarmonyMethod(miUrl)); n++; }
 
             var mSend = uwr.GetMethod("SendWebRequest", Type.EmptyTypes);
             if (mSend != null && miSend != null) { h.Patch(mSend, prefix: new HarmonyMethod(miSend)); n++; }
+            else Logger.LogWarning("[Trace] 未挂上 SendWebRequest");
+
+            var mDisp = uwr.GetMethod("Dispose", Type.EmptyTypes);
+            if (mDisp != null && miDisp != null) { h.Patch(mDisp, prefix: new HarmonyMethod(miDisp)); n++; }
+            else Logger.LogWarning("[Trace] 未挂上 UnityWebRequest.Dispose");
+
             return n;
         }
 
-        [ThreadStatic] private static string _lastUrl;
-
-        private static void UrlPost(ref string __result)
+        /// <summary>只关心接口域名，避免把 CDN 资源与引擎内部请求也记进来。</summary>
+        private static bool Interesting(string url)
         {
-            if (!string.IsNullOrEmpty(__result)) _lastUrl = __result;
-        }
-
-        private static void DlTextPost(ref string __result)
-        {
-            if (string.IsNullOrEmpty(__result)) return;
-            Note("resp", _lastUrl, null, -1, -1, __result, null);
+            if (string.IsNullOrEmpty(url)) return false;
+            return url.IndexOf("bd2.pmang.cloud", StringComparison.OrdinalIgnoreCase) >= 0
+                || url.IndexOf("neonapi", StringComparison.OrdinalIgnoreCase) >= 0
+                || url.IndexOf("localhost", StringComparison.OrdinalIgnoreCase) >= 0
+                || url.IndexOf("neowizplay", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static void SendPrefix(UnityWebRequest __instance)
@@ -209,17 +187,50 @@ namespace BD2Trace
             {
                 if (__instance == null) return;
                 var url = __instance.url;
-                if (string.IsNullOrEmpty(url)) return;
-                if (url.IndexOf("bd2.pmang.cloud", StringComparison.OrdinalIgnoreCase) < 0
-                    && url.IndexOf("neonapi", StringComparison.OrdinalIgnoreCase) < 0
-                    && url.IndexOf("localhost", StringComparison.OrdinalIgnoreCase) < 0
-                    && url.IndexOf("neowizplay", StringComparison.OrdinalIgnoreCase) < 0)
-                    return;
+                if (!Interesting(url)) return;
 
                 var method = __instance.method ?? "";
                 var body = TryReadBody(__instance);
                 var headers = TryReadHeaders(__instance);
-                Note("req", url, method, -1, -1, body, headers);
+                Note("req", url, method, -1, -1, body, headers, null);
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// 响应在 request 被 using 释放的那一刻记录。
+        /// 这一步不依赖游戏是否读了 DownloadHandler.text，所以 resp 一定能和 req 配对。
+        /// </summary>
+        private static void DisposePrefix(UnityWebRequest __instance)
+        {
+            try
+            {
+                if (__instance == null) return;
+                var url = __instance.url;
+                if (!Interesting(url)) return;
+
+                int status = -1;
+                try { status = (int)__instance.responseCode; } catch { }
+
+                string err = null;
+                try { err = __instance.error; } catch { }
+
+                string body = null;
+                int bytes = -1;
+                try
+                {
+                    var dh = __instance.downloadHandler;
+                    if (dh != null)
+                    {
+                        try { var raw = dh.data; if (raw != null) bytes = raw.Length; } catch { }
+                        // 二进制资源（CDN）只记长度，不把乱码写进日志
+                        bool textish = url.IndexOf("dl.bd2.pmang.cloud", StringComparison.OrdinalIgnoreCase) < 0;
+                        if (textish && __instance.isDone && dh is DownloadHandlerBuffer) body = dh.text;
+                    }
+                }
+                catch { }
+
+                Note("resp", url, null, status, bytes, body, null, err);
             }
             catch { }
         }
@@ -252,24 +263,12 @@ namespace BD2Trace
         }
 
         // ── 记录 ───────────────────────────────────────────────────
-        private static void ToB64Post(ref string __result)
-        {
-            if (string.IsNullOrEmpty(__result)) return;
-            Note("send", _lastUrl, null, -1, -1, __result, null);
-        }
-
-        private static void FromB64Pre(string s)
-        {
-            if (string.IsNullOrEmpty(s)) return;
-            Note("recv", _lastUrl, null, -1, -1, s, null);
-        }
-
         private static void Note(string msg)
         {
-            Note("note", null, null, -1, -1, msg, null);
+            Note("note", null, null, -1, -1, msg, null, null);
         }
 
-        private static void Note(string kind, string url, string method, int status, int respBytes, string body, string headers)
+        private static void Note(string kind, string url, string method, int status, int respBytes, string body, string headers, string error)
         {
             try
             {
@@ -284,6 +283,7 @@ namespace BD2Trace
                     if (!string.IsNullOrEmpty(method)) sb.Append(",\"method\":\"").Append(Esc(method)).Append("\"");
                     if (status >= 0) sb.Append(",\"status\":").Append(status);
                     if (respBytes >= 0) sb.Append(",\"resp_bytes\":").Append(respBytes);
+                    if (!string.IsNullOrEmpty(error)) sb.Append(",\"error\":\"").Append(Esc(Mask(error))).Append("\"");
                     if (headers != null) sb.Append(",\"headers\":").Append(headers);
                     if (body != null)
                     {
