@@ -150,6 +150,43 @@ def save_sections(account_id: int, sections: dict[str, dict]) -> None:
                 (int(account_id), name, json.dumps(payload, ensure_ascii=False), ts))
 
 
+def save_sections_atomic(account_id: int, sections: dict[str, dict],
+                         dirty: str | None = None,
+                         reward_kind: str | None = None,
+                         reward_ref: int | None = None) -> bool:
+    """一个事务里完成：占发奖记录 + 写全部分节 + 写 _dirty 标记。
+
+    **为什么需要**：任务进度和奖励分两次提交时，中间崩溃会留下
+    "任务已清但奖励没发"的坏档（用户最怕的情况）。放进同一个事务后，
+    要么全成功、要么全失败。
+
+    返回 reward_log 是否**本次首次占用**（True = 调用方应发奖）。
+    """
+    conn = get_conn()
+    ts = now()
+    newly = False
+    with conn:
+        if reward_kind is not None and reward_ref is not None:
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO reward_log(account_id,kind,ref_id,granted_at) "
+                "VALUES(?,?,?,?)",
+                (int(account_id), str(reward_kind), int(reward_ref), ts))
+            newly = cur.rowcount > 0
+        for name, payload in sections.items():
+            conn.execute(
+                "INSERT INTO section(account_id,name,payload,updated_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(account_id,name) DO UPDATE SET payload=excluded.payload,"
+                "updated_at=excluded.updated_at",
+                (int(account_id), name, json.dumps(payload, ensure_ascii=False), ts))
+        if dirty is not None:
+            conn.execute(
+                "INSERT INTO user_flag(account_id,key,value,updated_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(account_id,key) DO UPDATE SET value=excluded.value,"
+                "updated_at=excluded.updated_at",
+                (int(account_id), "_dirty", str(dirty), ts))
+    return newly
+
+
 def delete_sections(account_id: int) -> None:
     conn = get_conn()
     with conn:

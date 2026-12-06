@@ -12,7 +12,8 @@ import sqlite3
 import threading
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB_PATH = os.path.join(HERE, "state", "bd2.sqlite3")
+# 可用环境变量覆盖（测试/演练时必须指到临时库，避免动真实存档）
+DB_PATH = os.environ.get("BD2_STATE_DB") or os.path.join(HERE, "state", "bd2.sqlite3")
 SCHEMA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql")
 SCHEMA_VERSION = 1
 
@@ -21,7 +22,10 @@ _init_lock = threading.Lock()
 _initialized = False
 
 
-def connect(path: str = DB_PATH) -> sqlite3.Connection:
+def connect(path: str | None = None) -> sqlite3.Connection:
+    # 注意：默认值**不能**写成 `path: str = DB_PATH`——默认参数在函数定义时就求值了，
+    # 之后改 store.DB_PATH 不会生效，测试会误写真实存档（踩过）。
+    path = path or DB_PATH
     conn = sqlite3.connect(path, check_same_thread=False, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
@@ -39,9 +43,10 @@ def get_conn() -> sqlite3.Connection:
     return conn
 
 
-def init_db(path: str = DB_PATH) -> sqlite3.Connection:
+def init_db(path: str | None = None) -> sqlite3.Connection:
     """建库建表（幂等），返回当前线程连接。"""
     global _initialized
+    path = path or DB_PATH
     with _init_lock:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         conn = get_conn()

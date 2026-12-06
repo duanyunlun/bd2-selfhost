@@ -18,6 +18,7 @@ import copy
 import json
 
 import packdata
+import rewards
 import starter
 from protocol import parse_request
 from routes import Request, Response, route
@@ -71,73 +72,29 @@ def _item_section() -> dict:
 
 
 def _apply_reward_entry(entry: dict) -> dict:
-    """把一条奖励写进状态，返回要回给客户端的条目。"""
-    rtype = int(entry.get("Type") or 0)
-    rid = int(entry.get("Id") or 0)
-    count = int(entry.get("Count") or 0)
+    """把一条奖励写进状态，返回要回给客户端的条目。
 
-    if rtype == REWARD_TYPE_COSTUME:
-        costumes = _costume_section()["CostumeInfo"]
-        exist = next((c for c in costumes if int(c.get("Id") or 0) == rid), None)
-        if exist:
-            return {"InvenIndex": exist["InvenIndex"], "Id": rid, "UseChar": exist.get("UseChar", 0)}
-        # 服装 Id 约定是 charId*10+1，反推角色
-        char_id = rid // 10
-        char = next((c for c in _char_section()["CharInfo"] if int(c.get("Id") or 0) == char_id), None)
-        inven = player.next_inven_index()
-        costumes.append({"InvenIndex": inven, "Id": rid,
-                         "UseChar": int(char["InvenIndex"]) if char else 0,
-                         "Level": 1, "TimeValue": 0})
-        return {"InvenIndex": inven, "Id": rid,
-                "UseChar": int(char["InvenIndex"]) if char else 0}
-
-    if rtype == REWARD_TYPE_CHAR:
-        chars = _char_section()["CharInfo"]
-        exist = next((c for c in chars if int(c.get("Id") or 0) == rid), None)
-        if exist:
-            return dict(exist)
-        inven = player.next_inven_index()
-        costume_inven = player.next_inven_index()
-        _costume_section()["CostumeInfo"].append(
-            {"InvenIndex": costume_inven, "Id": rid * 10 + 1, "UseChar": inven,
-             "Level": 1, "TimeValue": 0})
-        row = {"InvenIndex": inven, "Id": rid, "Hp": 100, "Level": 1,
-               "UseCostume": costume_inven, "TalentLevel": 1, "SolidarityReward": 1,
-               "ExpiryTime": starter.SENTINEL, "ConnectPotentialCostume": rid * 10 + 1}
-        chars.append(row)
-        return dict(row)
-
-    items = _item_section()["ItemInfo"]
-    for it in items:
-        if int(it.get("Id") or 0) == rid and int(it.get("Type") or 0) == rtype:
-            it["Count"] = int(it.get("Count") or 0) + count
-            # 回给客户端的是"本次新增"（不是累计值），否则奖励弹窗会显示错误数量
-            return {"InvenIndex": it.get("InvenIndex", 0), "Id": rid,
-                    "Type": rtype, "Count": count}
-    inven = player.next_inven_index()
-    items.append({"InvenIndex": inven, "Id": rid, "Type": rtype, "Count": count})
-    return {"InvenIndex": inven, "Id": rid, "Type": rtype, "Count": count}
+    实现已统一收敛到 rewards.grant_one()：先落库再回包，
+    避免"发了就走过程"（历史上 PackInGameInfo 的 150 钻石就是这么丢的）。
+    """
+    return rewards.grant_one(entry)
 
 
-def _apply_rewards(pack_id: int, quest_id: int) -> dict:
-    """按 QuestTable 发奖 + 写进状态，返回非空 RewardDBInfoBundle。"""
+def _apply_rewards(pack_id: int, quest_id: int, save: bool = True) -> dict:
+    """按 QuestTable 发奖 + 写进状态，返回非空 RewardDBInfoBundle。
+
+    save=False 时只改内存，由 quest_clear 在同一个事务里和进度一起落库。
+    """
     entries = starter.quest_rewards(pack_id, quest_id)
-    bundle: dict = {}
-    for e in entries:
-        kind = ("CostumeInfo" if int(e["Type"]) == REWARD_TYPE_COSTUME
-                else "CharInfo" if int(e["Type"]) == REWARD_TYPE_CHAR
-                else "ItemInfo")
-        bundle.setdefault(kind, []).append(_apply_reward_entry(e))
-    # 兜底：真没奖励也要让 message 非空（否则客户端拿到 null → NRE）
-    if not bundle:
-        bundle = {"ItemInfo": [{"Id": 0, "Type": 4, "Count": 0}]}
-    player.mark_dirty("ItemInfo", "CharInfo", "CostumeInfo")
-    return bundle
+    if not entries:
+        # 兜底：真没奖励也要让 message 非空（否则客户端拿到 null → NRE）
+        return rewards.empty_bundle()
+    return rewards.grant(entries, source=f"quest pack{pack_id}/{quest_id}", save=save)
 
 
 def _empty_bundle() -> dict:
     """非空但无实际奖励的 bundle（给 QuestUpdate 这类不应当发奖的响应）。"""
-    return {"ItemInfo": [{"Id": 0, "Type": 4, "Count": 0}]}
+    return rewards.empty_bundle()
 
 
 # ------------------------------------------------------------------ 路由
@@ -151,14 +108,26 @@ def pack_in_game_info(req: Request) -> Response:
     obj = packdata.sanitize(copy.deepcopy(_state(pack_id)), None, "PackInGameInfo")
     # 官方"首次进入"奖励：PackInGameInfo.RewardInfoBundle = ItemInfo[{Type:3,Count:150}]
     # （抓包 entry 622 /PackInGameInfo 实证）。只发一次，靠 reward_log 幂等。
-    if player.grant_once("pack_entry", int(obj.get("PackId") or 21)):
+    # 注意：必须**写进状态**（ItemInfo），不能只放在响应里——否则客户端只看到一次，
+    # 重启后从存档重建就没了（表现为"拿到过 150 钻石但不见了"）。
+    # 而且"发奖记录"和"分节内容"要在同一个事务里提交，避免坏档。
+    from store import repo  # noqa
+    entry_pack = int(obj.get("PackId") or 21)
+    already = repo.granted(player.account_id, "pack_entry", entry_pack)
+    if not already:
+        applied = _apply_reward_entry({"Type": 3, "Id": 0, "Count": 150})
         obj["RewardInfoBundle"] = {
-            "ItemInfo": [{"Type": 3, "Count": 150}],
-            "ViewItemInfo": [{"Type": 3, "Count": 150}],
+            "ItemInfo": [applied],
+            "ViewItemInfo": [{"Type": 3, "Id": 0, "Count": 150}],
         }
-        player.mark_dirty(SECTION)
+        print(f"[PackInGameInfo] 首次进入奖励: {applied}")
     else:
         obj.pop("RewardInfoBundle", None)
+    player.mark_dirty(SECTION, "ItemInfo", save=False)
+    newly = player.save_atomic(reward_kind="pack_entry", reward_ref=entry_pack)
+    if newly != (not already):
+        print(f"[!] PackInGameInfo 事务判定不一致: already={already} newly={newly} "
+              f"pack={entry_pack}")
 
     # 已看完演出的任务 id：客户端 willPlayProlog 依赖它，缺了会卡在加载幕布
     cleared = (player.data.get("progress") or {}).get("cleared_quests") or []
@@ -240,6 +209,18 @@ def quest_clear(req: Request) -> Response:
     nxt = starter.next_quest(pack_id, quest_id)
     obj["QuestInfo"] = [nxt] if nxt else []
 
+    # 幂等发奖：同一任务只发一次（reward_log 唯一键）。
+    # 关键：进度与奖励必须**同一个事务**落库——否则中途崩溃会留下
+    # "任务已清但奖励没发"的坏档。所以先判断是否已发，再只改内存，
+    # 最后用 player.save_atomic(reward_kind="quest") 一次性提交。
+    from store import repo  # noqa
+    already = repo.granted(player.account_id, "quest", quest_id)
+    if not already:
+        bundle = _apply_rewards(pack_id, quest_id, save=False)
+    else:
+        bundle = _empty_bundle()
+        print(f"[QuestClear] quest={quest_id} 已发过奖励，跳过")
+
     packs = player.data["sections"].setdefault("PackInfo", {}).setdefault("PackInfo", [])
     for p in packs:
         if int(p.get("Id") or 0) == pack_id:
@@ -248,17 +229,17 @@ def quest_clear(req: Request) -> Response:
     cleared = prog.setdefault("cleared_quests", [])
     if quest_id not in cleared:
         cleared.append(quest_id)
-    player.mark_dirty(SECTION, "PackInfo")
+    player.mark_dirty(SECTION, "PackInfo", save=False)
 
-    # 幂等发奖：同一任务只发一次（reward_log 唯一键）
-    if player.grant_once("quest", quest_id):
-        bundle = _apply_rewards(pack_id, quest_id)
-    else:
-        bundle = _empty_bundle()
-        print(f"[QuestClear] quest={quest_id} 已发过奖励，跳过")
+    newly = player.save_atomic(reward_kind="quest", reward_ref=quest_id)
+    if newly == already:
+        # 理论上不该发生（单机串行）；发生说明有并发重复请求
+        print(f"[!] QuestClear 事务判定不一致: already={already} newly={newly} "
+              f"quest={quest_id}")
+
     body = {"ClearQuestId": quest_id, "RewardInfoBundle": bundle}
     if nxt:
         body["QuestInfo"] = nxt
     print(f"[QuestClear] pack={pack_id} {quest_id} -> next={nxt.get('Id') if nxt else None} "
-          f"rewards={ {k: len(v) for k, v in bundle.items()} }")
+          f"rewards={ {k: len(v) for k, v in bundle.items()} } 已落库")
     return reply(req, "QuestClear", body)

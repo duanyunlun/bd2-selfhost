@@ -295,7 +295,16 @@ def next_quest(pack_id: int, quest_id: int) -> dict | None:
     return {"Id": int(nxt), "PackId": pack_id, "Value": 0}
 
 def quest_rewards(pack_id: int, quest_id: int) -> list[dict]:
-    """该任务的奖励（来自 QuestTable 的 RewardType/Id/Count 1~4）。
+    """该任务**实际发放**的奖励（QuestTable 的基础列 RewardType / RewardId / RewardCount）。
+
+    重要：只用基础列，不要加 RewardType1~4 / RewardId1~4 / RewardCount1~4。
+    那些是"额外档位"（不同难度/周目等变体），官方通关时只发基础档。
+    实测依据：
+      * QuestTable1.Id=20 基础列 = RewardType[4,19,19,19] Count[500,1,1,1]
+        Id[0,41,61,51]，与官方 QuestClear 抓包（PackId=1 QuestId=20）完全一致；
+      * 全表统计：63 个任务仅基础档、1696 个基础+后缀都有、0 个"基础为空只能靠后缀"。
+    以前把 5 档全累加，导致每个主线任务多发 3~4 倍金币
+    （例：pack21 quest20 应为 1500，实际发了 1500+1740+1970=5210）。
 
     返回 [{"Type": int, "Id": int, "Count": int}]；空列表表示表里没配奖励。
     """
@@ -303,13 +312,12 @@ def quest_rewards(pack_id: int, quest_id: int) -> list[dict]:
         if int(d.get("Id") or 0) != int(quest_id):
             continue
         out = []
-        for suffix in ("", "1", "2", "3", "4"):
-            types = d.get("RewardType" + suffix) or []
-            ids = d.get("RewardId" + suffix) or []
-            counts = d.get("RewardCount" + suffix) or []
-            for t, i, c in zip(types, ids, counts):
-                if int(c or 0) > 0:
-                    out.append({"Type": int(t), "Id": int(i or 0), "Count": int(c)})
+        types = d.get("RewardType") or []
+        ids = d.get("RewardId") or []
+        counts = d.get("RewardCount") or []
+        for t, i, c in zip(types, ids, counts):
+            if int(c or 0) > 0:
+                out.append({"Type": int(t), "Id": int(i or 0), "Count": int(c)})
         return out
     return []
 

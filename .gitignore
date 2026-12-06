@@ -9,7 +9,8 @@ legacy/
 
 # ---- 服务端运行时 ----
 server/logs/
-server/state/
+server/state/*
+!server/state/*.py
 server/__pycache__/
 server/**/__pycache__/
 server/_snapshots/
