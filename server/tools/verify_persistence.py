@@ -182,6 +182,94 @@ r3_still = decode_resp("PackInGameInfo", ROUTES["PackInGameInfo"](make_req("Pack
 p3_still = json.loads(r3_still.get("Position") or "{}")
 report(int(p3_still.get("MapId") or 0) == 0, f"pack=2 存坐标不影响 pack=3（MapId={p3_still.get('MapId')}）")
 
+# ---------------------------------------------------------------- 测试 6
+print("\n[6] 邮件投递 + MailOpen 即时发角色/服装/重复突破")
+from routes.mail import enqueue_mail  # noqa
+
+test_costume_id = 60901
+test_char_id = 6090
+# 确保沙箱里尚未拥有赛尔及邮件清空
+player.data["sections"]["CharInfo"] = {
+    "CharInfo": [c for c in player.characters if int(c.get("Id") or 0) != test_char_id]
+}
+player.data["sections"]["CostumeInfo"] = {
+    "CostumeInfo": [c for c in (player.data["sections"].get("CostumeInfo") or {}).get("CostumeInfo", [])
+                    if int(c.get("Id") or 0) != test_costume_id]
+}
+player.data["sections"]["MailInfo"] = {"MailInfo": []}
+player.data["sections"]["MailHistoryInfo"] = {"MailInfo": []}
+player.save()
+
+m1 = enqueue_mail([{"Type": 11, "Id": test_costume_id, "Count": 1}], title="测试邮件：赛尔")
+mi = decode_resp("MailInfo", ROUTES["MailInfo"](make_req("MailInfo", {"StartInvenIndex": 0, "SelectCount": 100})))
+report(len(mi.get("MailInfo") or []) == 1 and int(mi["MailInfo"][0]["RewardExpireTime"]) > protocol.now_ms(),
+       f"MailInfo 返回投递邮件 TotalCount={mi.get('TotalCount')}")
+
+chars_n0 = len(player.characters)
+mo1 = decode_resp("MailOpen", ROUTES["MailOpen"](make_req("MailOpen", {"InvenIndex": [m1["InvenIndex"]]})))
+b_m1 = mo1.get("RewardInfoBundle") or {}
+c_list = b_m1.get("CharInfo") or []
+co_list = b_m1.get("CostumeInfo") or []
+report(len(c_list) == 1 and len(co_list) == 1
+       and int(c_list[0].get("Id") or 0) == test_char_id
+       and int(c_list[0].get("Hp") or 0) > 0
+       and int(c_list[0].get("UseCostume") or 0) == int(co_list[0].get("InvenIndex") or 0)
+       and int(co_list[0].get("Id") or 0) == test_costume_id
+       and int(co_list[0].get("UseChar") or 0) == int(c_list[0].get("InvenIndex") or 0),
+       f"MailOpen 首次领服装同步返回合法 CharDBInfo + CostumeDBInfo")
+report(len(player.characters) == chars_n0 + 1, f"角色数 +1（{chars_n0} -> {len(player.characters)}）")
+
+mi_empty = decode_resp("MailInfo", ROUTES["MailInfo"](make_req("MailInfo", {"StartInvenIndex": 0, "SelectCount": 100})))
+mh1 = decode_resp("MailHistoryInfo", ROUTES["MailHistoryInfo"](make_req("MailHistoryInfo", {"StartInvenIndex": 0, "SelectCount": 20})))
+report(len(mi_empty.get("MailInfo") or []) == 0 and len(mh1.get("MailInfo") or []) == 1
+       and bool(mh1["MailInfo"][0].get("IsOpen")),
+       "领取后从 MailInfo 移入 MailHistoryInfo")
+
+# 再发同一件服装验证重复自动突破 +1
+m2 = enqueue_mail([{"Type": 11, "Id": test_costume_id, "Count": 1}], title="测试邮件：赛尔+1")
+mo2 = decode_resp("MailOpen", ROUTES["MailOpen"](make_req("MailOpen", {"InvenIndex": [m2["InvenIndex"]]})))
+b_m2 = mo2.get("RewardInfoBundle") or {}
+upg = b_m2.get("ItemAutoUpgradeInfo") or []
+report(len(player.characters) == chars_n0 + 1
+       and len(upg) == 1
+       and int(upg[0].get("ItemId") or 0) == test_costume_id
+       and int(upg[0].get("BeforeLevel") or 0) == 0
+       and int(upg[0].get("AfterLevel") or 0) == 1,
+       f"重复服装触发 ItemAutoUpgradeInfo (0 -> 1) 且不重复建角色: {upg}")
+
+# 重启重连 SQLite 验证邮件与突破等级持久化
+store._local.conn = None
+player.account = {}
+player.load()
+persisted_co = next((c for c in (player.data["sections"].get("CostumeInfo") or {}).get("CostumeInfo", [])
+                     if int(c.get("Id") or 0) == test_costume_id), None)
+report(persisted_co is not None and int(persisted_co.get("Level") or 0) == 1,
+       f"重启后服装 {test_costume_id} Level={persisted_co.get('Level') if persisted_co else None}（应为 1）")
+
+# 重复领取同一邮件幂等且不返回空 bundle
+mo_dup = decode_resp("MailOpen", ROUTES["MailOpen"](make_req("MailOpen", {"InvenIndex": [m2["InvenIndex"]]})))
+report(bool(mo_dup.get("RewardInfoBundle")),
+       "重复 MailOpen 幂等且返回非空 RewardInfoBundle 兜底")
+
+# ---------------------------------------------------------------- 测试 7
+print("\n[7] 越界角色等级自动钳制（防止 CharLevelTable 崩溃）")
+player.data["sections"]["CharInfo"]["CharInfo"].append({
+    "InvenIndex": 999888777,
+    "Id": 80,
+    "Hp": 1000,
+    "Level": 100,
+    "UseCostume": 999888778,
+    "TalentLevel": 1,
+    "SolidarityReward": 1,
+    "ExpiryTime": 18446744073677151616,
+    "ConnectPotentialCostume": 801,
+})
+ci_resp = decode_resp("CharInfo", ROUTES["CharInfo"](make_req("CharInfo")))
+ch80 = next((c for c in (ci_resp.get("CharInfo") or []) if int(c.get("Id") or 0) == 80), None)
+cap80 = rewards.max_level_for_char(80)
+report(ch80 is not None and int(ch80.get("Level") or 0) == cap80 and cap80 == 20,
+       f"Char Id=80 越界 Level=100 已自动钳制为 {ch80.get('Level') if ch80 else None}（上限 {cap80}）")
+
 print()
 if fail:
     print(f"失败 {fail} 项")
