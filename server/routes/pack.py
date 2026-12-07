@@ -7,10 +7,12 @@
 from __future__ import annotations
 
 from config import config
+from protocol import parse_request
+import rewards
 from routes import Request, Response, route
 from state.player import player
 
-from ._util import reply
+from ._util import key_of, reply
 
 REQUIRED_PACKS = (1, 21)
 UNLOCK_COUNT = 9999
@@ -33,10 +35,11 @@ def _packs_obj() -> dict:
     have = {p.get("Id") for p in packs}
     for need in REQUIRED_PACKS:
         if need not in have:
-            packs.append({"Id": need, "ClearQuestCount": 0})
+            packs.append({"Id": need, "ClearQuestCount": 0, "IsBuy": True})
     if _unlock_all():
         for p in packs:
             p["ClearQuestCount"] = UNLOCK_COUNT
+            p["IsBuy"] = True
     obj["PackInfo"] = packs
     return obj
 
@@ -54,3 +57,31 @@ def quest_max_clear_info(req: Request) -> Response:
         if cnt:
             rows.append({"PackId": int(p.get("Id") or 0), "MaxClearId": cnt})
     return reply(req, "QuestMaxClearInfo", {"MaxClearInfo": rows})
+
+
+@route("PackBuy")
+def pack_buy(req: Request) -> Response:
+    """持久化卡带购买/解锁记录到 PackInfo。"""
+    try:
+        r = parse_request("PackBuy", req.body, key_of(req))
+    except Exception:
+        r = {}
+    pack_id = int(r.get("PackId") or 0)
+    packs = player.data["sections"].setdefault("PackInfo", {}).setdefault("PackInfo", [])
+    pack_row = next((p for p in packs if int(p.get("Id") or 0) == pack_id), None)
+    if pack_id and pack_row is None:
+        pack_row = {"Id": pack_id, "ClearQuestCount": 0, "IsBuy": True}
+        packs.append(pack_row)
+        player.mark_dirty("PackInfo")
+        print(f"[PackBuy] 解锁卡带 pack={pack_id}")
+    elif pack_row is not None and not pack_row.get("IsBuy"):
+        pack_row["IsBuy"] = True
+        player.mark_dirty("PackInfo")
+    if pack_row is None:
+        pack_row = {"Id": pack_id, "ClearQuestCount": 0, "IsBuy": True}
+    deck = (player.section("DeckInfo") or {}).get("DeckInfo") or []
+    return reply(req, "PackBuy", {
+        "PackInfo": pack_row,
+        "RewardInfoBundle": rewards.empty_bundle(),
+        "DeckInfo": deck,
+    })

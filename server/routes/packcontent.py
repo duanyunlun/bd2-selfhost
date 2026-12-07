@@ -9,9 +9,11 @@
 from __future__ import annotations
 
 import packdata
+import rewards
 import starter
 from protocol import parse_request
 from routes import Request, Response, route
+from state.player import player
 
 from ._util import key_of, reply
 
@@ -159,7 +161,41 @@ def hunting_ground_info_list(req: Request) -> Response:
 
 @route("FieldObjectReward")
 def field_object_reward(req: Request) -> Response:
-    return reply(req, "FieldObjectReward", {})
+    """记录场景拾取奖励对象 Id 到对应卡带状态并落库。"""
+    from . import packgame
+    try:
+        r = parse_request("FieldObjectReward", req.body, key_of(req))
+    except Exception:
+        r = {}
+    pack = int(r.get("PackId") or 0) or packdata.current_pack()
+    obj_id = int(r.get("FieldObjectId") or 0)
+    if obj_id:
+        st = packgame._state(pack)
+        got = st.setdefault("FieldRewardObtainIds", [])
+        if obj_id not in got:
+            got.append(obj_id)
+            player.mark_dirty(packgame.SECTION)
+    return reply(req, "FieldObjectReward", {"RewardInfoBundle": rewards.empty_bundle()})
+
+
+@route("FieldObjectResearch")
+def field_object_research(req: Request) -> Response:
+    """记录场景调查对象 Id 到对应卡带的 ResearchObjectId 并落库。"""
+    from . import packgame
+    try:
+        r = parse_request("FieldObjectResearch", req.body, key_of(req))
+    except Exception:
+        r = {}
+    pack = int(r.get("PackId") or 0) or packdata.current_pack()
+    obj_id = int(r.get("ObjectId") or 0)
+    seq = int(r.get("Seq") or 0)
+    if obj_id:
+        st = packgame._state(pack)
+        res = st.setdefault("ResearchObjectId", [])
+        if obj_id not in res:
+            res.append(obj_id)
+            player.mark_dirty(packgame.SECTION)
+    return reply(req, "FieldObjectResearch", {"Seq": seq, "RewardItem": []})
 
 
 @route("FieldMonsterEvent")
@@ -171,17 +207,20 @@ def field_monster_event(req: Request) -> Response:
 def pack_preview_info(req: Request) -> Response:
     """卡带预览：客户端点首页卡带卡片/STEP 任务时会调它。
 
-    官方响应（抓包 entry 606, pc=104）只有 QuestInfo 列表，但**不能返回空**：
-    空列表会让客户端建不出预览 → CLIENT_LOGIC_ERROR/NET_COMMON_EX。
-    这里按请求的 PackId 回该卡带的任务列表（来自 QuestTable）。
+    官方响应（抓包 entry 606, pc=104）包含 QuestInfo 列表与 IsPackEventReward：
+    - QuestInfo 不能为空列表，否则客户端建不出预览 → CLIENT_LOGIC_ERROR/NET_COMMON_EX。
+    - IsPackEventReward 表示是否已领取该卡带首次进入奖励（150 钻），未传（默认 false）会
+      导致客户端每次进入该卡带都误在 LoadingUI 右下角提示"已发放初次进入奖励"。
     """
+    from store import repo  # noqa
     try:
         r = parse_request("PackPreviewInfo", req.body, key_of(req))
     except Exception:
         r = {}
     pack_id = int(r.get("PackId") or 0) or 1
     quests = starter.pack_quests(pack_id)
-    return reply(req, "PackPreviewInfo", {"QuestInfo": quests})
+    already = bool(repo.granted(player.account_id, "pack_entry", pack_id))
+    return reply(req, "PackPreviewInfo", {"QuestInfo": quests, "IsPackEventReward": already})
 
 
 

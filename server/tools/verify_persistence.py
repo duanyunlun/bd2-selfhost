@@ -270,6 +270,106 @@ cap80 = rewards.max_level_for_char(80)
 report(ch80 is not None and int(ch80.get("Level") or 0) == cap80 and cap80 == 20,
        f"Char Id=80 越界 Level=100 已自动钳制为 {ch80.get('Level') if ch80 else None}（上限 {cap80}）")
 
+# ---------------------------------------------------------------- 测试 8
+print("\n[8] 引导/换装/资料/任务/预设/装备/卡带/复活/探索写接口持久化")
+# 8.1 TutorialClear
+ROUTES["TutorialClear"](make_req("TutorialClear", {"ClearTutorialId": 10057}))
+ROUTES["TutorialClear"](make_req("TutorialClear", {"ClearTutorialId": 10065}))
+# 8.2 CostumeUse（给赛尔 6090 多发一件 60902 后切换穿戴并写进 FieldDeckInfo）
+rewards.grant([{"Type": 11, "Id": 60902, "Count": 1}], source="test costume use")
+celia = next(c for c in player.characters if int(c.get("Id") or 0) == 6090)
+cos60902 = next(c for c in (player.data["sections"]["CostumeInfo"]["CostumeInfo"]) if int(c.get("Id") or 0) == 60902)
+ROUTES["CostumeUse"](make_req("CostumeUse", {"CostumeUseInfo": [{"CostumeIndex": cos60902["InvenIndex"], "CharIndex": celia["InvenIndex"]}], "BattleMode": 0}))
+ROUTES["FieldDeckSave"](make_req("FieldDeckSave", {"FieldDeckInfo": [{"Sequence": 1, "CharInvenIndex": celia["InvenIndex"]}]}))
+# 8.3 SaveFieldCharControlDeckType & 用户资料
+ROUTES["SaveFieldCharControlDeckType"](make_req("SaveFieldCharControlDeckType", {"FieldCharControlDeckType": 1}))
+bp_resp = decode_resp("SaveTotalBattlePower", ROUTES["SaveTotalBattlePower"](make_req("SaveTotalBattlePower", {"TotalBattlePower": 12345})))
+up_resp = decode_resp("UserPortraitChange", ROUTES["UserPortraitChange"](make_req("UserPortraitChange", {"PortraitCostumeId": 60902})))
+ROUTES["UserGreetingChange"](make_req("UserGreetingChange", {"Greeting": "单机测试签名"}))
+ROUTES["UserTitleChange"](make_req("UserTitleChange", {"TitleId": 101}))
+ROUTES["UpdateUserContentsInfoOption"](make_req("UpdateUserContentsInfoOption", {"IsAllPrivate": True, "Options": [1, 3], "SortId": [2, 1]}))
+# 8.4 MissionUpdate
+ROUTES["MissionUpdate"](make_req("MissionUpdate", {"UpdateInfo": [{"GroupId": 1, "Id": 2, "Value": 5}]}))
+# 8.5 PresetSave / PresetInfoChange / PresetUse
+ROUTES["PresetSave"](make_req("PresetSave", {"PresetInfo": {"Slot": 1, "PresetName": "主队", "DeckInfo": [{"DeckBaseInfo": {"CharInvenIndex": celia["InvenIndex"], "Position": 0, "Sequence": 1}, "CostumeInvenIndex": cos60902["InvenIndex"]}]}}))
+ROUTES["PresetInfoChange"](make_req("PresetInfoChange", {"Slot": 1, "PresetName": "主队改", "PresetResourceId": 2, "PresetResourceColor": 3}))
+ROUTES["PresetUse"](make_req("PresetUse", {"Slot": 1, "DeckPower": 999}))
+# 8.6 EquipUse / EquipLock / EquipClear
+player.data["sections"].setdefault("EquipInfo", {}).setdefault("EquipInfo", []).append({"InvenIndex": 777001, "UseChar": 0, "KeepFlag": 0, "LockFlag": 0})
+ROUTES["EquipUse"](make_req("EquipUse", {"EquipIndex": 777001, "CharIndex": celia["InvenIndex"]}))
+ROUTES["EquipLock"](make_req("EquipLock", {"InvenIndex": 777001, "LockFlag": 1}))
+# 8.7 PackBuy & PackPreviewInfo IsPackEventReward
+pb_resp = decode_resp("PackBuy", ROUTES["PackBuy"](make_req("PackBuy", {"PackId": 2})))
+report(bool((pb_resp.get("PackInfo") or {}).get("IsBuy")),
+       f"PackBuy 返回 PackInfo.IsBuy={(pb_resp.get('PackInfo') or {}).get('IsBuy')}")
+pp_before = decode_resp("PackPreviewInfo", ROUTES["PackPreviewInfo"](make_req("PackPreviewInfo", {"PackId": 4})))
+report(not pp_before.get("IsPackEventReward"),
+       f"未进入卡带 4 时 PackPreviewInfo.IsPackEventReward={pp_before.get('IsPackEventReward')}")
+ROUTES["PackInGameInfo"](make_req("PackInGameInfo", {"PackId": 4}))
+pp_after = decode_resp("PackPreviewInfo", ROUTES["PackPreviewInfo"](make_req("PackPreviewInfo", {"PackId": 4})))
+report(pp_after.get("IsPackEventReward") is True,
+       f"进入卡带 4 后 PackPreviewInfo.IsPackEventReward={pp_after.get('IsPackEventReward')}")
+# 8.8 BattleEnd (扣血) & CharAllRevival (回满)
+ROUTES["BattleEnd"](make_req("BattleEnd", {"PackId": 21, "BattleResult": 1, "CharInfo": [{"InvenIndex": celia["InvenIndex"], "Id": 6090, "Hp": 5}]}))
+celia_after_dmg = next(c for c in player.characters if int(c.get("InvenIndex") or 0) == celia["InvenIndex"])
+report(int(celia_after_dmg.get("Hp") or 0) == 5, f"BattleEnd 持久化战后血量 Hp={celia_after_dmg.get('Hp')}（应为 5）")
+ROUTES["CharAllRevival"](make_req("CharAllRevival", {"PackId": 21, "CharIndex": [celia["InvenIndex"]]}))
+# 8.9 FieldObjectResearch
+ROUTES["FieldObjectResearch"](make_req("FieldObjectResearch", {"Seq": 1, "PackId": 21, "ObjectId": 9001}))
+ROUTES["FieldObjectReward"](make_req("FieldObjectReward", {"PackId": 21, "FieldObjectId": 9002}))
+
+# 模拟进程重启后重连验证全部持久化生效
+store._local.conn = None
+player.account = {}
+player.load()
+ti = decode_resp("TutorialInfo", ROUTES["TutorialInfo"](make_req("TutorialInfo")))
+report(10057 in (ti.get("TutorialClearId") or []) and 10065 in (ti.get("TutorialClearId") or []),
+       f"重启后 TutorialInfo={ti.get('TutorialClearId')}")
+fdi = decode_resp("FieldDeckInfo", ROUTES["FieldDeckInfo"](make_req("FieldDeckInfo")))
+report((fdi.get("FieldDeckInfo") or [{}])[0].get("CostumeInvenIndex") == cos60902["InvenIndex"],
+       f"重启后 FieldDeckInfo 保留 CostumeUse 服装 {cos60902['InvenIndex']}")
+report((player.data.get("progress") or {}).get("field_char_control_deck_type") == 1,
+       "重启后保留 field_char_control_deck_type=1")
+ci_after = decode_resp("CharInfo", ROUTES["CharInfo"](make_req("CharInfo")))
+report(int(ci_after.get("FieldCharControlDeckType") or 0) == 1,
+       f"重启后 CharInfo 返回 FieldCharControlDeckType={ci_after.get('FieldCharControlDeckType')}")
+# 验证仅存在于 progress 的旧数据兜底 + FccdStory(2) / FccdBattle(0) 切换
+player.data["sections"]["CharInfo"].pop("FieldCharControlDeckType", None)
+player.data["progress"]["field_char_control_deck_type"] = 2
+ci_fallback = decode_resp("CharInfo", ROUTES["CharInfo"](make_req("CharInfo")))
+report(int(ci_fallback.get("FieldCharControlDeckType") or 0) == 2,
+       f"旧档仅存 progress 时 CharInfo 兜底返回 FieldCharControlDeckType={ci_fallback.get('FieldCharControlDeckType')}")
+ROUTES["SaveFieldCharControlDeckType"](make_req("SaveFieldCharControlDeckType", {"FieldCharControlDeckType": 0}))
+ci_battle = decode_resp("CharInfo", ROUTES["CharInfo"](make_req("CharInfo")))
+report(int(ci_battle.get("FieldCharControlDeckType") or 0) == 0,
+       f"切回 FccdBattle(0) 后 CharInfo.FieldCharControlDeckType={ci_battle.get('FieldCharControlDeckType')}")
+uci = decode_resp("UserContentsInfo", ROUTES["UserContentsInfo"](make_req("UserContentsInfo")))
+report(bp_resp.get("HighestTotalBattlePower") == 12345 and up_resp.get("PortraitCostumeId") == 60902
+       and uci.get("TotalBattlePower") == 12345 and uci.get("Greeting") == "单机测试签名"
+       and uci.get("TitleId") == 101 and uci.get("IsAllPrivate") is True,
+       f"重启后 UserContentsInfo 保留战力/头像/签名/称号/隐私选项")
+mi_sec = decode_resp("MissionInfo", ROUTES["MissionInfo"](make_req("MissionInfo")))
+report(any(int(m.get("GroupId") or 0) == 1 and int(m.get("Id") or 0) == 2 and int(m.get("Value") or 0) == 5
+           for m in (mi_sec.get("MissionInfo") or [])),
+       "重启后 MissionInfo 保留进度")
+pi_sec = decode_resp("PresetInfo", ROUTES["PresetInfo"](make_req("PresetInfo")))
+slot1 = next((p for p in (pi_sec.get("PresetInfo") or []) if int(p.get("Slot") or 0) == 1), {})
+report(slot1.get("PresetName") == "主队改" and len(slot1.get("DeckInfo") or []) == 1,
+       f"重启后 PresetInfo slot1={slot1.get('PresetName')}")
+ei_sec = decode_resp("EquipInfo", ROUTES["EquipInfo"](make_req("EquipInfo")))
+eq1 = next((e for e in (ei_sec.get("EquipInfo") or []) if int(e.get("InvenIndex") or 0) == 777001), {})
+report(int(eq1.get("UseChar") or 0) == celia["InvenIndex"] and int(eq1.get("LockFlag") or 0) == 1,
+       f"重启后 EquipInfo UseChar={eq1.get('UseChar')} LockFlag={eq1.get('LockFlag')}")
+report(any(int(p.get("Id") or 0) == 2 for p in ((player.data["sections"].get("PackInfo") or {}).get("PackInfo") or [])),
+       "重启后 PackInfo 包含 PackBuy 解锁卡带 2")
+celia_revived = next(c for c in player.characters if int(c.get("InvenIndex") or 0) == celia["InvenIndex"])
+report(int(celia_revived.get("Hp") or 0) >= 208, f"重启后 CharAllRevival 满血持久化 Hp={celia_revived.get('Hp')}")
+pigi = decode_resp("PackInGameInfo", ROUTES["PackInGameInfo"](make_req("PackInGameInfo", {"PackId": 21})))
+report(9001 in (pigi.get("ResearchObjectId") or []), f"重启后 PackInGameInfo 保留调查对象 ResearchObjectId={pigi.get('ResearchObjectId')}")
+pp_restart = decode_resp("PackPreviewInfo", ROUTES["PackPreviewInfo"](make_req("PackPreviewInfo", {"PackId": 4})))
+report(pp_restart.get("IsPackEventReward") is True,
+       f"重启后卡带 4 PackPreviewInfo.IsPackEventReward={pp_restart.get('IsPackEventReward')}")
+
 print()
 if fail:
     print(f"失败 {fail} 项")

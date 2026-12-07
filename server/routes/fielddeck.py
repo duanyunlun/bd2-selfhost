@@ -54,7 +54,7 @@ def field_deck_info(req: Request) -> Response:
         inven = int(row.get("CharInvenIndex") or 0)
         char = next((c for c in chars if int(c.get("InvenIndex") or 0) == inven), {})
         entry = {"Sequence": int(row.get("Sequence") or i), "CharInvenIndex": inven}
-        costume = by_use_char.get(inven) or by_inven.get(char.get("UseCostume"))
+        costume = by_inven.get(char.get("UseCostume")) or by_use_char.get(inven)
         if costume and costume.get("InvenIndex"):
             entry["CostumeInvenIndex"] = int(costume["InvenIndex"])
         out.append(entry)
@@ -76,3 +76,18 @@ def field_deck_save(req: Request) -> Response:
         sec["FieldDeckInfo"] = _valid(rows, invens)
         player.mark_dirty("FieldDeckInfo")
     return reply(req, "FieldDeckSave", {})
+
+
+@route("SaveFieldCharControlDeckType")
+def save_field_char_control_deck_type(req: Request) -> Response:
+    """保存野外操控角色栏切换模式（战斗队 0 / 野外队 1 / 剧情主角 2）。"""
+    try:
+        r = parse_request("SaveFieldCharControlDeckType", req.body, key_of(req))
+    except Exception:
+        r = None
+    if isinstance(r, dict):
+        dtype = int(r.get("FieldCharControlDeckType") or 0)
+        player.data.setdefault("progress", {})["field_char_control_deck_type"] = dtype
+        player.data["sections"].setdefault("CharInfo", {})["FieldCharControlDeckType"] = dtype
+        player.mark_dirty("CharInfo")
+    return reply(req, "SaveFieldCharControlDeckType", {})
