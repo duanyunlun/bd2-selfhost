@@ -1,0 +1,135 @@
+{
+  "generated_at": "2026-12-08T20:03:00+08:00",
+  "client_version": "2.40.16",
+  "mode": "private",
+  "bridge_url": "http://127.0.0.1:18923",
+  "backup_tag": "D:\\BD2SelfHost\\backups\\state\\20261208-175441-live-ui-verify-init",
+  "restored_slot": {
+    "slot_index": 1,
+    "account_id": 7,
+    "owner_index": 32000004,
+    "name": "空白新档",
+    "tag": "fresh"
+  },
+  "user_questions": {
+    "private_client_downloads": {
+      "requires_internet": false,
+      "source": "Local static CDN mirror configured at D:\\BD2CDN (mapped from https://localhost/ServerData by server/app.py)",
+      "isolated_cache_dir": "D:\\BD2SelfHost\\client\\state\\private\\BundleCache",
+      "cached_bundle_dirs": 11178,
+      "official_dir_untouched": true
+    },
+    "lock_screen_win_l_safe": {
+      "safe": true,
+      "reason": "BD2UiBridge runs an in-process HTTP server dispatching Unity EventSystem/ExecuteEvents directly (no OS mouse/keyboard simulation), with Application.runInBackground = true set in Awake()."
+    }
+  },
+  "live_log_summary": {
+    "session_log_files": 9,
+    "total_responses": 452,
+    "unique_endpoints_hit": 100,
+    "non_zero_error_responses": {
+      "AvatarShopBuy": 1
+    },
+    "screenshots_count": 63
+  },
+  "fixes_applied": [
+    {
+      "id": 1,
+      "file": "D:\\BD2SelfHost\\client\\plugins\\BD2Trace.cs",
+      "issue": "Main-thread freeze reading/masking 65MB catalog_alpha.json",
+      "resolution": "Skip dh.text capture for /ServerData/, /GameData/, and binary CDN responses; truncate logged response text before Mask()"
+    },
+    {
+      "id": 2,
+      "file": "D:\\BD2SelfHost\\server\\app.py",
+      "issue": "catalog_alpha_file_hash.json gzip bytes caused JSON parse error",
+      "resolution": "Decompress gzip-stored static .json files in _serve_static when magic bytes are \\x1f\\x8b"
+    },
+    {
+      "id": 3,
+      "file": "D:\\BD2SelfHost\\client\\plugins\\BD2UiBridge.cs",
+      "issue": "Lock-screen / unfocused Unity pause risk",
+      "resolution": "Set Application.runInBackground = true in Awake() and rebuilt BD2UiBridge.dll"
+    },
+    {
+      "id": 4,
+      "file": "D:\\BD2SelfHost\\server\\domain\\world_quest.py",
+      "issue": "TodayQuestInfo TodayEndTime epoch ms caused TimeSpan.FromSeconds overflow",
+      "resolution": "Return remaining seconds max(0, (next_daily(now_ms) - now_ms) // 1000)"
+    },
+    {
+      "id": 5,
+      "file": "D:\\BD2SelfHost\\server\\domain\\singleplayer_qol.py",
+      "issue": "PictorialBookInfo swapped Id/GroupId and used wrong category IDs (2/4)",
+      "resolution": "Corrected Id/GroupId mapping, fixed categories costume->7 and item->5, and applied filter_id"
+    },
+    {
+      "id": 6,
+      "file": "D:\\BD2SelfHost\\server\\domain\\singleplayer_qol.py",
+      "issue": "GachaBuyPreview returned 1 card instead of 10-card bundle",
+      "resolution": "Populated 5 costumes + 5 equips via gacha_costume_pools(), gacha_equip_pools(), and build_new_equip_base"
+    },
+    {
+      "id": 7,
+      "file": "D:\\BD2SelfHost\\server\\domain\\side_minigames.py",
+      "issue": "TacticsBingoInfo defaulted GroupId=1 causing BattleDeckTable id:631001 DataNotFoundException",
+      "resolution": "Resolve default_gid from active EventScheduleInfo in live_ops.list_event_schedules() (EventId 1825 -> GroupId 7)"
+    },
+    {
+      "id": 8,
+      "file": "D:\\BD2SelfHost\\server\\domain\\singleplayer_qol.py",
+      "issue": "HuntDispatchInfo returned placeholder Count=0 entries breaking WorldMapUI/QuickHunt",
+      "resolution": "Filter hunt_dispatch_info to emit only active dispatches (Count > 0), updated verify_cat1_qol.py check"
+    },
+    {
+      "id": 9,
+      "file": "D:\\BD2SelfHost\\server\\domain\\world_quest.py",
+      "issue": "/admin/unlock_all only updated 2 existing rows in pack_state",
+      "resolution": "Seed all playable non-hidden PackTable entries (0 < pid < 10000) in unlock_all_packs while leaving REQUIRED_PACKS=(1, 21) untouched"
+    },
+    {
+      "id": 10,
+      "files": [
+        "D:\\BD2SelfHost\\server\\domain\\side_fishing_ib.py",
+        "D:\\BD2SelfHost\\server\\routes\\item.py",
+        "D:\\BD2SelfHost\\server\\routes\\crud_declarative.py"
+      ],
+      "issue": "Map3010_Lobby crashed on PlayerController.SetPlayerCharAvatar NRE (UseRodInvenIndex=1 vs 2514379) and stalled at 94% on AvatarCharId=0",
+      "resolution": "Default/migrate Fishing rod_inven to starter InvenIndex 2514379; fallback default rod in FishingItemInfo; hydrate UseCharId=1/10001/40001 in AvatarInfo when pack 3009/3010/3011 is owned"
+    },
+    {
+      "id": 11,
+      "file": "D:\\BD2SelfHost\\server\\domain\\social_life.py",
+      "issue": "AvatarShopBuy error 146901 on free initial Square avatar save without MyRoomDecoCoin",
+      "resolution": "Exempt first IsInitialSelect==1 purchase from currency charge via economy_repo.grant_once(account_id, 'avatar_initial_select', 1)"
+    }
+  ],
+  "regression_suites": [
+    {
+      "script": "D:\\BD2SelfHost\\server\\tools\\verify_cat1_qol.py",
+      "exit_code": 0,
+      "result": "PASS: Category 1 全量 82 端点联动与持久化验证通过"
+    },
+    {
+      "script": "D:\\BD2SelfHost\\server\\tools\\verify_singleplayer_batches.py",
+      "exit_code": 0,
+      "result": "PASS: Batch 1/2/3 单机玩法全链路验证通过"
+    },
+    {
+      "script": "D:\\BD2SelfHost\\server\\tools\\verify_cat2_sidegames.py",
+      "exit_code": 0,
+      "result": "PASS: Category 2 全部 136 独立副玩法端点联动与持久化验证通过"
+    },
+    {
+      "script": "D:\\BD2SelfHost\\server\\tools\\verify_phase3.py",
+      "exit_code": 0,
+      "result": "PASS: Phase 3 全部契约与持久化断言通过"
+    },
+    {
+      "script": "D:\\BD2SelfHost\\server\\tools\\verify_contracts.py",
+      "exit_code": 0,
+      "result": "契约驱动兜底与声明式 CRUD 验证全部通过。"
+    }
+  ]
+}

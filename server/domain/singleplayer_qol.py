@@ -291,11 +291,17 @@ def equip_rank_upgrade_buy(account_id: int, equip_inven: int, use_items: list[di
         if not eq:
             return {"Rank": [1, 1, 1], "CharInfo": _char_dict(account_id, 0)}
         base = dict(eq.get("BaseInfo") or {})
-        ranks = [int(r) for r in (base.get("Rank") or [1, 1, 1])]
-        if not ranks:
-            ranks = [1, 1, 1]
-        min_idx = min(range(len(ranks)), key=lambda idx: ranks[idx])
-        ranks[min_idx] = min(9, ranks[min_idx] + 1)
+        erow = gamedata.equip_row(int(base.get("Id") or 0)) or {}
+        sub_count = len(base.get("SubOption") or [])
+        ranks = gamedata.normalize_equip_ranks(
+            base.get("Rank") or [0, 0, 0],
+            int(erow.get("RankGroupId") or 0),
+            sub_opt_count=sub_count,
+        )
+        if sub_count > 0:
+            unlocked = range(min(sub_count, len(ranks)))
+            min_idx = min(unlocked, key=lambda idx: ranks[idx])
+            ranks[min_idx] = min(4, ranks[min_idx] + 1)
         base["Rank"] = ranks
         eq["BaseInfo"] = base
         economy_repo.upsert_equip(account_id, eq)
@@ -581,7 +587,8 @@ def battle_statistics_info(account_id: int, mode: int = 0) -> dict:
 
 
 def battle_verify_state() -> dict:
-    return {"State": 0, "TeamType": 0, "RedCharInfo": [], "BlueCharInfo": []}
+    # 3 = BATTLE_VERIFY_STATE_SUCCESS, 1 = TT_BLUE (avoids BattleVerifyStateNone popup)
+    return {"State": 3, "TeamType": 1, "RedCharInfo": [], "BlueCharInfo": []}
 
 
 def rl_all_user_score_info(account_id: int) -> dict:
@@ -609,18 +616,17 @@ def field_monster_regen(monster_id: int) -> dict:
 
 def hunt_dispatch_info(account_id: int) -> dict:
     st = _load_dict(account_id, SEC_HUNT_DISPATCH)
-    rows = gamedata.hunt_dispatch_rows()
     now = _now_ms()
     saved = st.get("items") or {}
     out: list[dict] = []
-    for r in rows:
-        gid = int(r.get("GroupId") or 1)
-        did = int(r.get("Id") or 1)
-        key = f"{gid}:{did}"
-        s = saved.get(key) or {}
+    for s in saved.values():
+        if not isinstance(s, dict):
+            continue
+        if int(s.get("Count") or 0) <= 0:
+            continue
         out.append({
-            "HuntDispatchGroupId": gid,
-            "HuntDispatchId": did,
+            "HuntDispatchGroupId": int(s.get("HuntDispatchGroupId") or 1),
+            "HuntDispatchId": int(s.get("HuntDispatchId") or 1),
             "Count": int(s.get("Count") or 0),
             "StartTime": int(s.get("StartTime") or now),
             "EndTime": int(s.get("EndTime") or now),
@@ -813,23 +819,43 @@ def field_object_preview(account_id: int, pack_id: int) -> dict:
 
 
 def gacha_buy_preview(account_id: int, gid: int, prod_gid: int, prod_id: int) -> dict:
-    _ = (prod_gid, prod_id)
-    target_gid = int(gid or 1)
-    pool = gamedata.gacha_reward_pool(target_gid) if hasattr(gamedata, "gacha_reward_pool") else []
-    cos_list: list[dict] = []
-    if pool:
-        picked = random.sample(pool, min(3, len(pool)))
-        for idx, row in enumerate(picked, 1):
-            cos_list.append({
-                "InvenIndex": idx,
-                "Id": int(row.get("ItemId") or 101),
-                "Level": 1,
-                "UseChar": 0,
-            })
-    else:
-        cos_list = [{"InvenIndex": 1, "Id": 101, "Level": 1, "UseChar": 0}]
+    _ = (gid, prod_gid, prod_id)
+    cpools = gamedata.gacha_costume_pools()
+    epools = gamedata.gacha_equip_pools()
+
+    def _pick(pool: list[int], k: int, fallback: int) -> list[int]:
+        if not pool:
+            return [fallback] * k
+        if len(pool) >= k:
+            return random.sample(pool, k)
+        return [random.choice(pool) for _ in range(k)]
+
+    cos_ids = (
+        _pick(list(cpools.get(5) or []), 1, 101)
+        + _pick(list(cpools.get(4) or []), 2, 1501)
+        + _pick(list(cpools.get(3) or []), 2, 901)
+    )
+    cos_list = [
+        {"InvenIndex": idx, "Id": int(cid), "Level": 1, "UseChar": 0}
+        for idx, cid in enumerate(cos_ids, 1)
+    ]
+
+    eq_pool_all = list(epools.get(4) or []) + list(epools.get(3) or []) + list(epools.get(2) or [])
+    eq_ids = _pick(eq_pool_all, 5, 40010)
+    eq_list = [
+        {
+            "InvenIndex": idx,
+            "UseChar": 0,
+            "KeepFlag": False,
+            "LockFlag": False,
+            "BaseInfo": gamedata.build_new_equip_base(int(eid)),
+        }
+        for idx, eid in enumerate(eq_ids, len(cos_list) + 1)
+    ]
+
     bundle = economy.empty_bundle()
     bundle["CostumeInfo"] = cos_list
+    bundle["EquipInfo"] = eq_list
     with UnitOfWork(account_id):
         st = _load_dict(account_id, SEC_GACHA_PREVIEW)
         st["last_preview"] = bundle
@@ -942,7 +968,7 @@ def pack_summary_info_list(account_id: int) -> dict:
 
 
 def pictorial_book_info(account_id: int, req_id: int = 0) -> dict:
-    _ = int(req_id or 0)
+    filter_id = int(req_id or 0)
     books = gamedata.pictorial_book_entries()
     owned_chars = {int(c.get("Id") or 0) for c in roster_repo.list_chars(account_id)}
     owned_costumes = {int(c.get("Id") or 0) for c in roster_repo.list_costumes(account_id)}
@@ -954,11 +980,13 @@ def pictorial_book_info(account_id: int, req_id: int = 0) -> dict:
     out: list[dict] = []
     seen: set[tuple[int, int]] = set()
 
-    def _add(gid: int, bid: int) -> None:
-        k = (gid, bid)
-        if bid > 0 and k not in seen:
+    def _add(main_id: int, entry_id: int) -> None:
+        if filter_id > 0 and main_id != filter_id:
+            return
+        k = (main_id, entry_id)
+        if entry_id > 0 and k not in seen:
             seen.add(k)
-            out.append({"Id": bid, "GroupId": gid})
+            out.append({"Id": main_id, "GroupId": entry_id})
 
     def _ints(v) -> list[int]:
         if isinstance(v, list):
@@ -971,13 +999,13 @@ def pictorial_book_info(account_id: int, req_id: int = 0) -> dict:
             _add(1, int(r.get("Id") or 0))
     for r in books.get("costume", []):
         if any(cid in owned_costumes for cid in _ints(r.get("CostumeID"))):
-            _add(2, int(r.get("Id") or 0))
+            _add(7, int(r.get("Id") or 0))
     for r in books.get("equip", []):
         if any(eid in owned_equips for eid in _ints(r.get("EquipmentId"))):
             _add(3, int(r.get("Id") or 0))
     for r in books.get("item", []):
         if any(iid in owned_items for iid in _ints(r.get("ItemId"))):
-            _add(4, int(r.get("Id") or 0))
+            _add(5, int(r.get("Id") or 0))
     for r in books.get("special_skin", []):
         if any(sid in owned_skins for sid in _ints(r.get("PrestigeSkin"))):
             _add(8, int(r.get("Id") or 0))

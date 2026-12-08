@@ -1,0 +1,1142 @@
+{
+  "ok": true,
+  "controlsCount": 182,
+  "httpRequestsCount": 309,
+  "httpFailures": [],
+  "jsErrors": [],
+  "consoleErrors": [],
+  "dialogsHandled": 8,
+  "activeSlotId": 19,
+  "switchCheckSlotId": 23,
+  "activeBannerGid": 9,
+  "maxBreakCostume": {
+    "type": 11,
+    "id": 102,
+    "maxNeed": 6,
+    "name": "拉德尔 · 孤独生还者"
+  },
+  "cartSnapshot": [
+    {
+      "Type": 10,
+      "Id": 940001,
+      "Count": 3,
+      "Name": "阿尔塔卢戈"
+    },
+    {
+      "Type": 11,
+      "Id": 101,
+      "Count": 1,
+      "Name": "拉德尔 · 草药猎人"
+    }
+  ],
+  "firstEquipInfo": {
+    "qid": "mq_10_940001",
+    "name": "阿尔塔卢戈"
+  },
+  "unreadMails": 16,
+  "screenshots": [
+    "admin_01_overview.png",
+    "admin_02_saves.png",
+    "admin_03_mail.png",
+    "admin_04_gacha.png",
+    "admin_05_events_hub.png",
+    "admin_05_events_schedule.png",
+    "admin_06_ops_misc.png",
+    "admin_07_unlocks.png",
+    "admin_08_export.png"
+  ],
+  "controlsTested": [
+    {
+      "tab": "header",
+      "control": "refreshAll",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-overview",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-saves",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-mail",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-gacha",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-events",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-ops_misc",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-unlocks",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-export",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "jump-saves",
+      "detail": "#view-overview button[onclick=\"switchTab('saves')\"]",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "jump-saves",
+      "detail": "#view-overview .bento .card:first-child button[onclick=\"switchTab('saves')\"]:last-child",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "jump-gacha",
+      "detail": "#view-overview button[onclick=\"switchTab('gacha')\"]",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "jump-mail",
+      "detail": "#view-overview button[onclick=\"switchTab('mail')\"]",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "jump-events",
+      "detail": "#view-overview button[onclick=\"switchTab('events')\"]",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "jump-ops_misc",
+      "detail": "#view-overview button[onclick=\"switchTab('ops_misc')\"]",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "btn-unlock_all",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "input-#ovDia",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "btn-ovDia",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "input-#ovGold",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "btn-ovGold",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "input-#ovCat",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "btn-ovCat",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "input-#ovTicket",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "btn-ovTicket",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "#ovGachaEn",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "#ovGachaMode",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "#ovGachaFree",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "ovGachaCatChip-1",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "ovGachaCatChip-2",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "ovGachaCatChip-3",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "ovGachaRows-toggleBanner",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "ovGachaRows-extendBanner",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "ovEventRows-toggleEvent",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "#ovUnlockAll",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "#ovShopFree",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "btn-loadSlots",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "btn-unlock_all",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "#newSlotName",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "btn-createSlot(true)",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "#reset-save",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "row-switchSlot",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "btn-createSlot(false)",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "row-renameSlot",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "row-protectSlot",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "row-cloneSlot",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "row-deleteSlot",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-costume",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-equip",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-currency",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-material",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-food",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-box",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-cosmetic",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-other",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-reloadMailCategory",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mailSubFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mailGradeFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mailOnlyUnowned",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mailQ",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "row-btn-maxBreak",
+      "detail": "{\"type\":11,\"id\":102,\"maxNeed\":6,\"name\":\"拉德尔 · 孤独生还者\"}",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "row-qty-input",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "row-btn-sendItemDirect",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-clearMailCart",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cart-qty-input",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cart-btn-remove",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "row-btn-addToCart",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#cartTitle",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#cartMsg",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#btnSendCart",
+      "detail": "[{\"Type\":10,\"Id\":940001,\"Count\":3,\"Name\":\"阿尔塔卢戈\"},{\"Type\":11,\"Id\":101,\"Count\":1,\"Name\":\"拉德尔 · 草药猎人\"}]",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-preset-dia",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-preset-gold",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-preset-cat",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-preset-ticket",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-preset-powder",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-preset-rice",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mTitle",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mType",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mId",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mCount",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-sendCustomMail",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#opGachaEn",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#opGachaMode",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#opGachaFree",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#opGachaMult",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#opGachaFixedCid",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "btn-saveGachaConfig",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "gbCatChip-1",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "gbCatChip-2",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "gbCatChip-3",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#gbFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#gbQ",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "gcCatChip-1",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "gcCatChip-2",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "gcCatChip-3",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#gDays",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#gFreeBonus",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#gq",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "row-upsertBanner",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "row-toggleBanner",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "row-extendBanner",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "row-deleteBanner",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#setPtGid",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#setPtVal",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "btn-setGachaPoints",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "btn-reset_pity",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "btn-clear_all",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "subtab-schedule",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "subtab-hub",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#evTypeFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#evFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#evListQ",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#evDefTypeFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#eq",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-fillEventFromDef",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-openNewEventForm",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-presetEvRange-7",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-presetEvRange-30",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-presetEvRange-3650",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-resetEvForm",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "evForm-inputs+saveEventForm",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-editEvent",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-toggleEvent",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-extendEvent",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-deleteEvent",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-quickAddDefEvent",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#hubListQ",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#hq",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-fillHubFromCat",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-openNewHubForm",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-presetHubRange-30",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-resetHubForm",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "hubForm-inputs+saveHubForm",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-editHub",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-toggleHub",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-extendHub",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-deleteHub",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-quickAddHub",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#opUnlockAll",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#opShopFree",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "btn-saveOverrides",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#passOnlyActive",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#pq",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#opPassFree",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "pass-chk-checkboxes",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "btn-savePassConfig",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "row-deleteNotice",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#nTitle",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#nBody",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#nPin",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "btn-addNotice",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#opNoticeMode+btn-saveNoticeMode",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "btn-loadUnlocks",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "#unlockDays",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "#unlockStateFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "#uq",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "unlockChip-1",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "unlockChip-2",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "unlockChip-3",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "unlockChip-4",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "unlockChip-5",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "#unlockPresetMode-all-3",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "btn-preset-reset_story",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "btn-preset-core_ui",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "btn-preset-all_packs",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "btn-preset-all_monthly",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "row-btn-removeTicket",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "row-btn-directWrite",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "row-btn-unlockViaMail",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "row-btn-toggleOpen",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "row-btn-toggleLock",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "#opUnlockAllFeatures",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "btn-loadState",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-slot",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-profile",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-characters",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-costumes",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-items",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-equips",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-packs",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-gacha",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-all",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "btn-copyStateJson",
+      "detail": "",
+      "ok": true
+    }
+  ]
+}

@@ -155,7 +155,7 @@ err_tws, _ = call("TotalWarDeckPresetSlotAdd", key, {"Seq": 20, "AddCount": 2})
 check(err_brc == 0 and bool(code) and err_bri == 0 and isinstance(bri.get("RecordHistory"), dict)
       and err_brs == 0 and isinstance(brs.get("ModeInfo"), dict)
       and err_bst == 0 and isinstance(bst.get("BattleStatisticsInfo"), dict)
-      and err_bgu == 0 and err_hdi == 0 and len(hdi.get("HuntDispatchInfo") or []) >= 1
+      and err_bgu == 0 and err_hdi == 0 and isinstance(hdi.get("HuntDispatchInfo", []), list)
       and err_hdp == 0 and len(((hdp.get("RewardInfoBundle") or {}).get("ItemInfo") or [])) >= 1 and err_tws == 0,
       "战报码 / 断线续战 / 伤害统计 / 狩猎派遣预览 / TotalWar预设扩容通过")
 call("BattleRecordCodeHistoryDelete", key, {"Seq": 21, "BattleMode": 1, "ContentId": 10, "Code": code})

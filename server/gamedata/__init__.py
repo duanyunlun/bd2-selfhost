@@ -483,6 +483,26 @@ def product_row(shop_id: int, product_id: int) -> dict | None:
     return _shop_tables()[2].get((int(shop_id or 0), int(product_id or 0)))
 
 
+def _load_cash_product_map() -> tuple[dict[tuple[int, int, int], dict], dict[tuple[int, int], dict]]:
+    exact: dict[tuple[int, int, int], dict] = {}
+    fallback: dict[tuple[int, int], dict] = {}
+    for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "CashProductTable.jsonl")):
+        gid = int(r.get("GroupId") or 0)
+        pid = int(r.get("Id") or 0)
+        sg = int(r.get("SaleGroup") or 0)
+        if gid and pid:
+            exact[(gid, pid, sg)] = r
+            fallback.setdefault((gid, pid), r)
+    return exact, fallback
+
+
+def cash_product_row(group_id: int, product_id: int, sale_group: int = 0) -> dict | None:
+    """Lookup CashProductTable row by (GroupId, Id, SaleGroup) with (GroupId, Id) fallback."""
+    exact, fallback = _cached_table("cash_product", _load_cash_product_map)
+    gid, pid, sg = int(group_id or 0), int(product_id or 0), int(sale_group or 0)
+    return exact.get((gid, pid, sg)) or exact.get((gid, pid, 0)) or fallback.get((gid, pid))
+
+
 def _sell_item_tables() -> tuple[dict[int, dict], dict[tuple[int, int], dict]]:
     global _sell_item_cache
     if _sell_item_cache is not None:
@@ -720,11 +740,71 @@ def roll_equip_ranks(rank_group_id: int, count: int = 3) -> list[int]:
     for slot in range(1, max(1, count) + 1):
         row = tbl.get((gid, slot)) or tbl.get((gid, 1))
         vals = list((row or {}).get("RankValue") or [])
-        if vals:
-            out.append(int(random.choice(vals)))
+        max_rank = len(vals) if vals else 4
+        ratios = [max(0.0, float(x or 0.0)) for x in ((row or {}).get("RankRatio") or [])]
+        indices = list(range(1, max_rank + 1))
+        if len(ratios) == max_rank and sum(ratios) > 0:
+            out.append(int(random.choices(indices, weights=ratios, k=1)[0]))
         else:
-            out.append(random.randint(1, 3))
+            out.append(random.randint(1, max_rank))
     return out
+
+
+def normalize_equip_ranks(ranks: list | None, rank_group_id: int = 0,
+                          sub_opt_count: int | None = None) -> list[int]:
+    """Normalize BaseInfo.Rank entries into valid 1-based rank indices (1..4, 0=locked).
+
+    Unity ``EquipRankGradeIcon`` indexes ``BaseInfo.SubOption[i]`` whenever
+    ``BaseInfo.Rank[i] > 0``. When ``sub_opt_count`` is provided, slots at or
+    beyond ``sub_opt_count`` are zeroed so the client never hits an out-of-range
+    ``RepeatedField`` exception.
+    """
+    raw = list(ranks or [])
+    if not raw:
+        raw = [0, 0, 0]
+    while len(raw) < 3:
+        raw.append(0)
+    gid = int(rank_group_id or 0)
+    tbl: dict = _cached_table("equip_rank", lambda: _load_group_id_map("EquipmentRankTable.jsonl"))
+    out: list[int] = []
+    for slot_idx, val in enumerate(raw, start=1):
+        r = int(val or 0)
+        row = tbl.get((gid, slot_idx)) or tbl.get((gid, 1)) if gid > 0 else None
+        vals = [int(x or 0) for x in ((row or {}).get("RankValue") or [])]
+        max_rank = len(vals) if vals else 4
+        if sub_opt_count is not None and (slot_idx - 1) >= int(sub_opt_count):
+            out.append(0)
+            continue
+        if 0 <= r <= max_rank:
+            norm = r
+        elif vals and r in vals:
+            norm = vals.index(r) + 1
+        elif r < 0:
+            norm = 0
+        else:
+            norm = max_rank
+        if sub_opt_count is not None and (slot_idx - 1) < int(sub_opt_count) and norm <= 0:
+            norm = 1
+        out.append(norm)
+    return out
+
+
+def equip_rank_score(rank_group_id: int, ranks: list[int]) -> int:
+    """Compute EquipmentRankTable score sum from 1-based rank indices."""
+    gid = int(rank_group_id or 0)
+    tbl: dict = _cached_table("equip_rank", lambda: _load_group_id_map("EquipmentRankTable.jsonl"))
+    total = 0
+    for slot_idx, raw_r in enumerate(ranks or [], start=1):
+        r = int(raw_r or 0)
+        if r <= 0:
+            continue
+        row = tbl.get((gid, slot_idx)) or tbl.get((gid, 1)) if gid > 0 else None
+        vals = [int(x or 0) for x in ((row or {}).get("RankValue") or [])]
+        if vals and 1 <= r <= len(vals):
+            total += vals[r - 1]
+        else:
+            total += r
+    return total
 
 
 def build_new_equip_base(equip_id: int) -> dict:
@@ -734,13 +814,12 @@ def build_new_equip_base(equip_id: int) -> dict:
         opt = roll_equip_option(int(gid or 0))
         if opt:
             mains.append(opt)
-    ranks = roll_equip_ranks(int(row.get("RankGroupId") or 0), 3)
     return {
         "Id": int(equip_id),
         "Level": 0,
         "MainOption": mains,
         "SubOption": [],
-        "Rank": ranks,
+        "Rank": [0, 0, 0],
     }
 
 

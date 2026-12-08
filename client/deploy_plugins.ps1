@@ -1,4 +1,4 @@
-# 按「模式」部署 BepInEx 插件集合
+﻿# 按「模式」部署 BepInEx 插件集合
 #
 #   pwsh client\deploy_plugins.ps1 -Mode private     # 自建服：CefFix + HostRewrite + Trace
 #   pwsh client\deploy_plugins.ps1 -Mode official    # 官服抓包：只留 Trace
@@ -27,7 +27,7 @@ $off  = Join-Path $Root "backups\plugins-off\$Mode-$(Get-Date -Format 'yyyyMMdd-
 
 # 每个模式允许存在的插件
 $sets = @{
-  private  = @('BD2CefFix', 'BD2HostRewrite', 'BD2Trace', 'BD2CacheRedirect')
+  private  = @('BD2CefFix', 'BD2HostRewrite', 'BD2Trace', 'BD2CacheRedirect', 'BD2UiBridge')
   official = @('BD2Trace')
 }
 $want = $sets[$Mode]

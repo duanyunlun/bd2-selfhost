@@ -185,6 +185,8 @@ def fishing_item_info(req: Request) -> Response:
                 }
                 item_by_id[iid] = row
                 items.append(row)
+    if not rods:
+        rods.append({"InvenIndex": 2514379, "Id": 1, "TimeValue": now_t})
     base["RodInfo"] = rods
     base["ItemInfo"] = items
     base.setdefault("FishInfo", [])

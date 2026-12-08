@@ -88,9 +88,18 @@ def tactics_bingo_info(account_id: int, schedule_id: int) -> dict:
     st = _load_dict(account_id, SEC_TACTICS_BINGO)
     sid = int(schedule_id or 0)
     rec = st.get(str(sid)) or {}
+    default_gid = 1
+    try:
+        import live_ops
+        for ev in live_ops.list_event_schedules():
+            if int(ev.get("Id") or 0) == sid and int(ev.get("EventId") or 0) > 0:
+                default_gid = int(ev["EventId"])
+                break
+    except Exception:
+        pass
     return {
         "EventScheduleId": sid,
-        "GroupId": int(rec.get("GroupId") or 1),
+        "GroupId": int(rec.get("GroupId") or default_gid),
         "ClearStage": [int(x) for x in (rec.get("ClearStage") or [])],
         "EventFlag": int(rec.get("EventFlag") or 0),
     }

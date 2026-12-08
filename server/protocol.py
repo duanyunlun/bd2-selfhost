@@ -407,6 +407,18 @@ def build_envelope(endpoint: str, *, raw: bytes | None = None, obj: dict | None 
         k = FIXED_KEY if endpoint in FIXED_KEY_PACKETS else (key or "")
         data = aes.encrypt(inner, k)
 
+    notify_b64 = ""
+    if not plain and error_type == 0 and endpoint not in FIXED_KEY_PACKETS:
+        try:
+            import live_ops
+            nseq = int(live_ops.get_notice_seq() or 0)
+            if nseq > 0:
+                notify_raw = encode("Notify", {"NoticeLastSeq": nseq})
+                if notify_raw:
+                    notify_b64 = base64.b64encode(notify_raw).decode("ascii")
+        except Exception:
+            notify_b64 = ""
+
     env = {
         "packetCode": packet_code_of(endpoint) if packet_code is None else packet_code,
         "errorType": error_type,
@@ -414,7 +426,7 @@ def build_envelope(endpoint: str, *, raw: bytes | None = None, obj: dict | None 
         "length": len(inner),
         "data": data,
         "serverNowTime": now_ms(),
-        "notify": "",
+        "notify": notify_b64,
         "ip": "",
     }
     return json.dumps(env, ensure_ascii=False).encode("utf-8")

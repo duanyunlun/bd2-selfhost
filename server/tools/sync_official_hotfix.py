@@ -12,7 +12,10 @@
      才按 SQLCipher 魔改参数解密并重建该库对应的 `analysis/db/<db>.db` 与 `analysis/export/<db>/*.jsonl`。
    - 同步打包 `server/gamedata/<GameDataVersion>/release/common-dbdata.{bin,info}`，并更新 `server/config/server.json`。
 3. 资源隔离（只读引用官服缓存）：
-   - 绝不修改 `D:\\Gamfs_BrownDust II` 的文件或 ACL 权限，仅以 NTFS 硬链接方式镜像到 `D:\\BD2CDN`。
+   - 绝不修改 `D:\\Gamfs_BrownDust II` 的文件或 ACL 权限，仅以 NTFS 硬链接方式镜像到 `D:\\BD2CDN`，
+     并增量预填/硬链去重到自建服客户端缓存 `client/state/private/BundleCache`（`__data` 硬链共享，`__info` 独立）。
+   - 同时同步 `Data/t`（含 `.gamedata_filelist`）、`com.unity.addressables` 与自建服 `PlayerPrefs` 版本键
+     （`private/playerprefs.reg` 及活跃状态下的 `HKCU`），使自建服启动时直接跳过热更检查与下载弹窗。
 4. 原子写入：
    - `.db`、`.jsonl`、`common-dbdata.bin/.info`、`server.json`、`_sync_state.json` 均先写临时文件再 `os.replace`。
 
@@ -30,6 +33,7 @@ import csv
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import struct
@@ -38,6 +42,11 @@ import sys
 import tempfile
 import time
 import zipfile
+
+try:
+    import winreg
+except ImportError:
+    winreg = None
 
 from Crypto.Cipher import AES
 
@@ -53,10 +62,14 @@ SERVER_JSON = os.path.join(SERVER_DIR, "config", "server.json")
 MANIFEST_JSON = os.path.join(ROOT_DIR, "client", "manifest.json")
 OFFICIAL_STATE = os.path.join(ROOT_DIR, "client", "state", "official")
 PRIVATE_STATE = os.path.join(ROOT_DIR, "client", "state", "private")
+PRIVATE_PROFILE_REG = os.path.join(ROOT_DIR, "client", "profiles", "private", "playerprefs.reg")
+LL_GAME_DIR = os.path.join(os.path.expanduser("~"), "AppData", "LocalLow", "Gamfs", "BrownDust II")
+UNITY_PREFS_REG_PATH = r"Software\Gamfs\BrownDust II"
 GAME_DLL = r"D:\Neowiz\Browndust2\BrownDust2_10000002\BrownDust II_Data\Managed\Assembly-CSharp.dll"
 TRACE_ROOT = r"D:\Neowiz\Browndust2\BrownDust2_10000002\BepInEx\plugins\BD2Trace\traffic"
 OFFICIAL_BUNDLE_CACHE = r"D:\Gamfs_BrownDust II"
 CDN_ROOT = r"D:\BD2CDN"
+PRIVATE_BUNDLE_CACHE = os.path.join(PRIVATE_STATE, "BundleCache")
 ANALYSIS_DB_DIR = os.path.join(ROOT_DIR, "analysis", "db")
 ANALYSIS_EXPORT_DIR = os.path.join(ROOT_DIR, "analysis", "export")
 DB_INDEX_CSV = os.path.join(ROOT_DIR, "analysis", "db-index.csv")
@@ -650,6 +663,134 @@ def _sync_addressables(
     return True, {"catalog_hash": off_cat_hash, "version": target_ver}
 
 
+def _sync_private_bundle_cache(
+    cdn_info: dict,
+    prev_state: dict,
+    *,
+    check_only: bool,
+    force: bool,
+    force_cache: bool,
+) -> tuple[bool, dict]:
+    """将官服/CDN 的 bundle __data 以 NTFS 硬链接增量同步并去重到自建服 BundleCache。"""
+    cat_hash = str(cdn_info.get("catalog_hash") or "")
+    ver = str(cdn_info.get("version") or "")
+    root_info = os.path.join(PRIVATE_BUNDLE_CACHE, "__info")
+    prev_cat = str(prev_state.get("bundle_cache_catalog_hash") or "")
+
+    fj_path = os.path.join(OFFICIAL_STATE, "com.unity.addressables", "file.json")
+    if not os.path.isfile(fj_path) and ver:
+        fj_path = os.path.join(CDN_ROOT, "StandaloneWindows64", "HD", ver, "catalog_alpha_file_hash.json")
+    fj = _read_json(fj_path, {}) if os.path.isfile(fj_path) else {}
+    bundles = fj.get("bundles") or []
+    if not bundles:
+        return False, {"catalog_hash": prev_cat, "linked": 0, "deduped": 0, "saved_bytes": 0}
+
+    if not force and not force_cache and cat_hash and prev_cat == cat_hash and os.path.isfile(root_info):
+        return False, {"catalog_hash": cat_hash, "linked": 0, "deduped": 0, "saved_bytes": 0}
+
+    linked = 0
+    deduped = 0
+    already_ok = 0
+    missing = 0
+    saved_bytes = 0
+    now_ts = int(time.time())
+
+    if not check_only:
+        os.makedirs(PRIVATE_BUNDLE_CACHE, exist_ok=True)
+        if not os.path.isfile(root_info):
+            off_root_info = os.path.join(OFFICIAL_BUNDLE_CACHE, "__info")
+            if os.path.isfile(off_root_info):
+                shutil.copyfile(off_root_info, root_info)
+            else:
+                _atomic_write_bytes(root_info, f"1809514608\n1\n{now_ts}\n".encode("ascii"))
+
+    for b in bundles:
+        bname = str(b.get("bundleName") or "")
+        bhash = str(b.get("hash") or "")
+        rname = str(b.get("readableName") or "")
+        if not (bname and bhash):
+            continue
+
+        src_data = os.path.join(OFFICIAL_BUNDLE_CACHE, bname, bhash, "__data")
+        if not os.path.isfile(src_data) and ver and rname:
+            cand = os.path.join(CDN_ROOT, "StandaloneWindows64", "HD", ver, rname.replace("/", os.sep) + ".bundle")
+            if os.path.isfile(cand):
+                src_data = cand
+        if not os.path.isfile(src_data):
+            missing += 1
+            continue
+
+        src_stat = os.stat(src_data)
+        dst_dir = os.path.join(PRIVATE_BUNDLE_CACHE, bname, bhash)
+        dst_data = os.path.join(dst_dir, "__data")
+        dst_info = os.path.join(dst_dir, "__info")
+
+        has_dst = os.path.isfile(dst_data)
+        dst_stat = os.stat(dst_data) if has_dst else None
+        need_data = (
+            (not has_dst)
+            or (dst_stat.st_ino != src_stat.st_ino)
+            or (dst_stat.st_dev != src_stat.st_dev)
+        )
+        is_dedup = has_dst and need_data
+        need_info = not os.path.isfile(dst_info)
+
+        if not need_data and not need_info:
+            already_ok += 1
+            continue
+
+        if check_only:
+            if need_data:
+                if is_dedup:
+                    deduped += 1
+                    saved_bytes += dst_stat.st_size
+                else:
+                    linked += 1
+            continue
+
+        os.makedirs(dst_dir, exist_ok=True)
+        if need_data:
+            old_size = dst_stat.st_size if dst_stat is not None else 0
+            tmp = dst_data + ".hl.tmp"
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            try:
+                os.link(src_data, tmp)
+                os.replace(tmp, dst_data)
+                if is_dedup:
+                    deduped += 1
+                    saved_bytes += old_size
+                else:
+                    linked += 1
+            except OSError:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+                if not os.path.isfile(dst_data):
+                    shutil.copyfile(src_data, dst_data)
+                    linked += 1
+
+        if need_info:
+            src_info = os.path.join(OFFICIAL_BUNDLE_CACHE, bname, bhash, "__info")
+            if os.path.isfile(src_info):
+                shutil.copyfile(src_info, dst_info)
+            else:
+                _atomic_write_bytes(dst_info, f"-1\n{now_ts}\n1\n__data\n".encode("ascii"))
+
+    print(
+        f"[BundleCache] 预填与去重完成: 新增硬链={linked}, 去重={deduped} "
+        f"(省空间={saved_bytes / (1024 ** 3):.2f} GB), 已共享={already_ok}, 缺失跳过={missing}"
+    )
+    info = {
+        "catalog_hash": cat_hash,
+        "linked": linked,
+        "deduped": deduped,
+        "saved_bytes": saved_bytes,
+    }
+    if check_only:
+        return (linked > 0 or deduped > 0), info
+    return (linked > 0 or deduped > 0 or prev_cat != cat_hash), info
+
+
 def _sync_sounddata(*, check_only: bool, force: bool) -> tuple[bool, int]:
     off_sd = os.path.join(OFFICIAL_STATE, "SoundData")
     pri_sd = os.path.join(PRIVATE_STATE, "SoundData")
@@ -678,6 +819,189 @@ def _sync_sounddata(*, check_only: bool, force: bool) -> tuple[bool, int]:
     return True, len(todo)
 
 
+def _is_private_mode_active() -> bool:
+    if not os.path.exists(LL_GAME_DIR):
+        return False
+    return os.path.realpath(LL_GAME_DIR).rstrip("\\/").lower() == os.path.realpath(PRIVATE_STATE).rstrip("\\/").lower()
+
+
+def _sync_flat_dir(
+    src_dir: str,
+    dst_dir: str,
+    names: list[str] | None = None,
+    *,
+    clean_extra: bool = False,
+    check_only: bool,
+    force: bool,
+) -> tuple[bool, int]:
+    """增量同步单个目录下的文件（比较大小 + SHA256），可选清理目标多余文件。"""
+    if not os.path.isdir(src_dir):
+        return False, 0
+    src_names = names if names is not None else sorted(
+        fn for fn in os.listdir(src_dir) if os.path.isfile(os.path.join(src_dir, fn))
+    )
+    todo: list[tuple[str, str]] = []
+    for fn in src_names:
+        src = os.path.join(src_dir, fn)
+        dst = os.path.join(dst_dir, fn)
+        if not os.path.isfile(src):
+            continue
+        if force or not os.path.isfile(dst) or os.path.getsize(src) != os.path.getsize(dst) or _sha256_file(src) != _sha256_file(dst):
+            todo.append((src, dst))
+
+    extras: list[str] = []
+    if clean_extra and os.path.isdir(dst_dir):
+        keep = set(src_names)
+        for fn in os.listdir(dst_dir):
+            p = os.path.join(dst_dir, fn)
+            if os.path.isfile(p) and fn not in keep:
+                extras.append(p)
+
+    changed_count = len(todo) + len(extras)
+    if not changed_count:
+        return False, 0
+    if check_only:
+        return True, changed_count
+
+    os.makedirs(dst_dir, exist_ok=True)
+    for src, dst in todo:
+        shutil.copyfile(src, dst)
+    for p in extras:
+        os.remove(p)
+    return True, changed_count
+
+
+def _format_reg_hex_line(name: str, data: bytes) -> str:
+    return f'"{name}"=hex:' + ",".join(f"{b:02x}" for b in data)
+
+
+def _patch_playerprefs_reg_file(reg_path: str, updates: dict[str, bytes], *, check_only: bool) -> bool:
+    if not os.path.isfile(reg_path):
+        return False
+    with open(reg_path, "r", encoding="utf-16") as f:
+        text = f.read()
+
+    changed = False
+    new_text = text
+    for name, raw_bytes in updates.items():
+        pat = re.compile(rf'^"{re.escape(name)}"=hex:[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*', re.MULTILINE)
+        rep_line = _format_reg_hex_line(name, raw_bytes)
+        m = pat.search(new_text)
+        if m:
+            hex_part = m.group(0).split("=hex:", 1)[1]
+            cleaned = re.sub(r"[\\\s]+", "", hex_part)
+            cur_bytes = bytes(int(tok, 16) for tok in cleaned.split(",") if tok)
+            if cur_bytes != raw_bytes:
+                new_text = new_text[:m.start()] + rep_line + new_text[m.end():]
+                changed = True
+        else:
+            if not new_text.endswith("\n"):
+                new_text += "\r\n"
+            new_text += rep_line + "\r\n"
+            changed = True
+
+    if changed and not check_only:
+        fd, tmp = tempfile.mkstemp(prefix=".bd2prefs-", dir=os.path.dirname(reg_path))
+        os.close(fd)
+        try:
+            with open(tmp, "w", encoding="utf-16", newline="\r\n") as f:
+                f.write(new_text.replace("\r\n", "\n"))
+            os.replace(tmp, reg_path)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+    return changed
+
+
+def _patch_live_private_registry(updates: dict[str, bytes], *, check_only: bool) -> bool:
+    if winreg is None or not _is_private_mode_active():
+        return False
+    changed = False
+    access = winreg.KEY_READ if check_only else (winreg.KEY_READ | winreg.KEY_SET_VALUE)
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNITY_PREFS_REG_PATH, 0, access)
+    except OSError:
+        return False
+    try:
+        for name, raw_bytes in updates.items():
+            same = False
+            try:
+                cur_val, cur_type = winreg.QueryValueEx(key, name)
+                same = (cur_type == winreg.REG_BINARY and bytes(cur_val) == raw_bytes)
+            except OSError:
+                same = False
+            if not same:
+                changed = True
+                if not check_only:
+                    winreg.SetValueEx(key, name, 0, winreg.REG_BINARY, raw_bytes)
+    finally:
+        winreg.CloseKey(key)
+    return changed
+
+
+def _sync_private_client_state(
+    server_cfg: dict,
+    gd_info: dict,
+    cdn_info: dict,
+    prev_state: dict,
+    *,
+    check_only: bool,
+    force: bool,
+    force_cache: bool,
+) -> tuple[bool, dict]:
+    """同步客户端本地配置表(Data/t)、Addressables目录与自建服 PlayerPrefs 版本键，彻底免检查免弹窗。"""
+    res = str(server_cfg.get("cdn", {}).get("resolution") or "HD").upper()
+    bver = str(cdn_info.get("version") or server_cfg.get("cdn", {}).get("version") or "")
+    gver = str(gd_info.get("version") or server_cfg.get("cdn", {}).get("gamedata_version") or "")
+    cat_hash = str(cdn_info.get("catalog_hash") or "")
+    info = {"gd_ver": gver, "bundle_ver": bver, "catalog_hash": cat_hash}
+
+    same_stamp = (
+        not force
+        and not force_cache
+        and bool(gver and bver and cat_hash)
+        and prev_state.get("client_state_gd_ver") == gver
+        and prev_state.get("client_state_bundle_ver") == bver
+        and prev_state.get("client_state_catalog_hash") == cat_hash
+    )
+
+    dt_changed, dt_cnt = (False, 0)
+    ad_changed, ad_cnt = (False, 0)
+    if not same_stamp:
+        dt_changed, dt_cnt = _sync_flat_dir(
+            os.path.join(OFFICIAL_STATE, "Data", "t"),
+            os.path.join(PRIVATE_STATE, "Data", "t"),
+            clean_extra=True,
+            check_only=check_only,
+            force=force,
+        )
+        ad_changed, ad_cnt = _sync_flat_dir(
+            os.path.join(OFFICIAL_STATE, "com.unity.addressables"),
+            os.path.join(PRIVATE_STATE, "com.unity.addressables"),
+            names=["catalog_alpha.hash", "catalog_alpha.json", "file.json"],
+            check_only=check_only,
+            force=force,
+        )
+
+    reg_updates: dict[str, bytes] = {}
+    if bver:
+        reg_updates["bundle_catalog_version_h3949374808"] = f"{res}/{bver}\0".encode("ascii")
+        reg_updates["bundle_version_h2128257140"] = f"{res}/{bver}|{res}/{bver}\0".encode("ascii")
+    if gver:
+        reg_updates["game_data_version_h4282896641"] = f"{gver}\0".encode("ascii")
+
+    reg_file_changed = _patch_playerprefs_reg_file(PRIVATE_PROFILE_REG, reg_updates, check_only=check_only) if reg_updates else False
+    live_reg_changed = _patch_live_private_registry(reg_updates, check_only=check_only) if reg_updates else False
+
+    changed = dt_changed or ad_changed or reg_file_changed or live_reg_changed or (not same_stamp and bool(cat_hash))
+    if dt_changed or ad_changed or reg_file_changed or live_reg_changed:
+        print(
+            f"[ClientState] Data/t={dt_cnt}, Addressables={ad_cnt}, "
+            f"private.reg={reg_file_changed}, live_HKCU={live_reg_changed}"
+        )
+    return changed, info
+
+
 def _restart_server_if_running() -> None:
     if not os.path.isfile(SERVER_CTRL_PS1):
         return
@@ -702,6 +1026,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="增量同步官服非 DLL 热更内容到自建服")
     ap.add_argument("--check", action="store_true", help="仅检测是否有可同步更新，不落盘修改")
     ap.add_argument("--force", action="store_true", help="强制全量重新解密与打包")
+    ap.add_argument("--sync-cache", action="store_true", help="强制扫描并硬链去重自建服 BundleCache")
     ap.add_argument("--restart-server", action="store_true", help="若有同步变更且 443 正在运行则重启服务端")
     ap.add_argument("--quiet", action="store_true", help="无变更时不输出冗余信息")
     args = ap.parse_args()
@@ -728,9 +1053,25 @@ def main() -> int:
     cdn_changed, cdn_info = _sync_addressables(
         server_cfg, trace_info, prev_state, check_only=args.check, force=args.force
     )
+    bc_changed, bc_info = _sync_private_bundle_cache(
+        cdn_info,
+        prev_state,
+        check_only=args.check,
+        force=args.force,
+        force_cache=args.sync_cache,
+    )
     sd_changed, sd_count = _sync_sounddata(check_only=args.check, force=args.force)
+    cs_changed, cs_info = _sync_private_client_state(
+        server_cfg,
+        gd_info,
+        cdn_info,
+        prev_state,
+        check_only=args.check,
+        force=args.force,
+        force_cache=args.sync_cache,
+    )
 
-    any_changed = gd_changed or cdn_changed or sd_changed
+    any_changed = gd_changed or cdn_changed or sd_changed or bc_changed or cs_changed
     if not any_changed:
         if not args.quiet:
             print(
@@ -752,6 +1093,10 @@ def main() -> int:
         "gamedata_version": gd_info["version"],
         "bundle_version": cdn_info["version"],
         "catalog_hash": cdn_info["catalog_hash"],
+        "bundle_cache_catalog_hash": bc_info["catalog_hash"],
+        "client_state_gd_ver": cs_info["gd_ver"],
+        "client_state_bundle_ver": cs_info["bundle_ver"],
+        "client_state_catalog_hash": cs_info["catalog_hash"],
         "trace_session": trace_info.get("session") or "",
         "db_hashes": gd_info["hashes"],
         "sound_synced_files": sd_count,
@@ -762,7 +1107,7 @@ def main() -> int:
         f"bundle={cdn_info['version']}, sound_files={sd_count}"
     )
 
-    if args.restart_server:
+    if args.restart_server and (gd_changed or cdn_changed):
         _restart_server_if_running()
     return 0
 

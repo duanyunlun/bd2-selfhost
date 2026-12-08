@@ -10,6 +10,7 @@ import gamedata
 from store import repo
 from store.repos import account_repo
 from store.uow import UnitOfWork
+from templates import templates
 
 from . import economy
 
@@ -27,14 +28,26 @@ def _load_dict(account_id: int, sec: str) -> dict:
 
 
 # ------------------------------------------------------------------ 钓鱼系统 (23)
+def _default_rod_inven() -> int:
+    rods = (templates.obj("FishingItemInfo") or {}).get("RodInfo") or []
+    if rods:
+        val = int(rods[0].get("InvenIndex") or 0)
+        if val > 0:
+            return val
+    return 2514379
+
+
 def _fish_state(account_id: int) -> dict:
     st = _load_dict(account_id, SEC_FISHING)
     now = _now_ms()
+    default_rod = _default_rod_inven()
     st.setdefault("exp", 0)
     st.setdefault("level", 1)
     st.setdefault("boat_level", 1)
     st.setdefault("boat_skin_id", 1)
-    st.setdefault("rod_inven", 1)
+    st.setdefault("rod_inven", default_rod)
+    if int(st.get("rod_inven") or 0) <= 1 and default_rod > 1:
+        st["rod_inven"] = default_rod
     st.setdefault("maps", [1])
     st.setdefault("skins", [1])
     st.setdefault("collections", {})

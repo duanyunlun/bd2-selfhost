@@ -1,0 +1,1252 @@
+[2026-12-08T14:26:02.363Z] Navigating to http://127.0.0.1:8899/
+[2026-12-08T14:26:02.691Z] Initial admin load OK (activeSlotId=19)
+[2026-12-08T14:26:02.691Z] === 1. HEADER & NAV & JUMP BUTTONS ===
+[2026-12-08T14:26:03.375Z] [TOAST refreshAll] {"text":"已刷新全部控制台数据","isErr":false}
+[2026-12-08T14:26:14.473Z] === 2. TAB: overview (every quick control & row action) ===
+[2026-12-08T14:26:15.761Z] [TOAST ov unlock_all] {"text":"已解锁全部内容包","isErr":false}
+[2026-12-08T14:26:16.597Z] [TOAST ovDia] {"text":"已投递「补给：免费钻 x3333」（未领邮件 1 封）","isErr":false}
+[2026-12-08T14:26:17.435Z] [TOAST ovGold] {"text":"已投递「补给：金币 x44444」（未领邮件 2 封）","isErr":false}
+[2026-12-08T14:26:18.270Z] [TOAST ovCat] {"text":"已投递「补给：天赋特效药 x55」（未领邮件 3 封）","isErr":false}
+[2026-12-08T14:26:19.105Z] [TOAST ovTicket] {"text":"已投递「补给：抽卡券 x25」（未领邮件 4 封）","isErr":false}
+[2026-12-08T14:26:23.131Z] [TOAST ov toggleBanner off] {"text":"卡池 9 已停用","isErr":false}
+[2026-12-08T14:26:23.817Z] [TOAST ov toggleBanner on] {"text":"卡池 9 已启用","isErr":false}
+[2026-12-08T14:26:24.500Z] [TOAST ov extendBanner] {"text":"卡池 9 已延期 30 天","isErr":false}
+[2026-12-08T14:26:25.184Z] [TOAST ov toggleEvent 1] {"text":"活动 1 已停用","isErr":false}
+[2026-12-08T14:26:25.868Z] [TOAST ov toggleEvent restore] {"text":"活动 1 已启用","isErr":false}
+[2026-12-08T14:26:27.673Z] [SHOT] D:\BD2SelfHost\reports\full-e2e-verify-20261208\screenshots\admin_01_overview.png
+[2026-12-08T14:26:27.673Z] === 3. TAB: saves ===
+[2026-12-08T14:26:29.265Z] [TOAST saves unlock_all] {"text":"已解锁全部内容包","isErr":false}
+[2026-12-08T14:26:30.099Z] [TOAST createSlot(true)] {"text":"已创建 #3「e2e-create-switch-temp」（已切换，请重启客户端）","isErr":false}
+[2026-12-08T14:26:30.101Z] [DIALOG confirm] "请先关闭游戏。确认重置当前激活存档并从头开始？" -> accept=true text=
+[2026-12-08T14:26:31.091Z] [TOAST switchSlot back] {"text":"已切换到 #2「goal-full-audit」（请重启客户端生效）","isErr":false}
+[2026-12-08T14:26:31.092Z] [DIALOG confirm] "确认永久删除存档 #3「e2e-create-switch-temp」？此操作不可恢复。" -> accept=true text=
+[2026-12-08T14:26:31.780Z] [TOAST delete csId] {"text":"已删除 #3「e2e-create-switch-temp」","isErr":false}
+[2026-12-08T14:26:32.616Z] [TOAST createSlot(false)] {"text":"已创建 #3「e2e-browser-temp」","isErr":false}
+[2026-12-08T14:26:32.617Z] [DIALOG prompt] "输入新存档名称：" -> accept=true text=e2e-browser-renamed
+[2026-12-08T14:26:33.304Z] [TOAST renameSlot] {"text":"已重命名为「e2e-browser-renamed」","isErr":false}
+[2026-12-08T14:26:33.987Z] [TOAST protectSlot lock] {"text":"已锁定保护 #3","isErr":false}
+[2026-12-08T14:26:34.671Z] [TOAST protectSlot unlock] {"text":"已解除保护 #3","isErr":false}
+[2026-12-08T14:26:34.671Z] [DIALOG prompt] "输入克隆存档名称：" -> accept=true text=e2e-browser-clone
+[2026-12-08T14:26:35.360Z] [TOAST cloneSlot] {"text":"已克隆为「e2e-browser-clone」","isErr":false}
+[2026-12-08T14:26:35.361Z] [DIALOG confirm] "确认永久删除存档 #4「e2e-browser-clone」？此操作不可恢复。" -> accept=true text=
+[2026-12-08T14:26:36.046Z] [TOAST delete cloneId] {"text":"已删除 #4「e2e-browser-clone」","isErr":false}
+[2026-12-08T14:26:36.047Z] [DIALOG confirm] "确认永久删除存档 #3「e2e-browser-renamed」？此操作不可恢复。" -> accept=true text=
+[2026-12-08T14:26:36.734Z] [TOAST delete tmpId] {"text":"已删除 #3「e2e-browser-renamed」","isErr":false}
+[2026-12-08T14:26:37.569Z] [TOAST create e2e-slot-switch-check] {"text":"已创建 #3「e2e-slot-switch-check」","isErr":false}
+[2026-12-08T14:26:37.600Z] [SHOT] D:\BD2SelfHost\reports\full-e2e-verify-20261208\screenshots\admin_02_saves.png
+[2026-12-08T14:26:37.600Z] === 4. TAB: mail ===
+[2026-12-08T14:26:43.819Z] [TOAST costume max-break] {"text":"已投递「补给：拉德尔 · 孤独生还者 x6」（未领邮件 5 封）","isErr":false}
+[2026-12-08T14:26:45.176Z] [TOAST row sendItemDirect] {"text":"已投递「补给：阿尔塔卢戈 x2」（未领邮件 6 封）","isErr":false}
+[2026-12-08T14:26:48.318Z] [TOAST sendCartMail] {"text":"已投递「ADMIN-E2E-CART-MAIL」（未领邮件 7 封）","isErr":false}
+[2026-12-08T14:26:49.003Z] [TOAST preset-dia] {"text":"已投递「补给：免费钻石 x3000」（未领邮件 8 封）","isErr":false}
+[2026-12-08T14:26:49.722Z] [TOAST preset-gold] {"text":"已投递「补给：金币 x50000」（未领邮件 9 封）","isErr":false}
+[2026-12-08T14:26:50.408Z] [TOAST preset-cat] {"text":"已投递「补给：天赋神药 x500」（未领邮件 10 封）","isErr":false}
+[2026-12-08T14:26:51.094Z] [TOAST preset-ticket] {"text":"已投递「补给：抽抽乐券 x50」（未领邮件 11 封）","isErr":false}
+[2026-12-08T14:26:51.779Z] [TOAST preset-powder] {"text":"已投递「补给：希望粉末 x200」（未领邮件 12 封）","isErr":false}
+[2026-12-08T14:26:52.464Z] [TOAST preset-rice] {"text":"已投递「补给：米饭 x100」（未领邮件 13 封）","isErr":false}
+[2026-12-08T14:26:53.757Z] [TOAST sendCustomMail] {"text":"已投递「ADMIN-E2E-CUSTOM-MAIL」（未领邮件 14 封）","isErr":false}
+[2026-12-08T14:26:53.815Z] [SHOT] D:\BD2SelfHost\reports\full-e2e-verify-20261208\screenshots\admin_03_mail.png
+[2026-12-08T14:26:53.816Z] === 5. TAB: gacha ===
+[2026-12-08T14:26:55.776Z] [TOAST saveGachaConfig] {"text":"抽卡全局设置已保存","isErr":false}
+[2026-12-08T14:26:59.756Z] [TOAST upsertBanner] {"text":"卡池 Group 1006 已上架 (90天)","isErr":false}
+[2026-12-08T14:27:00.536Z] [TOAST gb toggleBanner off] {"text":"卡池 1006 已停用","isErr":false}
+[2026-12-08T14:27:01.237Z] [TOAST gb toggleBanner on] {"text":"卡池 1006 已启用","isErr":false}
+[2026-12-08T14:27:01.937Z] [TOAST gb extendBanner] {"text":"卡池 1006 已延期 30 天","isErr":false}
+[2026-12-08T14:27:02.638Z] [TOAST gb deleteBanner] {"text":"卡池 1006 已下架","isErr":false}
+[2026-12-08T14:27:03.504Z] [TOAST setGachaPoints] {"text":"已将 Group 9 点数设为 88","isErr":false}
+[2026-12-08T14:27:04.205Z] [TOAST reset_pity] {"text":"已重置当前档抽卡状态","isErr":false}
+[2026-12-08T14:27:04.905Z] [TOAST clear_all] {"text":"已重置当前档抽卡状态","isErr":false}
+[2026-12-08T14:27:05.764Z] [TOAST restore Point=88] {"text":"已将 Group 9 点数设为 88","isErr":false}
+[2026-12-08T14:27:09.801Z] [SHOT] D:\BD2SelfHost\reports\full-e2e-verify-20261208\screenshots\admin_04_gacha.png
+[2026-12-08T14:27:09.801Z] === 6. TAB: events ===
+[2026-12-08T14:27:14.834Z] [TOAST saveEventForm] {"text":"已新建上架活动 Id=99001","isErr":false}
+[2026-12-08T14:27:15.908Z] [TOAST saveEventForm edit] {"text":"已更新活动 Id=99001","isErr":false}
+[2026-12-08T14:27:16.608Z] [TOAST toggleEvent off] {"text":"活动 99001 已停用","isErr":false}
+[2026-12-08T14:27:17.310Z] [TOAST extendEvent] {"text":"活动 99001 已延期 30 天","isErr":false}
+[2026-12-08T14:27:18.010Z] [TOAST deleteEvent] {"text":"活动 99001 已删除","isErr":false}
+[2026-12-08T14:27:18.714Z] [TOAST quickAddDefEvent] {"text":"已上架 常驻签到 #1 -> 排期Id=1839","isErr":false}
+[2026-12-08T14:27:19.415Z] [TOAST cleanup quickAddDefEvent] {"text":"活动 1839 已删除","isErr":false}
+[2026-12-08T14:27:19.497Z] [SHOT] D:\BD2SelfHost\reports\full-e2e-verify-20261208\screenshots\admin_05_events_schedule.png
+[2026-12-08T14:27:22.286Z] [TOAST saveHubForm] {"text":"已保存 EventHub Uid=99002 (HubId=1)","isErr":false}
+[2026-12-08T14:27:23.278Z] [TOAST saveHubForm edit] {"text":"已保存 EventHub Uid=99002 (HubId=1)","isErr":false}
+[2026-12-08T14:27:23.969Z] [TOAST toggleHub off] {"text":"Hub Uid=99002 已停用","isErr":false}
+[2026-12-08T14:27:24.663Z] [TOAST extendHub] {"text":"Hub Uid=99002 已延期 30 天","isErr":false}
+[2026-12-08T14:27:25.352Z] [TOAST deleteHub] {"text":"Hub Uid=99002 已删除","isErr":false}
+[2026-12-08T14:27:26.049Z] [TOAST quickAddHub] {"text":"已上架 EventHub #1 -> Uid=82","isErr":false}
+[2026-12-08T14:27:26.740Z] [TOAST cleanup quickAddHub] {"text":"Hub Uid=82 已删除","isErr":false}
+[2026-12-08T14:27:30.775Z] [SHOT] D:\BD2SelfHost\reports\full-e2e-verify-20261208\screenshots\admin_05_events_hub.png
+[2026-12-08T14:27:30.775Z] === 7. TAB: ops_misc ===
+[2026-12-08T14:27:32.320Z] [TOAST saveOverrides] {"text":"全局覆盖开关已保存","isErr":false}
+[2026-12-08T14:27:33.461Z] [TOAST savePassConfig] {"text":"通行证配置已保存","isErr":false}
+[2026-12-08T14:27:34.660Z] [TOAST add temp notice] {"text":"已新增公告（需将公告模式设为 custom 才会下发）","isErr":false}
+[2026-12-08T14:27:35.353Z] [TOAST deleteNotice] {"text":"已删除公告 #14191","isErr":false}
+[2026-12-08T14:27:36.546Z] [TOAST add real notice] {"text":"已新增公告（需将公告模式设为 custom 才会下发）","isErr":false}
+[2026-12-08T14:27:37.297Z] [TOAST saveNoticeMode empty] {"text":"公告模式已切为 empty","isErr":false}
+[2026-12-08T14:27:38.048Z] [TOAST saveNoticeMode template] {"text":"公告模式已切为 template","isErr":false}
+[2026-12-08T14:27:38.798Z] [TOAST saveNoticeMode custom] {"text":"公告模式已切为 custom","isErr":false}
+[2026-12-08T14:27:38.853Z] [SHOT] D:\BD2SelfHost\reports\full-e2e-verify-20261208\screenshots\admin_06_ops_misc.png
+[2026-12-08T14:27:38.853Z] === 8. TAB: unlocks ===
+[2026-12-08T14:27:42.852Z] [TOAST preset mail core_ui] {"text":"已执行功能开放预设 (core_ui · mail)","isErr":false}
+[2026-12-08T14:27:43.602Z] [TOAST preset global core_ui] {"text":"已执行功能开放预设 (core_ui · global)","isErr":false}
+[2026-12-08T14:27:43.614Z] [DIALOG confirm] "确认清空全局强制门禁设置并恢复按各自存档判定？" -> accept=true text=
+[2026-12-08T14:27:44.301Z] [TOAST preset global reset_story] {"text":"已执行功能开放预设 (reset_story · global)","isErr":false}
+[2026-12-08T14:27:44.368Z] [DIALOG confirm] "确认移除当前存档全部 Type=19 开放票券（恢复按剧情解锁）？" -> accept=true text=
+[2026-12-08T14:27:45.056Z] [TOAST preset account reset_story] {"text":"已执行功能开放预设 (reset_story · account)","isErr":false}
+[2026-12-08T14:27:45.749Z] [TOAST preset account core_ui] {"text":"已执行功能开放预设 (core_ui · account)","isErr":false}
+[2026-12-08T14:27:46.445Z] [TOAST preset account all_packs] {"text":"已执行功能开放预设 (all_packs · account)","isErr":false}
+[2026-12-08T14:27:47.140Z] [TOAST preset account all_monthly] {"text":"已执行功能开放预设 (all_monthly · account)","isErr":false}
+[2026-12-08T14:27:47.832Z] [TOAST row remove ticket] {"text":"已移除券 抽卡系统 (TicketId=41)","isErr":false}
+[2026-12-08T14:27:48.529Z] [TOAST row direct write] {"text":"已直写解锁 抽卡系统 (TicketId=41)","isErr":false}
+[2026-12-08T14:27:49.220Z] [TOAST row unlock via mail] {"text":"已投递解锁邮件「抽卡系统」(TicketId=41)","isErr":false}
+[2026-12-08T14:27:49.915Z] [TOAST row toggle open on] {"text":"已更新 TicketId=41 全局门禁策略","isErr":false}
+[2026-12-08T14:27:50.608Z] [TOAST row toggle open off] {"text":"已更新 TicketId=41 全局门禁策略","isErr":false}
+[2026-12-08T14:27:51.302Z] [TOAST row toggle lock on] {"text":"已更新 TicketId=41 全局门禁策略","isErr":false}
+[2026-12-08T14:27:51.993Z] [TOAST row toggle lock off] {"text":"已更新 TicketId=41 全局门禁策略","isErr":false}
+[2026-12-08T14:27:56.631Z] [SHOT] D:\BD2SelfHost\reports\full-e2e-verify-20261208\screenshots\admin_07_unlocks.png
+[2026-12-08T14:27:56.631Z] === 9. TAB: export ===
+[2026-12-08T14:28:00.975Z] [TOAST copyStateJson] {"text":"已复制 JSON 到剪贴板","isErr":false}
+[2026-12-08T14:28:04.523Z] [SHOT] D:\BD2SelfHost\reports\full-e2e-verify-20261208\screenshots\admin_08_export.png
+
+SUMMARY:
+{
+  "ok": true,
+  "controlsCount": 182,
+  "httpRequestsCount": 309,
+  "httpFailures": [],
+  "jsErrors": [],
+  "consoleErrors": [],
+  "dialogsHandled": 8,
+  "activeSlotId": 19,
+  "switchCheckSlotId": 23,
+  "activeBannerGid": 9,
+  "maxBreakCostume": {
+    "type": 11,
+    "id": 102,
+    "maxNeed": 6,
+    "name": "拉德尔 · 孤独生还者"
+  },
+  "cartSnapshot": [
+    {
+      "Type": 10,
+      "Id": 940001,
+      "Count": 3,
+      "Name": "阿尔塔卢戈"
+    },
+    {
+      "Type": 11,
+      "Id": 101,
+      "Count": 1,
+      "Name": "拉德尔 · 草药猎人"
+    }
+  ],
+  "firstEquipInfo": {
+    "qid": "mq_10_940001",
+    "name": "阿尔塔卢戈"
+  },
+  "unreadMails": 16,
+  "screenshots": [
+    "admin_01_overview.png",
+    "admin_02_saves.png",
+    "admin_03_mail.png",
+    "admin_04_gacha.png",
+    "admin_05_events_hub.png",
+    "admin_05_events_schedule.png",
+    "admin_06_ops_misc.png",
+    "admin_07_unlocks.png",
+    "admin_08_export.png"
+  ],
+  "controlsTested": [
+    {
+      "tab": "header",
+      "control": "refreshAll",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-overview",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-saves",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-mail",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-gacha",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-events",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-ops_misc",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-unlocks",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "sidebar",
+      "control": "nav-export",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "jump-saves",
+      "detail": "#view-overview button[onclick=\"switchTab('saves')\"]",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "jump-saves",
+      "detail": "#view-overview .bento .card:first-child button[onclick=\"switchTab('saves')\"]:last-child",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "jump-gacha",
+      "detail": "#view-overview button[onclick=\"switchTab('gacha')\"]",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "jump-mail",
+      "detail": "#view-overview button[onclick=\"switchTab('mail')\"]",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "jump-events",
+      "detail": "#view-overview button[onclick=\"switchTab('events')\"]",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "jump-ops_misc",
+      "detail": "#view-overview button[onclick=\"switchTab('ops_misc')\"]",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "btn-unlock_all",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "input-#ovDia",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "btn-ovDia",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "input-#ovGold",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "btn-ovGold",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "input-#ovCat",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "btn-ovCat",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "input-#ovTicket",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "btn-ovTicket",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "#ovGachaEn",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "#ovGachaMode",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "#ovGachaFree",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "ovGachaCatChip-1",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "ovGachaCatChip-2",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "ovGachaCatChip-3",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "ovGachaRows-toggleBanner",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "ovGachaRows-extendBanner",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "ovEventRows-toggleEvent",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "#ovUnlockAll",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "overview",
+      "control": "#ovShopFree",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "btn-loadSlots",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "btn-unlock_all",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "#newSlotName",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "btn-createSlot(true)",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "#reset-save",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "row-switchSlot",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "btn-createSlot(false)",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "row-renameSlot",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "row-protectSlot",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "row-cloneSlot",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "saves",
+      "control": "row-deleteSlot",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-costume",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-equip",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-currency",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-material",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-food",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-box",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-cosmetic",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cat-chip-other",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-reloadMailCategory",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mailSubFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mailGradeFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mailOnlyUnowned",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mailQ",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "row-btn-maxBreak",
+      "detail": "{\"type\":11,\"id\":102,\"maxNeed\":6,\"name\":\"拉德尔 · 孤独生还者\"}",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "row-qty-input",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "row-btn-sendItemDirect",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-clearMailCart",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cart-qty-input",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "cart-btn-remove",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "row-btn-addToCart",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#cartTitle",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#cartMsg",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#btnSendCart",
+      "detail": "[{\"Type\":10,\"Id\":940001,\"Count\":3,\"Name\":\"阿尔塔卢戈\"},{\"Type\":11,\"Id\":101,\"Count\":1,\"Name\":\"拉德尔 · 草药猎人\"}]",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-preset-dia",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-preset-gold",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-preset-cat",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-preset-ticket",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-preset-powder",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-preset-rice",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mTitle",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mType",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mId",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "#mCount",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "mail",
+      "control": "btn-sendCustomMail",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#opGachaEn",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#opGachaMode",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#opGachaFree",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#opGachaMult",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#opGachaFixedCid",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "btn-saveGachaConfig",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "gbCatChip-1",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "gbCatChip-2",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "gbCatChip-3",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#gbFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#gbQ",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "gcCatChip-1",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "gcCatChip-2",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "gcCatChip-3",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#gDays",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#gFreeBonus",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#gq",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "row-upsertBanner",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "row-toggleBanner",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "row-extendBanner",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "row-deleteBanner",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#setPtGid",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "#setPtVal",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "btn-setGachaPoints",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "btn-reset_pity",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "gacha",
+      "control": "btn-clear_all",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "subtab-schedule",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "subtab-hub",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#evTypeFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#evFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#evListQ",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#evDefTypeFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#eq",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-fillEventFromDef",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-openNewEventForm",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-presetEvRange-7",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-presetEvRange-30",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-presetEvRange-3650",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-resetEvForm",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "evForm-inputs+saveEventForm",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-editEvent",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-toggleEvent",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-extendEvent",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-deleteEvent",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-quickAddDefEvent",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#hubListQ",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "#hq",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-fillHubFromCat",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-openNewHubForm",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-presetHubRange-30",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "btn-resetHubForm",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "hubForm-inputs+saveHubForm",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-editHub",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-toggleHub",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-extendHub",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-deleteHub",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "events",
+      "control": "row-quickAddHub",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#opUnlockAll",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#opShopFree",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "btn-saveOverrides",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#passOnlyActive",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#pq",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#opPassFree",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "pass-chk-checkboxes",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "btn-savePassConfig",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "row-deleteNotice",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#nTitle",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#nBody",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#nPin",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "btn-addNotice",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "ops_misc",
+      "control": "#opNoticeMode+btn-saveNoticeMode",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "btn-loadUnlocks",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "#unlockDays",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "#unlockStateFilter",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "#uq",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "unlockChip-1",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "unlockChip-2",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "unlockChip-3",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "unlockChip-4",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "unlockChip-5",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "#unlockPresetMode-all-3",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "btn-preset-reset_story",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "btn-preset-core_ui",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "btn-preset-all_packs",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "btn-preset-all_monthly",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "row-btn-removeTicket",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "row-btn-directWrite",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "row-btn-unlockViaMail",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "row-btn-toggleOpen",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "row-btn-toggleLock",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "unlocks",
+      "control": "#opUnlockAllFeatures",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "btn-loadState",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-slot",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-profile",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-characters",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-costumes",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-items",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-equips",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-packs",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-gacha",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "chip-all",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "tab": "export",
+      "control": "btn-copyStateJson",
+      "detail": "",
+      "ok": true
+    }
+  ]
+}

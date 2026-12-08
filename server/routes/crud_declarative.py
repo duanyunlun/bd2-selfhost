@@ -14,7 +14,7 @@ import protocol
 from protocol import parse_request
 from routes import ROUTES, Request, Response, route
 from store import repo
-from store.repos import economy_repo
+from store.repos import economy_repo, world_repo
 from store.uow import UnitOfWork
 
 from ._util import account_id_of, key_of, reply
@@ -227,6 +227,18 @@ def _make_kv_handlers(spec: dict):
         for k, v in stored.items():
             out[k] = copy.deepcopy(v)
         if info_ep == "AvatarInfo":
+            use_info = dict(out.get("AvatarUseInfo") or {})
+            if int(use_info.get("UseCharId") or 0) <= 0 and (
+                world_repo.get_pack(aid, 3010)
+                or world_repo.get_pack(aid, 3009)
+                or world_repo.get_pack(aid, 3011)
+            ):
+                use_info["UseCharId"] = 1
+                if int(use_info.get("UseHairId") or 0) <= 0:
+                    use_info["UseHairId"] = 10001
+                if int(use_info.get("UseCostumeId") or 0) <= 0:
+                    use_info["UseCostumeId"] = 40001
+                out["AvatarUseInfo"] = use_info
             owned_items = list(out.get("ItemInfo") or [])
             seen = {(int(x.get("Type") or 0), int(x.get("Id") or 0)) for x in owned_items}
             for it in economy_repo.list_items(aid):

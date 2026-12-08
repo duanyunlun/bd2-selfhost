@@ -170,6 +170,7 @@ def _default_data() -> dict:
         "notices": {
             "mode": str(config.get("notice.mode", "template") or "template"),
             "items": notices_items,
+            "seq": max([int(x.get("Id") or 0) for x in notices_items] or [0]),
         },
         "overrides": {
             "unlock_all": None,
@@ -286,6 +287,8 @@ def _normalize(raw: dict | None) -> dict:
             out["notices"]["mode"] = mode
         if isinstance(n.get("items"), list):
             out["notices"]["items"] = [copy.deepcopy(x) for x in n["items"] if isinstance(x, dict)]
+        max_nid = max([int(x.get("Id") or 0) for x in out["notices"]["items"]] or [0])
+        out["notices"]["seq"] = max(int(n.get("seq") or 0), max_nid)
 
     if isinstance(raw.get("overrides"), dict):
         ov = raw["overrides"]
@@ -614,9 +617,25 @@ def save_pass_config(patch: dict) -> dict:
 
 
 # ------------------------------------------------------------------ 游戏公告
+def _bump_notice_seq(notices: dict) -> int:
+    max_nid = max([int(x.get("Id") or 0) for x in (notices.get("items") or [])] or [0])
+    cur = max(int(notices.get("seq") or 0), max_nid, 1)
+    notices["seq"] = cur + 1
+    return notices["seq"]
+
+
 def get_notice_config() -> dict:
     with _lock:
         return copy.deepcopy(_ensure_loaded()["notices"])
+
+
+def get_notice_seq() -> int:
+    with _lock:
+        n = _ensure_loaded()["notices"]
+        if str(n.get("mode") or "template").lower() == "empty":
+            return 0
+        max_nid = max([int(x.get("Id") or 0) for x in (n.get("items") or [])] or [0])
+        return max(int(n.get("seq") or 0), max_nid, 1)
 
 
 def save_notice_mode(mode: str) -> dict:
@@ -626,6 +645,7 @@ def save_notice_mode(mode: str) -> dict:
     with _lock:
         data = copy.deepcopy(_ensure_loaded())
         data["notices"]["mode"] = m
+        _bump_notice_seq(data["notices"])
         saved = _save_locked(data)
         return copy.deepcopy(saved["notices"])
 
@@ -640,10 +660,12 @@ def upsert_notice(item: dict) -> dict:
         now = _now_ms()
         contents = item.get("NoticeContentsInfo")
         if contents is None and item.get("Contents") is not None:
-            contents = [{"Type": 1, "Value": str(item.get("Contents") or "")}]
+            # Define_NoticeContentsType: 0=NCT_TEXT, 1=NCT_IMAGE
+            contents = [{"Type": 0, "Value": str(item.get("Contents") or "")}]
+        ntype = item.get("NoticeType")
         clean = {
             "Id": nid,
-            "NoticeType": int(item.get("NoticeType") or 1),
+            "NoticeType": 0 if ntype is None else int(ntype),
             "Title": str(item.get("Title") or f"公告 #{nid}"),
             "Thumbnail": str(item.get("Thumbnail") or ""),
             "StartTime": int(item.get("StartTime") or 0) or now,
@@ -657,6 +679,7 @@ def upsert_notice(item: dict) -> dict:
         items.append(clean)
         items.sort(key=lambda d: (int(d.get("Sort") or 999), -int(d.get("Id") or 0)))
         data["notices"]["items"] = items
+        _bump_notice_seq(data["notices"])
         _save_locked(data)
         return clean
 
@@ -669,6 +692,7 @@ def delete_notice(notice_id: int) -> bool:
         data["notices"]["items"] = [x for x in data["notices"]["items"] if int(x.get("Id") or 0) != nid]
         changed = len(data["notices"]["items"]) != before
         if changed:
+            _bump_notice_seq(data["notices"])
             _save_locked(data)
         return changed
 

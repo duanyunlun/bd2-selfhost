@@ -138,13 +138,18 @@ def buy_pack(account_id: int, pack_id: int) -> tuple[dict, dict]:
 
 
 def unlock_all_packs(account_id: int) -> int:
-    packs = world_repo.list_packs(account_id)
+    existing = {int(p["pack_id"]): dict(p) for p in world_repo.list_packs(account_id)}
+    target_ids: set[int] = set(existing)
+    for pid, row in (gamedata._pack_table() or {}).items():
+        if 0 < int(pid) < 10000 and not (row or {}).get("PackHide"):
+            target_ids.add(int(pid))
     with UnitOfWork(account_id):
-        for p in packs:
+        for pid in sorted(target_ids):
+            p = existing.get(pid) or {}
             p["clear_quest_count"] = UNLOCK_COUNT
             p["is_buy"] = True
-            world_repo.upsert_pack(account_id, int(p["pack_id"]), p)
-    return len(packs)
+            world_repo.upsert_pack(account_id, pid, p)
+    return len(target_ids)
 
 
 def enter_pack(account_id: int, pack_id: int | None) -> tuple[int, dict | None, list[dict]]:
@@ -623,7 +628,7 @@ def today_quest_info(account_id: int) -> dict:
     return {
         "QuestInfo": list(saved.get("QuestInfo") or []),
         "ClearQuestIds": [int(x) for x in (saved.get("ClearQuestIds") or [])],
-        "TodayEndTime": next_daily(now_ms),
+        "TodayEndTime": max(0, (next_daily(now_ms) - now_ms) // 1000),
         "TodayQuestId": [int(x) for x in (saved.get("TodayQuestId") or [])],
     }
 

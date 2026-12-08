@@ -1,0 +1,235 @@
+=== 服务端请求日志: D:\BD2SelfHost\server\logs\requests-20261208-195523.jsonl ===
+总响应: 71 | 独立端点: 51 | 失败(error_type!=0): 6
+命中端点: AchievementInfo, ActiveMap, AllCharRefresh, Attendance, AttendanceInfo, AvatarSave, AvatarShopBuy, BalanceVersionCheck, BatchRequest, BattleEnter, BattleStart, CharVoteInfo, CharVoteSeasonRanking, CharVoteTotalRanking, ChargeCostInfo, EquipInfo, EventMissionInfo, EventRewardHistory, EventScheduleInfo, FieldDeckInfo, FishingItemInfo, GachaInfo, HuntDispatchInfo, HuntingGroundInfoList, LifeActionInfo, LifeHelperRewardInfo, LifeInfo, LifeShopBuyInfo, LoginUser, MaintenanceInfo, MiniEventHubInfo, MissionInfo, MonsterHuntDeckInfo, MonsterInfo, PackEventBattleInfo, PackEventStoryInfo, PackJamEvent, PackPreviewInfo, PictorialBookInfo, SaveTotalBattlePower, SaveUserPosition, ScheduleInfo, ServerInfo, ServerNowTime, SquareRewardInfo, StateCheckInfoJson, StatueHitInfo, TacticsBingoDeckSave, TacticsBingoInfo, TodayQuestInfo, WaypointInfo
+  [FAIL] BatchRequest error_type=batch[58items/0err] ts=2026-12-08T19:55:42
+  [FAIL] BatchRequest error_type=batch[6items/0err] ts=2026-12-08T19:55:52
+  [FAIL] BatchRequest error_type=batch[4items/0err] ts=2026-12-08T19:56:44
+  [FAIL] BatchRequest error_type=batch[4items/0err] ts=2026-12-08T19:57:51
+  [FAIL] AvatarShopBuy error_type=1 ts=2026-12-08T19:58:42
+  [FAIL] BatchRequest error_type=batch[4items/0err] ts=2026-12-08T19:59:27
+=== Unity /errors 累计: 28 条 ===
+  - #1 [Error] Invalid IP format. Expected format is host:port.
+  - #2 [Error] Msg : 튜토리얼 타겟 찾을 수 없음. tutorial:Pack3010_Tutorial_1, markerId: {"m_Time":0.6166666666666667,"findType":0,"fingerAnimType":0,"proceedType":2,"proceedDelaySec":1.0,"magicId":"1490"}
+  - #3 [Error] Stacktrace :   at TutorialManager+ὥὢὠὡὣὥὢὬὭὮὦ.MoveNext () [0x00098] in <42184da9394e401889e3b572d8f9f15b>:0 
+  - #4 [Error] 유효하지 않은 위치에서 유저위치 저장시도가 있습니다. 현 상태 유지된 상태에서 장태훈에게 라인 부탁드립니다.
+  - #5 [Error] Invalid IP format. Expected format is host:port.
+  - #6 [Error] Fail Connect Chat Server (Chat Server) 1 
+  - #7 [Error] Invalid IP format. Expected format is host:port.
+  - #8 [Error] Fail Connect Chat Server (Chat Server) 1 
+  - #9 [Error] Invalid IP format. Expected format is host:port.
+  - #10 [Error] Fail Connect Chat Server (Chat Server) 1 
+  - #11 [Error] Invalid IP format. Expected format is host:port.
+  - #12 [Error] Fail Connect Chat Server (Chat Server) 1 
+  - #13 [Error] Invalid IP format. Expected format is host:port.
+  - #14 [Error] Fail Connect Chat Server (Chat Server) 1 
+  - #15 [Error] Invalid IP format. Expected format is host:port.
+  - #16 [Error] Recv(Error Packet[AvatarShopBuy] = 1) : AvatarShopBuy
+  - #17 [Error] Fail Connect Chat Server (Chat Server) 1 
+  - #18 [Error] Invalid IP format. Expected format is host:port.
+  - #19 [Error] 유효하지 않은 위치에서 유저위치 저장시도가 있습니다. 현 상태 유지된 상태에서 장태훈에게 라인 부탁드립니다.
+  - #20 [Error] Fail Connect Chat Server (Chat Server) 1 
+=== Player.log 异常关键字: 1 行 ===
+  - [Neo] [Device] GetDeviceCountryIso failed. System.ArgumentException: Region ID 127 (0x007F) is not a supported region.
+{
+  "ok": true,
+  "count": 28,
+  "latestSeq": 28,
+  "errors": [
+    {
+      "seq": 1,
+      "ts": "2026-12-08T19:55:41.273",
+      "type": "Error",
+      "message": "Invalid IP format. Expected format is host:port.",
+      "stack": ""
+    },
+    {
+      "seq": 2,
+      "ts": "2026-12-08T19:56:59.860",
+      "type": "Error",
+      "message": "Msg : 튜토리얼 타겟 찾을 수 없음. tutorial:Pack3010_Tutorial_1, markerId: {\"m_Time\":0.6166666666666667,\"findType\":0,\"fingerAnimType\":0,\"proceedType\":2,\"proceedDelaySec\":1.0,\"magicId\":\"1490\"}",
+      "stack": ""
+    },
+    {
+      "seq": 3,
+      "ts": "2026-12-08T19:56:59.860",
+      "type": "Error",
+      "message": "Stacktrace :   at TutorialManager+ὥὢὠὡὣὥὢὬὭὮὦ.MoveNext () [0x00098] in <42184da9394e401889e3b572d8f9f15b>:0 \r\n  at TutorialManager+ὣὤὬὢὨὠὥὠὪὦὦ.MoveNext () [0x0002a] in <42184da9394e401889e3b572d8f9f15b>:0 ",
+      "stack": ""
+    },
+    {
+      "seq": 4,
+      "ts": "2026-12-08T19:57:51.656",
+      "type": "Error",
+      "message": "유효하지 않은 위치에서 유저위치 저장시도가 있습니다. 현 상태 유지된 상태에서 장태훈에게 라인 부탁드립니다.",
+      "stack": ""
+    },
+    {
+      "seq": 5,
+      "ts": "2026-12-08T19:57:52.458",
+      "type": "Error",
+      "message": "Invalid IP format. Expected format is host:port.",
+      "stack": ""
+    },
+    {
+      "seq": 6,
+      "ts": "2026-12-08T19:57:57.408",
+      "type": "Error",
+      "message": "Fail Connect Chat Server (Chat Server) 1 ",
+      "stack": ""
+    },
+    {
+      "seq": 7,
+      "ts": "2026-12-08T19:57:57.410",
+      "type": "Error",
+      "message": "Invalid IP format. Expected format is host:port.",
+      "stack": ""
+    },
+    {
+      "seq": 8,
+      "ts": "2026-12-08T19:58:02.615",
+      "type": "Error",
+      "message": "Fail Connect Chat Server (Chat Server) 1 ",
+      "stack": ""
+    },
+    {
+      "seq": 9,
+      "ts": "2026-12-08T19:58:07.607",
+      "type": "Error",
+      "message": "Invalid IP format. Expected format is host:port.",
+      "stack": ""
+    },
+    {
+      "seq": 10,
+      "ts": "2026-12-08T19:58:12.608",
+      "type": "Error",
+      "message": "Fail Connect Chat Server (Chat Server) 1 ",
+      "stack": ""
+    },
+    {
+      "seq": 11,
+      "ts": "2026-12-08T19:58:17.609",
+      "type": "Error",
+      "message": "Invalid IP format. Expected format is host:port.",
+      "stack": ""
+    },
+    {
+      "seq": 12,
+      "ts": "2026-12-08T19:58:22.609",
+      "type": "Error",
+      "message": "Fail Connect Chat Server (Chat Server) 1 ",
+      "stack": ""
+    },
+    {
+      "seq": 13,
+      "ts": "2026-12-08T19:58:28.918",
+      "type": "Error",
+      "message": "Invalid IP format. Expected format is host:port.",
+      "stack": ""
+    },
+    {
+      "seq": 14,
+      "ts": "2026-12-08T19:58:33.918",
+      "type": "Error",
+      "message": "Fail Connect Chat Server (Chat Server) 1 ",
+      "stack": ""
+    },
+    {
+      "seq": 15,
+      "ts": "2026-12-08T19:58:38.919",
+      "type": "Error",
+      "message": "Invalid IP format. Expected format is host:port.",
+      "stack": ""
+    },
+    {
+      "seq": 16,
+      "ts": "2026-12-08T19:58:42.104",
+      "type": "Error",
+      "message": "Recv(Error Packet[AvatarShopBuy] = 1) : AvatarShopBuy",
+      "stack": ""
+    },
+    {
+      "seq": 17,
+      "ts": "2026-12-08T19:58:43.974",
+      "type": "Error",
+      "message": "Fail Connect Chat Server (Chat Server) 1 ",
+      "stack": ""
+    },
+    {
+      "seq": 18,
+      "ts": "2026-12-08T19:58:48.978",
+      "type": "Error",
+      "message": "Invalid IP format. Expected format is host:port.",
+      "stack": ""
+    },
+    {
+      "seq": 19,
+      "ts": "2026-12-08T19:58:53.880",
+      "type": "Error",
+      "message": "유효하지 않은 위치에서 유저위치 저장시도가 있습니다. 현 상태 유지된 상태에서 장태훈에게 라인 부탁드립니다.",
+      "stack": ""
+    },
+    {
+      "seq": 20,
+      "ts": "2026-12-08T19:58:54.000",
+      "type": "Error",
+      "message": "Fail Connect Chat Server (Chat Server) 1 ",
+      "stack": ""
+    },
+    {
+      "seq": 21,
+      "ts": "2026-12-08T19:58:59.297",
+      "type": "Error",
+      "message": "Invalid IP format. Expected format is host:port.",
+      "stack": ""
+    },
+    {
+      "seq": 22,
+      "ts": "2026-12-08T19:59:04.297",
+      "type": "Error",
+      "message": "Fail Connect Chat Server (Chat Server) 1 ",
+      "stack": ""
+    },
+    {
+      "seq": 23,
+      "ts": "2026-12-08T19:59:09.301",
+      "type": "Error",
+      "message": "Invalid IP format. Expected format is host:port.",
+      "stack": ""
+    },
+    {
+      "seq": 24,
+      "ts": "2026-12-08T19:59:14.302",
+      "type": "Error",
+      "message": "Fail Connect Chat Server (Chat Server) 1 ",
+      "stack": ""
+    },
+    {
+      "seq": 25,
+      "ts": "2026-12-08T19:59:19.307",
+      "type": "Error",
+      "message": "Invalid IP format. Expected format is host:port.",
+      "stack": ""
+    },
+    {
+      "seq": 26,
+      "ts": "2026-12-08T19:59:24.307",
+      "type": "Error",
+      "message": "Fail Connect Chat Server (Chat Server) 1 ",
+      "stack": ""
+    },
+    {
+      "seq": 27,
+      "ts": "2026-12-08T19:59:51.669",
+      "type": "Error",
+      "message": "Msg : 튜토리얼 타겟 찾을 수 없음. tutorial:Pack3009_Tutorial_1, markerId: {\"m_Time\":0.2833333333333333,\"findType\":0,\"fingerAnimType\":0,\"proceedType\":2,\"proceedDelaySec\":1.0,\"magicId\":\"1479\"}",
+      "stack": ""
+    },
+    {
+      "seq": 28,
+      "ts": "2026-12-08T19:59:51.669",
+      "type": "Error",
+      "message": "Stacktrace :   at TutorialManager+ὥὢὠὡὣὥὢὬὭὮὦ.MoveNext () [0x00098] in <42184da9394e401889e3b572d8f9f15b>:0 \r\n  at TutorialManager+ὣὤὬὢὨὠὥὠὪὦὦ.MoveNext () [0x0002a] in <42184da9394e401889e3b572d8f9f15b>:0 ",
+      "stack": ""
+    }
+  ]
+}

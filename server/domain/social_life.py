@@ -750,7 +750,9 @@ def avatar_shop_buy(account_id: int, buy_infos: list[dict]) -> dict:
                 continue
             ptypes = [int(row.get("PriceType") or 0), int(row.get("PremiumPriceType") or 0)]
             pcnts = [int(row.get("PriceCount") or 0), int(row.get("PremiumPriceCount") or 0)]
-            _consume_choice_or_default(account_id, bi.get("UseItemInfo"), ptypes, [0, 0], pcnts, 1)
+            is_free_initial = bool(int(row.get("IsInitialSelect") or 0) == 1 and economy_repo.grant_once(account_id, "avatar_initial_select", 1))
+            if not is_free_initial:
+                _consume_choice_or_default(account_id, bi.get("UseItemInfo"), ptypes, [0, 0], pcnts, 1)
             et = int(row.get("ElementType") or 49)
             ei = int(row.get("ElementId") or sid)
             ec = max(1, int(row.get("ElementCount") or 1))

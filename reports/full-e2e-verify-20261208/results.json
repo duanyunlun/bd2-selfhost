@@ -1,0 +1,83 @@
+{
+  "date": "2026-12-08",
+  "status": "PASS",
+  "backup": {
+    "state_dir": "D:\\BD2SelfHost\\backups\\state\\20261208-222451-goal-all-controls",
+    "live_ops_backup": "D:\\BD2SelfHost\\reports\\full-e2e-verify-20261208\\live_ops.before.json",
+    "restored_slot": {
+      "id": 7,
+      "slot_no": 1,
+      "slot_name": "空白新档",
+      "owner_index": 32000004,
+      "gold": 16500,
+      "free_jewelry": 300
+    },
+    "live_ops_sha256_match": true
+  },
+  "admin_browser_audit": {
+    "controls_tested": 182,
+    "http_requests": 309,
+    "http_failures": 0,
+    "js_errors": 0,
+    "console_errors": 0,
+    "dialogs_handled": 8,
+    "matrix_file": "D:\\BD2SelfHost\\reports\\full-e2e-verify-20261208\\admin_controls_matrix.json"
+  },
+  "bugs_fixed": [
+    {
+      "id": 1,
+      "summary": "Admin custom notice body type & default notice type fixed (NoticeContentsInfo Type=0 NctText, NoticeType=0) + monotonic notices.seq",
+      "files": ["D:\\BD2SelfHost\\server\\live_ops.py"]
+    },
+    {
+      "id": 2,
+      "summary": "Protocol envelope notify header now populates Base64 Notify(NoticeLastSeq) for automatic login & hot notice refresh",
+      "files": ["D:\\BD2SelfHost\\server\\protocol.py"]
+    },
+    {
+      "id": 3,
+      "summary": "Rewritten /notice/*.png thumbnail requests return 1x1 transparent PNG instead of JSON error",
+      "files": ["D:\\BD2SelfHost\\server\\app.py"]
+    },
+    {
+      "id": 4,
+      "summary": "Exclude UserDBInfo-owned currency types {2,3,4,12,20} from ItemInfo projection so HUD currencies match DB 1:1 on login",
+      "files": ["D:\\BD2SelfHost\\server\\projectors\\__init__.py"]
+    },
+    {
+      "id": 5,
+      "summary": "Equipment BaseInfo.Rank normalized to 1-based indices (1..4) with 0 for locked SubOption slots to prevent CharsEquipment & EquipRankGradeIcon crashes",
+      "files": [
+        "D:\\BD2SelfHost\\server\\gamedata\\__init__.py",
+        "D:\\BD2SelfHost\\server\\domain\\economy.py",
+        "D:\\BD2SelfHost\\server\\domain\\singleplayer_qol.py",
+        "D:\\BD2SelfHost\\server\\projectors\\__init__.py"
+      ]
+    },
+    {
+      "id": 6,
+      "summary": "Implemented @route('CashShopBuy') backed by CashProductTable & RandomBoxTable honoring live_ops.shop_free",
+      "files": [
+        "D:\\BD2SelfHost\\server\\gamedata\\__init__.py",
+        "D:\\BD2SelfHost\\server\\domain\\economy.py",
+        "D:\\BD2SelfHost\\server\\routes\\shop.py",
+        "D:\\BD2SelfHost\\server\\tools\\verify_remaining_routes.py"
+      ]
+    },
+    {
+      "id": 7,
+      "summary": "battle_verify_state() returns State=3 (BATTLE_VERIFY_STATE_SUCCESS) & TeamType=1 (TtBlue) unblocking live combat BattleEnd settlement",
+      "files": ["D:\\BD2SelfHost\\server\\domain\\singleplayer_qol.py"]
+    }
+  ],
+  "regression_suites": {
+    "verify_cat1_qol.py": 0,
+    "verify_singleplayer_batches.py": 0,
+    "verify_cat2_sidegames.py": 0,
+    "verify_phase3.py": 0,
+    "verify_contracts.py": 0,
+    "verify_remaining_routes.py": 0,
+    "verify_admin_all.py": 0,
+    "total_routes_covered": "540/540"
+  }
+}

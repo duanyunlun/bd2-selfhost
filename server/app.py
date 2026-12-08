@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 import re
@@ -68,6 +69,13 @@ def _cookie_token(headers) -> str | None:
     return None
 
 
+_TRANSPARENT_PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    b"\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\nIDATx\x9cc\x00\x01"
+    b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "BD2Server2/0.1"
@@ -104,6 +112,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if path.startswith(STATIC_PREFIXES):
             return self._serve_static(path)
+
+        if method in ("GET", "HEAD") and path.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")):
+            return self._send(Response(_TRANSPARENT_PNG if method == "GET" else b"", {"Content-Type": "image/png"}))
 
         endpoint = self._endpoint(path)
         token = _cookie_token(self.headers)
@@ -241,6 +252,9 @@ class Handler(BaseHTTPRequestHandler):
 
         with open(full, "rb") as f:
             data = f.read()
+        is_json = full.lower().endswith(".json")
+        if is_json and len(data) >= 2 and data[:2] == b"\x1f\x8b":
+            data = gzip.decompress(data)
         size = len(data)
         _log(200, f"{size}B")
         rng = self.headers.get("Range")
@@ -253,6 +267,8 @@ class Handler(BaseHTTPRequestHandler):
                 end = min(end, size - 1)
                 chunk = data[start:end + 1]
                 self.send_response(206)
+                if is_json:
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Length", str(len(chunk)))
@@ -261,6 +277,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
         self.send_response(200)
+        if is_json:
+            self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(size))
         self.end_headers()

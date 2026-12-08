@@ -64,6 +64,33 @@ def cash_shop_info(req: Request) -> Response:
     })
 
 
+@route("CashShopBuy")
+def cash_shop_buy(req: Request) -> Response:
+    try:
+        r = parse_request("CashShopBuy", req.body, key_of(req))
+    except Exception:
+        r = {}
+    try:
+        bundle = economy_dom.cash_shop_buy(
+            account_id_of(req),
+            int(r.get("GroupId") or 0),
+            list(r.get("BuyInfo") or []),
+        )
+    except ValueError as e:
+        print(f"[CashShopBuy] 失败: {e}")
+        return reply(
+            req,
+            "CashShopBuy",
+            {"RewardInfoBundle": economy_dom.empty_bundle(), "FirstAutoReviveSetCharInvenIndex": 0},
+            error_type=1,
+        )
+    return reply(
+        req,
+        "CashShopBuy",
+        {"RewardInfoBundle": bundle, "FirstAutoReviveSetCharInvenIndex": 0},
+    )
+
+
 @route("ChargeCostInfo")
 def charge_cost_info(req: Request) -> Response:
     from domain import events_daily as ed_dom

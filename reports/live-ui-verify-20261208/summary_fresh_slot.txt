@@ -1,0 +1,15 @@
+=== 服务端请求日志: D:\BD2SelfHost\server\logs\requests-20261208-185209.jsonl ===
+总响应: 49 | 独立端点: 45 | 失败(error_type!=0): 2
+命中端点: AchievementInfo, AllCharRefresh, Attendance, AttendanceInfo, BalanceVersionCheck, BatchRequest, CashMailInfo, ChargeCostInfo, DailyChallengeInfo, EquipInfo, EventMissionInfo, EventRewardHistory, EventScheduleInfo, FieldDeckInfo, FishingItemInfo, FishingTrapInfo, HuntDispatchInfo, HuntingGroundInfoList, IdCardRecovery, LifeHelperRewardInfo, LoginUser, MailHistoryInfo, MailInfo, MaintenanceInfo, MiniEventHubInfo, MissionInfo, MonsterHuntDeckInfo, MonsterInfo, NoticeInfo, PackEventBattleInfo, PackEventStoryInfo, PackPreviewInfo, PictorialBookInfo, PresetDelete, SaveTotalBattlePower, SaveUserPosition, ScheduleInfo, ServerInfo, ServerNowTime, StateCheckInfoJson, TodayQuestInfo, TutorialClear, UserContentsInfo, WaypointInfo, WaypointSave
+  [FAIL] BatchRequest error_type=batch[58items/0err] ts=2026-12-08T18:52:47
+  [FAIL] BatchRequest error_type=batch[5items/0err] ts=2026-12-08T18:53:13
+=== Unity /errors 累计: 7 条 ===
+  - #1 [Error] Invalid IP format. Expected format is host:port.
+  - #2 [Error] Msg : 튜토리얼 타겟 찾을 수 없음. tutorial:Content_Tutorial_68, markerId: {"m_Time":1.0,"findType":0,"fingerAnimType":0,"proceedType":2,"proceedDelaySec":1.0,"magicId":"1605"}
+  - #3 [Error] Stacktrace :   at TutorialManager+ὥὢὠὡὣὥὢὬὭὮὦ.MoveNext () [0x00098] in <42184da9394e401889e3b572d8f9f15b>:0 
+  - #4 [Error] Msg : 튜토리얼 타겟 찾을 수 없음. tutorial:Content_Tutorial_56, markerId: {"m_Time":0.9833333333333333,"findType":0,"fingerAnimType":0,"proceedType":0,"proceedDelaySec":1.0,"magicId":"1233"}
+  - #5 [Error] Stacktrace :   at TutorialManager+ὥὢὠὡὣὥὢὬὭὮὦ.MoveNext () [0x00098] in <42184da9394e401889e3b572d8f9f15b>:0 
+  - #6 [Error] Msg : 튜토리얼 타겟 찾을 수 없음. tutorial:Content_Tutorial_65, markerId: {"m_Time":1.1166666666666668,"findType":0,"fingerAnimType":0,"proceedType":0,"proceedDelaySec":0.0,"magicId":"601"}
+  - #7 [Error] Stacktrace :   at TutorialManager+ὥὢὠὡὣὥὢὬὭὮὦ.MoveNext () [0x00098] in <42184da9394e401889e3b572d8f9f15b>:0 
+=== Player.log 异常关键字: 1 行 ===
+  - [Neo] [Device] GetDeviceCountryIso failed. System.ArgumentException: Region ID 127 (0x007F) is not a supported region.

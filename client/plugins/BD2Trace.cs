@@ -223,9 +223,20 @@ namespace BD2Trace
                     if (dh != null)
                     {
                         try { var raw = dh.data; if (raw != null) bytes = raw.Length; } catch { }
-                        // 二进制资源（CDN）只记长度，不把乱码写进日志
-                        bool textish = url.IndexOf("dl.bd2.pmang.cloud", StringComparison.OrdinalIgnoreCase) < 0;
-                        if (textish && __instance.isDone && dh is DownloadHandlerBuffer) body = dh.text;
+                        // 二进制/CDN 大资源（官方 dl.bd2.pmang.cloud 或本地 /ServerData/、/GameData/）只记长度，避免 65MB catalog_alpha.json 卡死主线程
+                        bool isCdn = url.IndexOf("dl.bd2.pmang.cloud", StringComparison.OrdinalIgnoreCase) >= 0
+                            || url.IndexOf("/ServerData/", StringComparison.OrdinalIgnoreCase) >= 0
+                            || url.IndexOf("/GameData/", StringComparison.OrdinalIgnoreCase) >= 0
+                            || url.EndsWith(".bundle", StringComparison.OrdinalIgnoreCase)
+                            || url.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)
+                            || url.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
+                            || url.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase)
+                            || url.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
+                        if (!isCdn && __instance.isDone && dh is DownloadHandlerBuffer)
+                        {
+                            if (bytes >= 0 && bytes <= MaxBody) body = dh.text;
+                            else if (bytes > MaxBody) body = "(too large: " + bytes + " bytes)";
+                        }
                     }
                 }
                 catch { }
@@ -318,9 +329,10 @@ namespace BD2Trace
                     if (headers != null) sb.Append(",\"headers\":").Append(headers);
                     if (body != null)
                     {
-                        var b = Mask(body);
                         var truncated = false;
+                        var b = body;
                         if (b.Length > MaxBody) { b = b.Substring(0, MaxBody); truncated = true; }
+                        b = Mask(b);
                         sb.Append(",\"body_len\":").Append(b.Length);
                         if (truncated) sb.Append(",\"truncated\":true");
                         sb.Append(",\"body\":\"").Append(Esc(b)).Append("\"");

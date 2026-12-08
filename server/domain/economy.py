@@ -632,6 +632,38 @@ def shop_buy(account_id: int, buy_infos: list[dict]) -> tuple[dict, list[dict]]:
     return (bundle, shop_infos)
 
 
+def cash_shop_buy(account_id: int, group_id: int, buy_infos: list[dict]) -> dict:
+    """充值/点数/玩法商店购买：按 CashProductTable + RandomBoxTable 扣费并发放商品。"""
+    import live_ops
+    if not buy_infos:
+        return empty_bundle()
+    shop_free = bool(live_ops.get_overrides().get("shop_free", False))
+    gid = int(group_id or 0)
+    with UnitOfWork(account_id):
+        reward_entries: list[dict] = []
+        for bi in buy_infos:
+            pid = int(bi.get("ProductId") or bi.get("Id") or 0)
+            sg = int(bi.get("SaleGroup") or 0)
+            qty = max(1, int(bi.get("BuyCount") or bi.get("Count") or 1))
+            prod = gamedata.cash_product_row(gid, pid, sg)
+            if not prod:
+                continue
+            ptype = int(prod.get("PriceType") or 0)
+            pid_cost = int(prod.get("PriceId") or 0)
+            pcnt = int(prod.get("PriceCount") or 0)
+            if ptype > 1 and pcnt > 0 and not shop_free:
+                consume_currency(account_id, ptype, pcnt * qty, pid_cost)
+            rbox_id = int(prod.get("RandomboxId") or 0)
+            if rbox_id > 0:
+                reward_entries.extend(gamedata.open_random_box(rbox_id, qty))
+        bundle = (
+            grant_rewards(account_id, reward_entries, source=f"cash_shop_buy g={gid}")
+            if reward_entries
+            else empty_bundle()
+        )
+    return bundle
+
+
 def shop_sell(account_id: int, shop_id: int, sell_items: list[dict]) -> dict:
     """村镇商店出售：按 SellItemTable 扣减物品并返还金币。"""
     if not sell_items:
@@ -840,6 +872,8 @@ def equip_upgrade(account_id: int, equip_inven: int, *, target_level: int = 0,
         ggid = int(erow.get("GrowthGroupId") or 10)
         sub_gids = list(erow.get("SubOptionGroupId") or [])
         sub_opts = list(base.get("SubOption") or [])
+        rgroup = int(erow.get("RankGroupId") or 10)
+        cur_ranks = gamedata.normalize_equip_ranks(base.get("Rank") or [0, 0, 0], rgroup, sub_opt_count=len(sub_opts))
         cur_lv = int(base.get("Level") or 0)
         tries_limit = int(max_tries or 1)
         if tries_limit <= 0:
@@ -886,11 +920,15 @@ def equip_upgrade(account_id: int, equip_inven: int, *, target_level: int = 0,
                 result_type = 0  # UPGRADE_SUCCESS
                 if cur_lv in (3, 6, 9):
                     slot = (cur_lv // 3) - 1
+                    rolled = gamedata.roll_equip_ranks(rgroup, 3)
                     while len(sub_opts) <= slot and len(sub_opts) < len(sub_gids):
                         opt = gamedata.roll_equip_option(int(sub_gids[len(sub_opts)] or 0))
                         if not opt:
                             break
+                        sidx = len(sub_opts)
                         sub_opts.append(opt)
+                        if sidx < len(cur_ranks):
+                            cur_ranks[sidx] = rolled[sidx] if sidx < len(rolled) else 1
                 if target_level > 0 and cur_lv >= int(target_level):
                     result_type = 3  # UPGRADE_STOP_SUCCESS
                     break
@@ -899,6 +937,7 @@ def equip_upgrade(account_id: int, equip_inven: int, *, target_level: int = 0,
 
         base["Level"] = cur_lv
         base["SubOption"] = sub_opts
+        base["Rank"] = gamedata.normalize_equip_ranks(cur_ranks, rgroup, sub_opt_count=len(sub_opts))
         eq["BaseInfo"] = base
         eq = economy_repo.upsert_equip(account_id, eq)
         owner = _find_char(account_id, int(eq.get("UseChar") or 0))
@@ -923,7 +962,8 @@ def equip_smelting(account_id: int, equip_inven: int, *, max_tries: int = 1, tar
         erow = gamedata.equip_row(int(base.get("Id") or 0)) or {}
         grade_row = gamedata.equip_grade_row(int(erow.get("Grade") or 1)) or {}
         rgroup = int(erow.get("RankGroupId") or 10)
-        cur_ranks = list(base.get("Rank") or [1, 1, 1])
+        sub_count = len(base.get("SubOption") or [])
+        cur_ranks = gamedata.normalize_equip_ranks(base.get("Rank") or [0, 0, 0], rgroup, sub_opt_count=sub_count)
 
         tries = 0
         successes = 0
@@ -945,11 +985,12 @@ def equip_smelting(account_id: int, equip_inven: int, *, max_tries: int = 1, tar
                 result_type = 4
                 break
             tries += 1
-            new_ranks = gamedata.roll_equip_ranks(rgroup, max(3, len(cur_ranks)))
-            if sum(new_ranks) >= sum(cur_ranks):
+            rolled = gamedata.roll_equip_ranks(rgroup, max(3, len(cur_ranks)))
+            new_ranks = [rolled[i] if i < sub_count else 0 for i in range(max(3, len(cur_ranks)))]
+            if gamedata.equip_rank_score(rgroup, new_ranks) >= gamedata.equip_rank_score(rgroup, cur_ranks):
                 cur_ranks = new_ranks
                 successes += 1
-            if target_score > 0 and sum(cur_ranks) >= target_score:
+            if target_score > 0 and gamedata.equip_rank_score(rgroup, cur_ranks) >= target_score:
                 result_type = 3
                 break
 

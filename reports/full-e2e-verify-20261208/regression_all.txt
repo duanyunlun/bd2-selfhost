@@ -1,0 +1,536 @@
+
+=== SUITE: D:\BD2SelfHost\server\tools\verify_cat1_qol.py ===
+  OK  路由总量达 540 (>=403)
+[rewards] cat1_seed: 发放 {'ItemInfo': 12}
+
+[1] 装备快捷造强拆 / 主词条变更 / 品质提升 / 装备预设
+[rewards] equip_making 1 x1: 发放 {'EquipInfo': 1}
+  OK  EquipFromMakingToUpgrade 生成并保留装备 Inven=552133994
+  OK  EquipMainOptChange & EquipRankUpgradeBuy 修改装备词条与品质=[0, 0, 0]
+[rewards] equip_making 1 x1: 发放 {'EquipInfo': 1}
+[rewards] equip_break x1: 发放 {'ItemInfo': 1}
+[rewards] equip_break x1: 发放 {'ItemInfo': 1}
+  OK  EquipFromMakingToBreak & EquipFromUpgradeToBreak 强化后自动分解并返还粉尘
+[rewards] equip_making 1 x1: 发放 {'EquipInfo': 1}
+[rewards] equip_break x1: 发放 {'ItemInfo': 1}
+[rewards] equip_making 1 x1: 发放 {'EquipInfo': 1}
+[rewards] equip_break x1: 发放 {'ItemInfo': 1}
+  OK  EquipMakingToBreakAuto 批量制造强拆 2 件通过
+  OK  重登后 EquipPresetInfo/Save/NameChange 持久保留
+
+[2] 后台自动战斗 / 战报代码 / 重试与统计 / 狩猎派遣预览
+[rewards] bg_battle mode=1: 发放 {'ItemInfo': 1}
+  OK  BackgroundBattleRun/Status/Cancel 自动战斗结算并发奖
+  OK  战报码 / 断线续战 / 伤害统计 / 狩猎派遣预览 / TotalWar预设扩容通过
+
+[3] 无限抽预览 / 活动领奖历史 / 野外事件与雕像 / 图鉴 / 服装爆发
+[rewards] event_rw 100:1/5: 发放 {'ItemInfo': 1}
+[rewards] fe_spawn 200/5001: 发放 {'ItemInfo': 1}
+[rewards] statue 1: 发放 {'ItemInfo': 1}
+[rewards] pack_jam pack=1: 发放 {'ItemInfo': 1}
+  OK  核心杂项全通过（图鉴命中=14条, 活动奖励/雕像重登保留）
+
+[4] 天堂之路 / Live2D 交互录制 / 至臻换装 / 自动吃药 / 扩容 / 开箱
+[rewards] spine_rw 1/1/1: 发放 {'ItemInfo': 1}
+[UserPortraitChange] account=24 PortraitCostumeId -> 206
+[rewards] use_box type=9 id=1 x1: 发放 {'ItemInfo': 1}
+  OK  SkyWay 天堂之路进度与怪物组持久化通过
+  OK  Spine 交互录制/bytes往返(33==33)/改名/领奖持久保留
+  OK  至臻换装/自动吃药/背包扩容(InvenSlot=125)/派遣/开箱通过
+
+PASS: Category 1 全量 82 端点联动与持久化验证通过
+EXIT=0
+
+=== SUITE: D:\BD2SelfHost\server\tools\verify_singleplayer_batches.py ===
+  OK  路由总量达 540 (>=320)
+
+[Batch 1] 每日刷新/体力恢复 + 签到 + 活动代币兑换 + 活动剧情 + 每日剧情
+  OK  LoginUser 每日刷新补满 FreeHuntingAp=60
+  OK  ChargeCostInfo 返回实时体力时间
+[rewards] attendance day=20795: 发放 {'ItemInfo': 3}
+  OK  Attendance 签到领奖、同日幂等且重登保留 AttendanceTime
+[rewards] b1_ex_test: 发放 {'ItemInfo': 1}
+[rewards] event_exchange uid=1279 page=1: 发放 {'ItemInfo': 3}
+  OK  EventExchangeReward (Uid=1279) 兑换奖励并变更库存成功
+  OK  重登后 EventExchange 页码与已兑换计数持久保留
+[rewards] daily_story 1: 发放 {'ItemInfo': 1}
+  OK  重登后 PackEventStoryInfo 与 DailyStoryInfo 持久保留通关记录
+
+[Batch 2] 恶魔城 4塔 + 救赎之塔(肉鸽) + 魔兽追踪 + 末日之书
+  OK  EvilCastleInfo 返回非空 EvilCastleTotalInfo
+[rewards] evil_castle_clear stage=1: 发放 {'ItemInfo': 2}
+[rewards] evil_castle_daily: 发放 {'ItemInfo': 1}
+  OK  重登后恶魔城积分与每日领奖状态持久保留
+  OK  EvilCastleRogueLikeEnter 开局生成楼层与三选一
+  OK  RogueLike SelectReward 获得遗物
+  OK  RogueLike RoomEnter 状态流转成功
+[rewards] rl_quick lv=2 x1: 发放 {'ItemInfo': 1}
+  OK  RogueLike QuickBattle 结算黑曜石 Obsidian=150
+  OK  RogueLike Growth 消耗黑曜石升级局外天赋
+  OK  重登后救赎之塔遗物/局外强化/最高挑战层持久保留
+[rewards] rl_giveup floor=1: 发放 {'ItemInfo': 1}
+[rewards] rl_season_reward: 发放 {'ItemInfo': 1}
+[rewards] mh_quick lv=1: 发放 {'ItemInfo': 1}
+[rewards] mh_season mhid=79: 发放 {'ItemInfo': 3}
+  OK  重登后 MonsterHunt 等级推进与赛季领奖持久保留
+[rewards] total_war_daily: 发放 {'ItemInfo': 1}
+  OK  重登后 TotalWar 分数与每日领奖状态持久保留
+
+[Batch 3] 格鲁菲餐厅 + 约会 + 好感度 + 伙伴 + 我的小屋 + 形象/名片商店
+[rewards] b3_seed: 发放 {'ItemInfo': 3}
+[rewards] cafeteria_lvup 2: 发放 {'ItemInfo': 1}
+[rewards] cafeteria_cumulative: 发放 {'ItemInfo': 1}
+[rewards] cafeteria_regular [101]: 发放 {'ItemInfo': 1}
+[rewards] cafeteria_note [101]: 发放 {'ItemInfo': 1}
+  OK  重登后格鲁菲餐厅等级/设施/常客笔记持久保留
+[rewards] dating_ap_buy x1: 发放 {'ItemInfo': 1}
+[rewards] dating_ep 1/1: 发放 {'ItemInfo': 1}
+[rewards] dating_msg 1/1: 发放 {'ItemInfo': 1}
+  OK  重登后 Dating 约会剧情进度、消息选择与 AP 购买计数持久保留
+[rewards] friendship_counseling 501/3: 发放 {'ItemInfo': 1}
+[rewards] friendship_ep 67504/1: 发放 {'ItemInfo': 1}
+[rewards] char_partner step=2: 发放 {'ItemInfo': 1}
+  OK  重登后好感度等级/咨询会话/特别剧情与伙伴羁绊持久保留
+[rewards] myroom_shop_buy: 发放 {'ItemInfo': 1}
+[rewards] avatar_shop_buy: 发放 {'ItemInfo': 1}
+[rewards] avatar_motion_buy: 发放 {'ItemInfo': 1}
+[rewards] idcard_shop_buy: 发放 {'ItemInfo': 1}
+  OK  重登后小屋布局/扩容/预设/商店、形象商店与名片信息/商店全部持久保留
+
+PASS: Batch 1/2/3 单机玩法全链路验证通过
+EXIT=0
+
+=== SUITE: D:\BD2SelfHost\server\tools\verify_cat2_sidegames.py ===
+  OK  路由总量达 540 (>=539)
+
+[1] 钓鱼系统 (Fishing*) 全链路与重登持久化
+[rewards] fishing_catch fish=18: 发放 {'ItemInfo': 1}
+[rewards] fishing_catch fish=8: 发放 {'ItemInfo': 1}
+[rewards] fishing_trap: 发放 {'ItemInfo': 1}
+[rewards] fishing_trap: 发放 {'ItemInfo': 1}
+[rewards] fish_shop 1:1: 发放 {'ItemInfo': 1}
+[rewards] fish_sell: 发放 {'ItemInfo': 1}
+  OK  钓鱼开船/换皮/咬钩/自动钓/图鉴/鱼篓扩容/商店重登全部保留
+
+[2] 特殊地下城 (IbDungeon*) 全链路与重登持久化
+[rewards] ib_stage 1/1: 发放 {'ItemInfo': 1}
+  OK  IbDungeon 进本/买装/升级/保留槽/刷新/通关与卖装重登全部保留
+
+[3] 生活系统与生活动作 (Life* / LifeAction*) 全链路与重登持久化
+[rewards] life_gathering: 发放 {'ItemInfo': 1}
+[rewards] life_helper_rw: 发放 {'ItemInfo': 1}
+[rewards] life_cook 1: 发放 {'ItemInfo': 1}
+[rewards] life_craft 1: 发放 {'ItemInfo': 1}
+[rewards] life_shop 1:1: 发放 {'ItemInfo': 1}
+  OK  生活建造/采集/居民/助手/烹饪/工具升级 & 生活动作战斗/遗物强化锁定装备重登全部保留
+
+[4] 小游戏全集 + 拼图 + 烟花 + 战术宾果 + 广场奖励
+[rewards] fireworks g=2: 发放 {'ItemInfo': 1}
+[rewards] square_rw day=20795: 发放 {'ItemInfo': 1}
+[rewards] mg_bingo 1: 发放 {'ItemInfo': 1}
+[rewards] mg_board 1: 发放 {'ItemInfo': 1}
+[rewards] mg_roulette 1: 发放 {'ItemInfo': 1}
+[rewards] mg_puzzle 1: 发放 {'ItemInfo': 1}
+[rewards] mg_puzzle_word 1: 发放 {'ItemInfo': 1}
+[rewards] mg_puzzle 1: 发放 {'ItemInfo': 1}
+[rewards] mg_survival: 发放 {'ItemInfo': 1}
+[rewards] mg_hop 1/1: 发放 {'ItemInfo': 1}
+[rewards] mg_packman 1: 发放 {'ItemInfo': 1}
+[rewards] mg_field 1: 发放 {'ItemInfo': 1}
+[rewards] mg_run 1: 发放 {'ItemInfo': 1}
+[rewards] mg_sichuan 1: 发放 {'ItemInfo': 1}
+[rewards] mg_action m=1: 发放 {'ItemInfo': 1}
+[rewards] mg_defense lv=5: 发放 {'ItemInfo': 1}
+  OK  小游戏全集/拼图/烟花/战术宾果/广场奖励重登持久保留
+
+PASS: Category 2 全部 136 独立副玩法端点联动与持久化验证通过
+EXIT=0
+
+=== SUITE: D:\BD2SelfHost\server\tools\verify_phase3.py ===
+[0] 初始化测试槽位 account_id=24 DB=C:\Users\LIEKON~1\AppData\Local\Temp\bd2-phase3-eb6b9nb3\bd2.sqlite3 OPS=C:\Users\LIEKON~1\AppData\Local\Temp\bd2-phase3-eb6b9nb3\live_ops.json
+
+[1] Live-Ops 与 Admin 运营后台 HTTP 接口测试
+  OK  Admin /admin/ops/config 读取成功且 live_ops.json 自动落盘
+  OK  抽卡卡池目录完整并含服装/专武分类 (387 个)
+  OK  活动目录完整 (587 个)
+  OK  /admin/ops/events/meta 完整 (types=26, defs=1119, hubs=65)
+  OK  通行证目录完整 (150 个)
+  OK  活动 Id=0 自动顺号分配成功 -> Id=8802
+  OK  活动编辑 + orig_id 改键成功 (8802 -> 8803)
+  OK  EventHub 新增 Uid=901 成功
+  OK  Live-Ops 抽卡设置重启重载后还原
+  OK  上架卡池 Group 96 重载保留
+  OK  活动 Id=8801 重载保留且已删除活动彻底清除
+  OK  EventHub Uid=901 重载保留
+  OK  通行证 active_ids=[1,2] 重载保留
+  OK  GachaInfo 包含后台上架的 Group 96
+  OK  EventScheduleInfo 包含后台活动 8801
+  OK  EventHubInfo 下发后台上架的 Uid=901 (HubId=64)
+  OK  PassInfo 包含后台激活的通行证 [1,2]
+  OK  NoticeInfo 下发自定义公告 9501
+  OK  NoticeDetailInfo 返回 9501 详情
+
+[1B] 全品类邮件目录与多附件领奖持久化验证
+  OK  Admin HTML 已移除需重启直改区并保留重置存档与全品类邮件导航
+  OK  /admin/mail/catalog 返回 8 大分类: ['costume', 'equip', 'currency', 'material', 'food', 'box', 'cosmetic', 'other']
+  OK  邮件分类 costume 非空且含中文名 (193 项)
+  OK  邮件分类 equip 非空且含中文名 (1795 项)
+  OK  邮件分类 currency 非空且含中文名 (30 项)
+  OK  邮件分类 material 非空且含中文名 (542 项)
+  OK  邮件分类 food 非空且含中文名 (194 项)
+  OK  邮件分类 box 非空且含中文名 (2440 项)
+  OK  邮件分类 cosmetic 非空且含中文名 (3511 项)
+  OK  邮件分类 other 非空且含中文名 (728 项)
+[Mail] account=24 InvenIndex=552133984 title=全品类测试打包 items=[(11, 101, 1), (10, 940001, 1), (3, 0, 3000), (2, 0, 1500), (4, 0, 50000), (12, 0, 500), (20, 0, 250), (22, 0, 200), (39, 0, 1000), (8, 1000, 50), (5, 1001, 10), (9, 225001, 1), (45, 296, 1), (28, 1, 1), (49, 10001, 1), (47, 10001, 1)]
+  OK  多附件打包邮件投递成功 InvenIndex=552133984
+  OK  MailInfo 查收到刚投递的多附件邮件
+[rewards] mail open [552133984]: 发放 {'CharInfo': 1, 'CostumeInfo': 1, 'EquipInfo': 1, 'ItemInfo': 13, 'MyRoomTrophyInfo': 1}
+  OK  MailOpen 领取多附件成功返回 EquipInfo 与 MyRoomTrophyInfo
+  OK  重登后 LoginUser.UserInfo 准确持久化 7 种邮件货币增量
+  OK  重登后 CostumeInfo 包含邮件发放服装 101
+  OK  重登后 EquipInfo 包含邮件发放专武 940001
+  OK  重登后 ItemInfo 包含邮件发放抽卡券/料理/宝箱/名片
+  OK  非 3/4 UserDBInfo 货币不写入 ItemInfo（避免客户端重登双倍叠加）
+  OK  重登后 PrestigeSkinInfo 保留至臻皮肤 296
+  OK  重登后 MyRoomItemInfo 保留小屋奖杯 1
+  OK  重登后 AvatarInfo 保留形象外观 10001
+
+[1C] 功能开放节点控制与 ContentOpen 路由持久化验证
+  OK  /admin/ops/unlocks 返回全部 90 个节点 (got=90)
+[Mail] account=24 InvenIndex=552133996 title=解锁：核心入口 items=[(19, 41, 1), (19, 51, 1), (19, 61, 1)]
+  OK  功能开放邮件解锁投递成功 InvenIndex=552133996
+[rewards] mail open [552133996]: 发放 {'ItemInfo': 3}
+  OK  MailOpen 领取 3 张开放票券成功
+  OK  重登后 ItemInfo 包含 41/51/61 且带常驻 SENTINEL_EXPIRY
+  OK  重登后 41 已锁定移除，月卡 38 带正数未来 ExpiryTime=1799336923889
+  OK  全局强开 41/13003 生效、强锁 51 隐藏生效，且未污染存档 DB
+  OK  清空全局覆盖后存档原 51 自动还原、临时 13003 消失
+[rewards] ContentOpen type=1 ticket=42: 发放 {'ItemInfo': 1}
+  OK  ContentOpen(Type=1) 成功发放亲密度票券 42
+  OK  重登后 ContentOpen 发放的票券 42 持久留存
+
+[2] 抽卡系统持久化验证（服装池 + 专武池 + 保底 + 点数兑换 + 扣费）
+  OK  GachaSelectionSave 返回成功
+  OK  重登后 GachaSelectionInfo 保留自选服装 3501
+[rewards] gacha_exchange group=41 item=61402: 发放 {'CharInfo': 1, 'CostumeInfo': 1}
+  OK  GachaPointExchange (200点换UP 61402) 成功
+[rewards] gacha group=96 id=11000056 x10: 发放 {'CharInfo': 6, 'CostumeInfo': 7, 'ItemAutoUpgradeInfo': 3}
+  OK  服装池 10 连返回 10 点积分与 10 份奖励
+[rewards] gacha group=162 id=21000073 x10: 发放 {'EquipInfo': 10}
+  OK  专武池 10 连真实发放 10 件专武装备
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 5, 'CharInfo': 4, 'CostumeInfo': 5}
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 6, 'CostumeInfo': 4, 'CharInfo': 3}
+[rewards] 服装 64801 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 7, 'CharInfo': 2, 'CostumeInfo': 2}
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 9, 'CharInfo': 1, 'CostumeInfo': 1}
+[rewards] 服装 60101 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64801 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64801 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 7}
+[rewards] 服装 62601 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 60101 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 7, 'CharInfo': 1, 'CostumeInfo': 1}
+[rewards] 服装 60101 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64801 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 7, 'CostumeInfo': 1}
+[rewards] 服装 65001 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 65001 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 60101 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 6, 'CostumeInfo': 1}
+[rewards] 服装 60101 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62601 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 60101 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 7}
+[rewards] 服装 62601 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 1401 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 8}
+[rewards] 服装 1401 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62601 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64901 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62501 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64901 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 60101 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62501 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64801 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 2}
+[rewards] 服装 62601 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 60101 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64901 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 5, 'CharInfo': 1, 'CostumeInfo': 2}
+[rewards] 服装 62802 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 60101 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62802 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 60101 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 901 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62802 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 4}
+[rewards] 服装 64901 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62501 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 65001 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62801 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 6}
+[rewards] 服装 64801 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62802 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 65001 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62802 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64801 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 63001 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62801 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 3}
+[rewards] 服装 901 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62601 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 60101 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 1401 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62501 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 901 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64901 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64901 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 2}
+[rewards] 服装 62601 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 1401 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64901 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 63301 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 63301 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 63301 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 1301 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62801 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 2}
+[rewards] 服装 1401 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 63001 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64701 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64901 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 65001 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62501 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 4}
+[rewards] 服装 901 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 1401 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 1401 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 60102 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 63001 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 65001 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 60102 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 1401 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 2}
+  OK  重登后 Group 96 Point=200 TotalBuyCount=200
+  OK  重登后抽卡获得的服装与专武全部留存在正规表
+[rewards] gacha_powder group=96 x25: 发放 {'ItemInfo': 1}
+  OK  GachaPointManualExchange 兑换 25 希望粉末成功
+  OK  重登后 LoginUser.HopePowder=200 -> 225 (+25)
+  OK  GachaLog 持久化返回 21 条记录与多池统计
+[rewards] 服装 65001 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64801 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64901 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62802 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 3501 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 62801 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 64801 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 1301 已满破 Level=5/5，跳过多余重复
+[rewards] 服装 60101 已满破 Level=5/5，跳过多余重复
+[rewards] gacha group=96 id=11000056 x10: 发放 {'ItemAutoUpgradeInfo': 1}
+  OK  非免费模式 10 连准确扣减 10 张抽卡券 (50 -> 40)
+[GachaBuy] 失败: Not enough item (3, 0): need=2000, have=0
+  OK  非免费模式下无钻无券返回 errorType=1 (got=1)
+
+[3] 任务/狩猎场/碾压/路标/旅馆 持久化验证
+[rewards] pack_entry pack=1: 发放 {'ItemInfo': 1}
+[PackInGameInfo] 首次进入奖励: pack=1 -> [{'InvenIndex': 552133988, 'Id': 0, 'Type': 3, 'Count': 150}]
+[rewards] pack_buy(enter) pack=1: 发放 {'ItemInfo': 3, 'ItemAutoUpgradeInfo': 1}
+[PackInGameInfo] 补发卡带购买奖励: pack=1 -> [{'InvenIndex': 0, 'Id': 0, 'Type': 12, 'Count': 200}, {'InvenIndex': 0, 'Id': 0, 'Type': 4, 'Count': 2000}, {'InvenIndex': 552134056, 'Id': 21, 'Type': 19, 'Count': 1, 'ExpiryTime': 18446744073677151616}]
+[PackInGameInfo] 狩猎场: pack=1 current=1 highest=3 monsters=6
+[PackInGameInfo] state pack=1 mapId=0 pos=(0,0,0) clear=0 activeQuest=[1]
+  OK  QuestAccept 接取任务 112 成功
+[PackInGameInfo] 狩猎场: pack=1 current=1 highest=3 monsters=6
+[PackInGameInfo] state pack=1 mapId=0 pos=(0,0,0) clear=0 activeQuest=[1, 112]
+  OK  重登后 PackInGameInfo 保留任务 112
+  OK  QuestGiveUp 放弃任务 112 成功
+[PackInGameInfo] 狩猎场: pack=1 current=1 highest=3 monsters=6
+[PackInGameInfo] state pack=1 mapId=0 pos=(0,0,0) clear=0 activeQuest=[1]
+  OK  重登后任务 112 已清除
+  OK  QuestRetryBattleSkipSave 返回 True
+  OK  HuntingGroundEnter 进入狩猎场成功
+[HuntingGroundInfo] pack=1 current=3
+[HuntingGroundInfoList] packs=[1] -> 1 条 [(1, 3)]
+  OK  重登后 HuntingGroundInfo 保留难度 3 与 IsAuto=True
+  OK  重登后 HuntingGroundInfoList 同步保留
+[rewards] overwhelm pack1: 发放 {'ItemInfo': 1}
+  OK  Overwhelm 返回非空 RewardBundle
+  OK  重登后 WaypointInfo 保留 [101, 102]: [101, 102]
+  OK  InnOpen 成功并满血
+  OK  ReputationInfo 返回已初始化 Pack 声望
+  OK  FieldObjectInfo 正常
+  OK  PackDetailInfo 正常
+  OK  PackSubQuestClearInfo 正常
+  OK  TodayQuestInfo 正常
+
+[4] 角色招募/自动复活/天赋快捷栏/觉醒刻印/服装潜能 持久化验证
+  OK  CharScoutInfo 返回候选池 [50, 60, 70, 80, 90]
+[rewards] scout_test: 发放 {'ItemInfo': 1}
+[rewards] mercenary_scout npc=50 cos=501: 发放 {'CharInfo': 1, 'CostumeInfo': 1}
+  OK  CharSpecialScoutBuy 招募 id=50 成功
+  OK  CharSpecialScoutReset 刷新酒馆候选成功
+  OK  重登后 CharScoutInfo 保留已完成招募与刷新次数
+  OK  CharAutoReviveSet 成功
+  OK  重登后 LoginUser 保留 CanCharAutoRevive 状态
+  OK  DeckCharAutoRevive 复活阵亡队员成功
+  OK  CharHealing 成功
+[DeckInfo] slots=5 rebuilt=False invens=[553252080, 553252079, 553252078, 553252077, 553252076]
+  OK  重登后 DeckInfo.TalentSlotInfo=[10, 20, 30]
+  OK  重登后 CharAwakeInfo 保留觉醒与刻印1=Lv5: {'UniqueCharId': 1, 'ImprintSlot1Level': 5, 'IsAwake': True, 'OwnerIndex': 32000007}
+  OK  重登后 CostumeInfo 保留升级与潜能锁 77
+
+[5] 道具仓库/装备仓库/标记/扩容/商店收藏/PassBuy/CRUD对 持久化验证
+[rewards] test: 发放 {'EquipInfo': 1}
+  OK  重登后 ItemLock KeepFlag=1 持久化
+  OK  ItemStoragePut 存入仓库成功
+  OK  重登后背包该物品数量=0（无物品翻倍）
+  OK  重登后 ItemStorageInfo 持有 5 个 99901
+  OK  ItemStorageOut 取出后背包恢复 5 个 99901
+  OK  重登后 ItemDump 丢弃 2 个剩余 3 个
+  OK  重登后已存仓库装备不在背包表
+  OK  重登后 EquipStorageInfo 保留装备与 Mark='ATK': {'InvenIndex': 552134062, 'BaseInfo': {'Id': 10010, 'MainOption': [{'GroupId': 1010010, 'Id': 3}], 'Rank': [0, 0, 0]}, 'Mark': 'ATK'}
+  OK  EquipStorageOut 取回成功
+  OK  重登后装备取回且 Mark 已清除
+  OK  重登后扩容保留 EquipSlot=520 PresetSlot=7
+  OK  重登后 ShopInfo 保留商店收藏
+  OK  重登后 PassInfo 保留 Pass 1 豪华版与经验: {'Id': 1, 'Exp': 1000, 'ActivePremium1': True}
+  OK  重登后 BattleRecord / GuildNotice CRUD 持久化保留
+
+PASS: Phase 3 全部契约与持久化断言通过
+EXIT=0
+
+=== SUITE: D:\BD2SelfHost\server\tools\verify_contracts.py ===
+[1] 契约库与路由注册校验
+  OK  client_contracts.json 覆盖全部 699/699 个协议端点
+  OK  声明式路由 WaypointSave 已注册
+  OK  声明式路由 MonsterHuntDeckInfo 已注册
+  OK  声明式路由 MonsterHuntDeckSave 已注册
+  OK  声明式路由 ColosseumPresetInfo 已注册
+  OK  声明式路由 ColosseumPresetSave 已注册
+  OK  声明式路由 AvatarInfo 已注册
+  OK  声明式路由 AvatarSave 已注册
+
+[2] 契约兜底（non_null_submsgs 水合 + 禁伪造奖励 + 标量回填）
+  OK  MercenaryScout 兜底水合空 RewardInfoBundle 且不伪造道具: {'RewardInfoBundle': {}}
+  OK  BattleEndTest 契约兜底自动回填共享标量 BattleResult=123
+
+[3] 声明式 CRUD：分包隔离 / 槽位持久化 / 跨存档隔离 / 重启恢复
+  OK  WaypointSave/Info Pack1=[101, 102] Pack21=[]
+  OK  MonsterHuntDeckSave/Info 回放正确: [{'Team': 1, 'DeckInfo': [{'CharInvenIndex': 553252080, 'Position': 1, 'Sequence': 1}], 'BattlePower': 9999}]
+  OK  ColosseumPresetSave/Info 按 Slot 排序持久化: [{'PresetName': '角斗一队', 'Slot': 1}, {'PresetName': '魔兽二队', 'Slot': 2}]
+  OK  AvatarInfo 未保存时自动水合非空 AvatarUseInfo: {'AvatarUseInfo': {}}
+  OK  AvatarSave/Info 持久化 AvatarUseInfo={'UseCharId': 10, 'UseCostumeId': 101}
+  OK  模拟重启后声明式 CRUD 数据全部持久化恢复
+  OK  二号存档槽位与一号槽位声明式 CRUD 数据完全隔离
+
+契约驱动兜底与声明式 CRUD 验证全部通过。
+EXIT=0
+
+=== SUITE: D:\BD2SelfHost\server\tools\verify_remaining_routes.py ===
+[rewards] rem191_seed: 发放 {'ItemInfo': 31}
+
+[1] Auth / Meta / Batch / User Profile (17 endpoints)
+  OK  StateCheckInfoJson OK
+[UserNicknameChange] account=24 UserId -> TestNick_191
+[Batch] 请求 2 项 -> 回 2 项，失败 0
+[Batch] 请求 2 项 -> 回 2 项，失败 0
+  OK  Auth / Meta / Batch / BatchRequest / MasterTitle 持久化全部通过
+
+[2] Roster / Costume / Equip / Preset / Storage (14 endpoints)
+[rewards] equip_making 1 x1: 发放 {'EquipInfo': 1}
+[rewards] equip_making 1 x1: 发放 {'EquipInfo': 1}
+[rewards] equip_break x1: 发放 {'ItemInfo': 1}
+  OK  CharGrowth/CostumeAllRounder/EquipUpgrade/Batch/Smelting/Break/PresetDelete/Storage 通过
+
+[3] Battle / Field / Quest / Replay (22 endpoints)
+[ActiveMap] pack=1 map=1 cells=2 (add) total_maps=[1]
+[rewards] pack_event_story_replay 1/1: 发放 {'ItemInfo': 2}
+  OK  Battle(Start/Phase/Retry/Exit/Replay) + Field + Quest 21 接口全部通过
+
+[4] Shop / Gacha / Mail / Daily / Dispatch (14 endpoints)
+[rewards] cash_shop_buy g=400001: 发放 {'ItemInfo': 1}
+[rewards] gacha group=1 id=1 x1: 发放 {'ItemAutoUpgradeInfo': 1}
+[rewards] hunt_dispatch: 发放 {'ItemInfo': 2}
+[rewards] hunt_dispatch: 发放 {'ItemInfo': 2}
+  OK  Shop / GachaMultiBuy / Daily / FireWorks / NpcQuiz / HuntDispatch 13 接口通过
+
+[5] Endgame 30 接口 (EvilCastle / RogueLike / TotalWar / MH / Colosseum / GuildRaid)
+  OK  Endgame 全部剩余 43 个端点通过
+
+[6] Social / Cafeteria / MyRoom / IdCard / Spine (28 endpoints)
+[rewards] cafeteria_npc 1/1: 发放 {'ItemInfo': 1}
+[rewards] cafeteria_intro: 发放 {'ItemInfo': 1}
+[rewards] cafeteria_rare: 发放 {'ItemInfo': 1}
+[rewards] char_partner step=1: 发放 {'ItemInfo': 1}
+[rewards] myroom_shop_buy: 发放 {'ItemInfo': 1}
+  OK  Cafeteria / AvatarWishList / IdCard / Like / MyRoom / Spine 全部剩余接口通过
+
+[7] Sidegames (Fishing / Ib / Life / MiniGames / TacticsBingo)
+[rewards] life_sell: 发放 {'ItemInfo': 1}
+[rewards] mg_field_quick: 发放 {'ItemInfo': 1}
+[rewards] mg_run_quick: 发放 {'ItemInfo': 1}
+  OK  Fishing / IbDeck / Life / MiniGames / TacticsBingo 全部剩余接口通过
+
+[8] 路由覆盖率总审计
+  OK  服务端路由全覆盖 540/540 (未覆盖=[])
+
+PASS: 全部剩余路由及 540/540 路由全覆盖验证通过
+EXIT=0
+
+=== SUITE: D:\BD2SelfHost\server\tools\verify_admin_all.py ===
+
+[0] admin_ui.html 引用路径核对
+  OK  admin_ui.html 全部 36 条路径均在 admin.py 中定义 (missing=[])
+
+[1] 全部 15 个 GET 接口
+  OK  GET / 返回 HTML (104792 B)
+  OK  GET /admin 返回 HTML (104792 B)
+  OK  GET /admin/ 返回 HTML (104792 B)
+  OK  GET /admin/slots
+  OK  GET /admin/state
+  OK  GET /admin/summary
+  OK  GET /admin/accounts
+  OK  GET /admin/chars (1232)
+  OK  GET /admin/costumes (193)
+  OK  GET /admin/mail/catalog?category=meta (['costume', 'equip', 'currency', 'material', 'food', 'box', 'cosmetic', 'other'])
+  OK  GET /admin/mail/catalog 全 8 个分类正常返回
+  OK  GET /admin/ops/config
+  OK  GET /admin/ops/gacha/catalog
+  OK  GET /admin/ops/gacha/state
+  OK  GET /admin/ops/events/catalog
+  OK  GET /admin/ops/events/meta
+  OK  GET /admin/ops/passes/catalog
+  OK  GET /admin/ops/unlocks
+  OK  GET 未知路径返回 404
+
+[2] 存档槽位生命周期、保护锁、重置守卫与数值修改
+  OK  POST /admin/slots/create -> id=24
+  OK  POST /admin/slots/clone -> id=25
+  OK  POST /admin/slots/rename
+  OK  POST /admin/slots/protect=True
+  OK  受保护槽位删除被阻止
+  OK  POST /admin/slots/protect=False
+  OK  POST /admin/set_currency 即时更新资产
+  OK  POST /admin/set_level 更新等级=42
+  OK  POST /admin/grant_item 发放道具生效
+[Mail] account=25 InvenIndex=552133986 title=Admin审计邮件 items=[(3, 0, 500)]
+  OK  POST /admin/send_mail 投递邮件
+  OK  POST /admin/unlock_all 解锁 52 张卡带
+  OK  POST /admin/reset_save 守卫与正常重置全部通过
+  OK  POST /admin/slots/switch, /admin/switch_account(含404), /admin/slots/delete 通过
+
+[3] 全部 17 个 /admin/ops/* Live-Ops 运营端点
+  OK  POST /admin/ops/gacha/config
+  OK  POST /admin/ops/gacha/banner/upsert & delete
+  OK  POST /admin/ops/gacha/state/reset (set_point & reset_pity)
+  OK  POST /admin/ops/events/upsert & delete
+  OK  POST /admin/ops/events/hub/upsert & delete
+  OK  POST /admin/ops/passes/save
+  OK  POST /admin/ops/notices/mode & upsert & delete
+  OK  POST /admin/ops/overrides
+[Mail] account=7 InvenIndex=552134001 title=解锁：解锁券 items=[(19, 19, 1)]
+  OK  POST /admin/ops/unlocks/{account(直改+邮件),global,preset}
+  OK  重连 SQLite 与重载 live_ops.json 后全部配置持久化保留
+
+PASS: Admin 后台 45 个 HTTP 端点与 UI 路径一致性全部验证通过
+EXIT=0
+

@@ -166,19 +166,24 @@ def project_costume_info(account_id: int) -> dict:
 def project_item_info(account_id: int) -> dict:
     import live_ops
     items = economy_repo.list_items(account_id)
+    # FreeJewelry(3), Gold(4), Jewelry(2), Catalyst(12), Mileage(20) live solely in UserDBInfo;
+    # emitting them in ItemInfo causes the Unity client to double-count currencies at login.
+    profile_owned_types = {2, 3, 4, 12, 20}
     co = live_ops.get_content_open_config()
     lock_set = {int(x) for x in (co.get("force_lock_tickets") or []) if int(x) > 0}
     open_set = {int(x) for x in (co.get("force_open_tickets") or []) if int(x) > 0}
     if co.get("unlock_all_features"):
         open_set.update(gamedata.content_open_preset_tickets("all_permanent"))
     if not lock_set and not open_set:
-        return {"ItemInfo": items}
+        return {"ItemInfo": [it for it in items if int(it.get("Type") or 0) not in profile_owned_types]}
 
     effective_lock = lock_set - open_set
     filtered: list[dict] = []
     present_tickets: set[int] = set()
     for it in items:
         t = int(it.get("Type") or 0)
+        if t in profile_owned_types:
+            continue
         iid = int(it.get("Id") or 0)
         if t == 19:
             if iid in effective_lock:
@@ -195,7 +200,20 @@ def project_item_info(account_id: int) -> dict:
 
 
 def project_equip_info(account_id: int) -> dict:
-    return {"EquipInfo": economy_repo.list_equips(account_id)}
+    out: list[dict] = []
+    for eq in economy_repo.list_equips(account_id):
+        eq_copy = dict(eq)
+        base = dict(eq_copy.get("BaseInfo") or {})
+        eid = int(base.get("Id") or 0)
+        erow = gamedata.equip_row(eid) or {}
+        base["Rank"] = gamedata.normalize_equip_ranks(
+            base.get("Rank") or [0, 0, 0],
+            int(erow.get("RankGroupId") or 0),
+            sub_opt_count=len(base.get("SubOption") or []),
+        )
+        eq_copy["BaseInfo"] = base
+        out.append(eq_copy)
+    return {"EquipInfo": out}
 
 
 def project_deck_info(account_id: int) -> dict:
