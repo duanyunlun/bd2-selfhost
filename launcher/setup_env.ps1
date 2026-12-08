@@ -6,18 +6,20 @@ param(
   [ValidateSet('check', 'init')]
   [string]$Action = 'check',
   [string]$GameDir = '',
-  [string]$PythonExe = ''
+  [string]$PythonExe = '',
+  [string]$UserProfile = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $RootDir = Split-Path -Parent $PSScriptRoot
 . (Join-Path $RootDir 'client\env_config.ps1')
 
+$ActualProfile = if ($UserProfile) { $UserProfile } else { $env:USERPROFILE }
 $PsExe     = Get-BD2PsExe
 $GameDir   = Get-BD2GameDir -Explicit $GameDir
 $PythonExe = Get-BD2PythonExe -Explicit $PythonExe
 $CertPem   = Join-Path $RootDir 'server\cert\server.pem'
-$LlGame    = Join-Path $env:USERPROFILE 'AppData\LocalLow\Gamfs\BrownDust II'
+$LlGame    = Join-Path $ActualProfile 'AppData\LocalLow\Gamfs\BrownDust II'
 $StateRoot = Join-Path $RootDir 'client\state'
 $OrigBak   = Join-Path $RootDir 'backups\original-managed\Assembly-CSharp.dll'
 $HostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
@@ -52,7 +54,7 @@ function Get-EnvironmentReport {
   $pyOk = $false
   if ($PythonExe -and (Test-Path $PythonExe)) {
     try {
-      $verOut = (& $PythonExe -c "import sys; print('%d.%d.%d' % sys.version_info[:3]); print(int(sys.version_info >= (3,10)))" 2>$null)
+      $verOut = (& $PythonExe -c "import sys; print('%d.%d.%d' % sys.version_info[:3]); import Crypto.Cipher.AES; print(int(sys.version_info >= (3,10)))" 2>$null)
       if ($verOut) {
         $lines = @($verOut)
         if ($lines.Count -ge 1) { $pyVersion = $lines[0].Trim() }
@@ -168,7 +170,7 @@ $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 
 if ($needAdmin -and -not $isAdmin) {
   Write-Host '需要管理员权限完成环境初始化（安装本地证书 / 调整目录完整性），正在提权...'
-  $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Action', 'init', '-GameDir', "`"$GameDir`"")
+  $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Action', 'init', '-GameDir', "`"$GameDir`"", '-UserProfile', "`"$ActualProfile`"")
   if ($PythonExe) { $argv += @('-PythonExe', "`"$PythonExe`"") }
   $proc = Start-Process -FilePath $PsExe -Verb RunAs -ArgumentList $argv -WorkingDirectory $RootDir -Wait -PassThru
   if ($proc.ExitCode -ne 0) {
@@ -178,9 +180,9 @@ if ($needAdmin -and -not $isAdmin) {
   exit 0
 }
 
-# 1) 备份原版 DLL（如果尚未备份且当前为官方原版）
+# 1) 备份原版 DLL（如果尚未备份且当前并非自建服补丁态）
 $dllPath = Join-Path $GameDir 'BrownDust II_Data\Managed\Assembly-CSharp.dll'
-if (-not (Test-Path $OrigBak) -and $rep.game_dir.dll_hash -eq $Hashes.official) {
+if (-not (Test-Path $OrigBak) -and $rep.game_dir.dll_hash -and ($rep.game_dir.dll_hash -ne $Hashes.patched)) {
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OrigBak) | Out-Null
   Copy-Item $dllPath $OrigBak -Force
   Write-Host ("[OK] 已自动备份官方原版 DLL -> {0}" -f $OrigBak)

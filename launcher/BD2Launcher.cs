@@ -1302,32 +1302,78 @@ namespace BD2Launcher
             }
         }
 
-        // Returns: 0 = proceed directly, 1 = user wants auto-init, -1 = cancel
+        private string PromptPickGameDirOnUi()
+        {
+            while (true)
+            {
+                using (System.Windows.Forms.FolderBrowserDialog dlg = new System.Windows.Forms.FolderBrowserDialog())
+                {
+                    dlg.Description = "请选择棕色尘埃2游戏安装目录（含 BrownDust II.exe）";
+                    if (_env != null && !string.IsNullOrEmpty(_env.GameDir) && Directory.Exists(_env.GameDir))
+                    {
+                        dlg.SelectedPath = _env.GameDir;
+                    }
+                    if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK)
+                    {
+                        return null;
+                    }
+                    string picked = (dlg.SelectedPath ?? "").Trim();
+                    if (!string.IsNullOrEmpty(picked) && File.Exists(Path.Combine(picked, "BrownDust II.exe")))
+                    {
+                        string py = (_env != null && _env.PythonExe != null) ? _env.PythonExe : "";
+                        bool skip = (_env != null) && _env.SkipHotfixSync;
+                        Backend.SaveLocalConfig(_rootDir, picked, py, skip);
+                        if (_env != null)
+                        {
+                            _env.GameDir = picked;
+                            _env.GameDirOk = true;
+                        }
+                        AppendLog("已选择游戏目录: " + picked);
+                        return picked;
+                    }
+                    MessageBoxResult retry = MessageBox.Show(
+                        this,
+                        "所选目录中未找到 BrownDust II.exe：\n" + picked + "\n\n请重新选择包含 BrownDust II.exe 的游戏安装目录。",
+                        "目录无效",
+                        MessageBoxButton.OKCancel,
+                        MessageBoxImage.Warning);
+                    if (retry != MessageBoxResult.OK) return null;
+                }
+            }
+        }
+
+        // Returns: 0 = proceed directly, 1 = user wants auto-init, 2 = game dir changed (re-query env), -1 = cancel
         private int PromptEnvironmentBeforePrivateLaunch()
         {
+            bool pickedDir = false;
             if (!_env.GameDirOk)
             {
-                MessageBox.Show(this, "未找到 BrownDust II.exe！\n请在「环境自检与设置」中选择你的棕色尘埃2游戏安装目录。", "缺少游戏目录", MessageBoxButton.OK, MessageBoxImage.Warning);
-                OnOpenSettings();
-                return -1;
+                string picked = PromptPickGameDirOnUi();
+                if (string.IsNullOrEmpty(picked)) return -1;
+                pickedDir = true;
             }
+            if (pickedDir) return 2;
             if (!_env.AllReady)
             {
-                string issues = "";
-                if (!_env.PythonOk) issues += "\n· 未检测到 Python 3.10+ 运行时";
-                if (!_env.CertOk) issues += "\n· 本地 HTTPS 证书尚未信任";
-                if (!_env.StateJunctionOk) issues += "\n· 官服/自建服存档目录尚未隔离";
-                if (!_env.IntegrityOk) issues += "\n· 游戏目录完整性级别需设为 Medium";
-                if (!_env.HostsOk) issues += "\n· hosts 文件存在残留本机重定向";
-
+                if (!_env.PythonOk)
+                {
+                    MessageBox.Show(
+                        this,
+                        "未检测到可用的内置 Python 3.10+ 运行时（含 pycryptodome）。\n请使用完整打包版，或在「环境自检与设置」中指定 Python 路径。",
+                        "缺少 Python 运行时",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    OnOpenSettings();
+                    return -1;
+                }
                 MessageBoxResult r = MessageBox.Show(
                     this,
-                    "检测到当前电脑尚未完成首次环境初始化：" + issues + "\n\n是否立即运行「一键初始化」（会按需请求管理员权限）？",
-                    "首次使用初始化提示",
-                    MessageBoxButton.YesNoCancel,
+                    "首次在当前电脑运行需要自动完成环境配置（安装本地证书与隔离存档，系统弹出管理员授权请点「是」），完成后将自动启动游戏。\n\n是否立即开始？",
+                    "首次运行环境准备",
+                    MessageBoxButton.YesNo,
                     MessageBoxImage.Question);
-                if (r == MessageBoxResult.Cancel) return -1;
                 if (r == MessageBoxResult.Yes) return 1;
+                return -1;
             }
             return 0;
         }
@@ -1346,6 +1392,16 @@ namespace BD2Launcher
 
                 int promptChoice = 0;
                 Dispatcher.Invoke(new Action(delegate { promptChoice = PromptEnvironmentBeforePrivateLaunch(); }));
+                if (promptChoice == 2)
+                {
+                    LauncherEnv afterPick = Backend.QueryEnv(_rootDir, _psExe);
+                    Dispatcher.Invoke(new Action(delegate
+                    {
+                        _env = afterPick;
+                        ApplyEnvToUi(afterPick);
+                        promptChoice = PromptEnvironmentBeforePrivateLaunch();
+                    }));
+                }
                 if (promptChoice < 0)
                 {
                     SetBusy(false, "就绪");
@@ -1408,9 +1464,8 @@ namespace BD2Launcher
             if (_busy) return;
             if (_env != null && !_env.GameDirOk)
             {
-                MessageBox.Show(this, "未找到 BrownDust II.exe，请先在「环境自检与设置」选择游戏目录。", "缺少游戏目录", MessageBoxButton.OK, MessageBoxImage.Warning);
-                OnOpenSettings();
-                return;
+                string picked = PromptPickGameDirOnUi();
+                if (string.IsNullOrEmpty(picked)) return;
             }
             SetBusy(true, "正在还原官方原版并启动官服客户端...");
             AppendLog("=== 开始启动官服客户端 ===");

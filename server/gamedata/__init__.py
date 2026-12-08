@@ -12,8 +12,9 @@ import os
 import random
 import threading
 
-COMMON_TABLE_DIR = r"D:\BD2SelfHost\analysis\export\common"
-EXPORT_ROOT = os.path.dirname(COMMON_TABLE_DIR)
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+EXPORT_ROOT = os.environ.get("BD2_EXPORT_DIR") or os.path.join(_REPO_ROOT, "analysis", "export")
+COMMON_TABLE_DIR = os.path.join(EXPORT_ROOT, "common")
 CHAR_NAMES_TSV = os.path.join(
     os.path.expanduser("~"), "AppData", "LocalLow", "Gamfs", "BrownDust II", "bd2_offline", "char_names.tsv"
 )

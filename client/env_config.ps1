@@ -78,16 +78,47 @@ function Find-BD2GameDir {
     } catch { }
   }
 
-  $driveLetters = @('C', 'D', 'E', 'F', 'G')
-  foreach ($d in $driveLetters) {
-    $root = ($d + ':\')
-    if (-not (Test-Path $root)) { continue }
+  # Check Windows Uninstall registry entries for Neowiz / BrownDust2 / Steam installs
+  $regRoots = @(
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+  )
+  foreach ($rp in $regRoots) {
+    try {
+      $hits = Get-ItemProperty -Path $rp -ErrorAction SilentlyContinue |
+        Where-Object { ($_.DisplayName -match 'Brown\s*Dust|棕色尘埃|Neowiz') -or ($_.InstallLocation -match 'BrownDust') }
+      foreach ($hit in $hits) {
+        $loc = [string]$hit.InstallLocation
+        if ($loc) {
+          $loc = $loc.Trim().Trim('"')
+          if (Test-BD2GameDirValid $loc) { return $loc }
+          $sub1 = Join-Path $loc 'BrownDust2_10000002'
+          if (Test-BD2GameDirValid $sub1) { return $sub1 }
+        }
+        $ico = [string]$hit.DisplayIcon
+        if ($ico -and ($ico -match '^"?([^",]+BrownDust II\.exe)')) {
+          $dirFromIco = Split-Path -Parent $Matches[1]
+          if (Test-BD2GameDirValid $dirFromIco) { return $dirFromIco }
+        }
+      }
+    } catch { }
+  }
+
+  $drives = @([System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady })
+  if ($drives.Count -eq 0) {
+    $drives = @('C:\', 'D:\', 'E:\', 'F:\', 'G:\') | Where-Object { Test-Path $_ } | ForEach-Object { [pscustomobject]@{ Name = $_ } }
+  }
+  foreach ($drv in $drives) {
+    $root = $drv.Name
     $candidates = @(
       (Join-Path $root 'Neowiz\Browndust2\BrownDust2_10000002'),
       (Join-Path $root 'Neowiz\Browndust2\BrownDust2'),
       (Join-Path $root 'Games\BrownDust2\BrownDust2_10000002'),
       (Join-Path $root 'Games\BrownDust II'),
       (Join-Path $root 'BrownDust2\BrownDust2_10000002'),
+      (Join-Path $root 'Program Files\Neowiz\Browndust2\BrownDust2_10000002'),
+      (Join-Path $root 'Program Files (x86)\Neowiz\Browndust2\BrownDust2_10000002'),
       (Join-Path $root 'Program Files (x86)\Steam\steamapps\common\BrownDust2'),
       (Join-Path $root 'SteamLibrary\steamapps\common\BrownDust2')
     )

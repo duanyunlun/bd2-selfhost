@@ -15,7 +15,8 @@ from __future__ import annotations
 import json
 import os
 
-EXPORT = r"D:\BD2SelfHost\analysis\export"
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EXPORT = os.environ.get("BD2_EXPORT_DIR") or os.path.join(_REPO_ROOT, "analysis", "export")
 
 
 def current_pack() -> int:

@@ -40,7 +40,7 @@ function Get-Hash8([string]$p) {
 }
 
 $curHash = Get-Hash8 $dll
-if (-not (Test-Path $orig) -and ($curHash -eq $officialH8)) {
+if (-not (Test-Path $orig) -and $curHash -and ($curHash -ne $expectPatch)) {
   New-Item -ItemType Directory -Force -Path (Split-Path $orig) | Out-Null
   Copy-Item $dll $orig -Force
   Write-Host "  已自动备份原版 Assembly-CSharp.dll -> $orig"
@@ -68,7 +68,7 @@ if ($curHash -eq $expectPatch) {
     Write-Host "  -> $p"
     $patchArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $path)
     if ($p -eq 'patch_only_neon.ps1') {
-      $patchArgs += @('-GameDir', $game, '-Original', $orig)
+      $patchArgs += @('-GameDir', $game, '-Original', $orig, '-Dnlib', $dnlibNet45)
     } else {
       $patchArgs += @('-Dll', $dll, '-Dnlib', $dnlibNet45)
     }
@@ -93,15 +93,17 @@ if ($curHash -eq $expectPatch) {
 }
 
 Write-Host '=== 2) 确保 BepInEx + 插件集合就位 ==='
+$bepBase = Join-Path $Root 'client\bepinex-base'
 foreach ($n in 'winhttp.dll','doorstop_config.ini','.doorstop_version','changelog.txt','BepInEx') {
   $dstP = Join-Path $game $n
   $srcP = Join-Path $bepBak $n
+  if (-not (Test-Path $srcP)) { $srcP = Join-Path $bepBase $n }
   if (-not (Test-Path $dstP)) {
     if (Test-Path $srcP) {
       Copy-Item $srcP $dstP -Recurse -Force
-      Write-Host "  恢复 $n"
+      Write-Host "  安装 $n"
     } else {
-      Write-Host "  [!] 缺少备份 $n（请从 backups\bepinex 恢复）"
+      Write-Host "  [!] 缺少备份 $n（请检查 backups\bepinex 或 client\bepinex-base）"
     }
   }
 }

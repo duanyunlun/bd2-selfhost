@@ -18,7 +18,8 @@ import os
 
 NAMES_TSV = os.path.join(os.path.expanduser("~"), "AppData", "LocalLow", "Gamfs",
                          "BrownDust II", "bd2_offline", "char_names.tsv")
-QUEST_TABLE_DIR = r"D:\BD2SelfHost\analysis\export\common"
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+QUEST_TABLE_DIR = os.path.join(os.environ.get("BD2_EXPORT_DIR") or os.path.join(_REPO_ROOT, "analysis", "export"), "common")
 SENTINEL = 18446744073677151616
 
 # 用 ObjectId 记录进度（而不是 Value）的任务条件类型（见 Define_QuestConditionType）

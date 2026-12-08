@@ -1,4 +1,4 @@
-# 只打 [4b]：跳过 Neon 平台登录，IntroUI 直接 SendMaintenanceInfo(true)
+﻿# 只打 [4b]：跳过 Neon 平台登录，IntroUI 直接 SendMaintenanceInfo(true)
 #
 #   pwsh tools\patch_only_neon.ps1            # 打补丁（从 BD2_original_managed 读原始 DLL）
 #   pwsh tools\patch_only_neon.ps1 -Restore   # 还原
@@ -8,14 +8,21 @@
 # 其余 4 个文件一律不动（Neon DLL 都不需要改）。
 param(
     [string]$GameDir = "D:\Neowiz\Browndust2\BrownDust2_10000002",
-    [string]$Original = "D:\BD2SelfHost\backups\original-managed\Assembly-CSharp.dll",
+    [string]$Original = "",
+    [string]$Dnlib = "",
     [switch]$Restore,
     [switch]$Verify
 )
 $ErrorActionPreference = "Stop"
 
+$_repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+if (-not $Original) { $Original = Join-Path $_repoRoot "backups\original-managed\Assembly-CSharp.dll" }
+if (-not $Dnlib) {
+    $Dnlib = Join-Path $_repoRoot "tools\bin\dnlib\lib\net45\dnlib.dll"
+    if (-not (Test-Path $Dnlib)) { $Dnlib = Join-Path $_repoRoot "tools\bin\dnlib\lib\net6.0\dnlib.dll" }
+}
 $dll = Join-Path $GameDir "BrownDust II_Data\Managed\Assembly-CSharp.dll"
-$dnlib = "D:\BD2SelfHost\tools\bin\dnlib\lib\net6.0\dnlib.dll"
+$dnlib = $Dnlib
 
 if (-not (Test-Path $Original)) { throw "找不到原始 DLL: $Original" }
 if (-not (Test-Path $dnlib)) { throw "找不到 dnlib: $dnlib" }

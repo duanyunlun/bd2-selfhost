@@ -31,6 +31,8 @@ client/plugins/**/*.disabled2
 # ---- 启动器本地配置与验证产物 ----
 launcher/config.json
 reports/launcher-verify-*/
+dist/
+runtime/
 
 # ---- 通用 ----
 *.log

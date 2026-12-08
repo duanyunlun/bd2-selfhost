@@ -46,13 +46,14 @@ $needRestore = @()
 foreach ($f in $m.files) {
   $dst = Join-Path $game $f.path
   $src = Join-Path $backup (Split-Path $f.path -Leaf)
+  $expectHash = if (Test-Path $src) { HashOf $src } else { $f.sha256.ToUpper() }
   if (-not (Test-Path $dst)) {
     Write-Host ("  [缺失] {0}" -f $f.path)
     $needRestore += $f
     continue
   }
   $h = HashOf $dst
-  if ($h -eq $f.sha256.ToUpper()) {
+  if ($h -eq $expectHash) {
     Write-Host ("  [原版] {0}" -f $f.path)
   } else {
     Write-Host ("  [已改] {0}  ({1})" -f $f.path, $h.Substring(0,8))
@@ -101,15 +102,23 @@ if ($needRestore.Count -gt 0) {
   Write-Host "`n=== 还原文件 ==="
   foreach ($f in $needRestore) {
     $dst = Join-Path $game $f.path
-    $src = Join-Path $backup (Split-Path $f.path -Leaf)
-    if (-not (Test-Path $src)) { throw "备份缺失: $src" }
+    $leaf = Split-Path $f.path -Leaf
+    $src = Join-Path $backup $leaf
+    $expectHash = if (Test-Path $src) { HashOf $src } else { $f.sha256.ToUpper() }
+    if (-not (Test-Path $src)) {
+      if ($leaf -ne 'Assembly-CSharp.dll') {
+        Write-Host ("  [跳过] {0} 无备份（未曾修改，保留当前官服文件）" -f $f.path)
+        continue
+      }
+      throw "备份缺失: $src"
+    }
     $dir = Split-Path $dst -Parent
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
     if (Test-Path $dst) { Set-ItemProperty $dst -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue }
     Copy-Item $src $dst -Force
     Set-ItemProperty $dst -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue
     $h = HashOf $dst
-    $ok = $h -eq $f.sha256.ToUpper()
+    $ok = $h -eq $expectHash
     Write-Host ("  {0} {1}  -> {2}" -f $(if($ok){'OK'}else{'!!'}), $f.path, $h.Substring(0,8))
     if (-not $ok) { throw "还原后哈希不符: $dst" }
   }
@@ -148,9 +157,13 @@ Write-Host "`n=== 复验 ==="
 $allOk = $true
 foreach ($f in $m.files) {
   $dst = Join-Path $game $f.path
+  $leaf = Split-Path $f.path -Leaf
+  $src = Join-Path $backup $leaf
+  if (-not (Test-Path $src) -and ($leaf -ne 'Assembly-CSharp.dll')) { continue }
+  $expectHash = if (Test-Path $src) { HashOf $src } else { $f.sha256.ToUpper() }
   if (-not (Test-Path $dst)) { Write-Host ("  [缺失] {0}" -f $f.path); $allOk = $false; continue }
   $h = HashOf $dst
-  if ($h -ne $f.sha256.ToUpper()) { Write-Host ("  [!!] {0} {1}" -f $f.path, $h.Substring(0,8)); $allOk = $false }
+  if ($h -ne $expectHash) { Write-Host ("  [!!] {0} {1}" -f $f.path, $h.Substring(0,8)); $allOk = $false }
 }
 foreach ($a in $m.injected_artifacts) {
   $p = Join-Path $game $a.path

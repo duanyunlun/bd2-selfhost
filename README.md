@@ -4,7 +4,14 @@
 
 ## 极简上手（推荐给不懂代码的朋友）
 
-只需直接运行根目录下的图形化启动器 **`BD2Launcher.exe`**（或点击界面内「创建桌面快捷方式」），即可完成全部操作：
+### 方式一：单文件即玩包 / 绿色免安装包（内置 Python，零环境依赖）
+直接把打包好的 **`dist\BD2SelfHost-单文件版.exe`** 或 **`dist\BD2SelfHost-绿色免安装版.zip`** 发给朋友，无需安装 Python 或任何运行库：
+1. **单文件版**：双击 `BD2SelfHost-单文件版.exe`，首次运行会自动释放独立环境到 `%LocalAppData%\BD2SelfHost\app` 并弹出启动器。
+2. **绿色免安装版**：解压任意目录后双击 `BD2Launcher.exe`。
+3. 如未自动识别到游戏目录，点一次「打开自建服客户端」时会自动弹窗选择包含 `BrownDust II.exe` 的文件夹，随后一键完成证书信任与双模式存档隔离（弹出管理员授权请点「是」）并进入游戏。
+
+### 方式二：在本仓库直接运行
+直接运行根目录下的图形化启动器 **`BD2Launcher.exe`**（或点击界面内「创建桌面快捷方式」），即可完成全部操作：
 
 1. **环境自检与一键初始化**（首次换新电脑时执行一次）：在启动器点 **「环境自检与设置」->「一键初始化 / 修复环境」**，自动识别游戏路径、导入本地证书、建立双模式存档隔离、修正目录权限。
 2. **三大核心按钮**：
@@ -12,10 +19,11 @@
    - **打开官服客户端**：自动还原原版官方 DLL 并切回官服存档，不影响官服更新与登录。
    - **服务端管理后台**：自动启动服务端并在浏览器打开 `http://127.0.0.1:8899/admin`（改存档/发邮件/调抽卡/开活动/解锁全卡带）。
 
-如需重新编译启动器可执行文件：
+如需重新编译启动器或重新生成朋友发行包：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File launcher\build.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File launcher\build.ps1          # 仅编译 BD2Launcher.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File launcher\build_release.ps1  # 生成单文件 EXE 与免安装 ZIP
 ```
 
 ---

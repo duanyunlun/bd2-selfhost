@@ -95,17 +95,29 @@ def _resolve_cdn_root() -> str:
             with open(SERVER_JSON, encoding="utf-8") as f:
                 rd = str(((json.load(f) or {}).get("cdn") or {}).get("root_dir") or "").strip()
             if rd:
-                return rd
+                return rd if os.path.isabs(rd) else os.path.normpath(os.path.join(SERVER_DIR, rd))
         except Exception:
             pass
-    return r"D:\BD2CDN"
+    return os.path.join(SERVER_DIR, "cdn") if os.path.isdir(os.path.join(SERVER_DIR, "cdn")) else r"D:\BD2CDN"
+
+
+def _find_official_bundle_cache(game_dir: str) -> str:
+    drv = os.path.splitdrive(game_dir)[0]
+    if drv:
+        cand = os.path.join(drv + os.sep, "Gamfs_BrownDust II")
+        if os.path.isdir(cand):
+            return cand
+    for letter in ("D", "C", "E", "F", "G"):
+        cand = f"{letter}:\\Gamfs_BrownDust II"
+        if os.path.isdir(cand):
+            return cand
+    return r"D:\Gamfs_BrownDust II"
 
 
 GAME_DIR = _resolve_game_dir()
 GAME_DLL = os.path.join(GAME_DIR, "BrownDust II_Data", "Managed", "Assembly-CSharp.dll")
 TRACE_ROOT = os.path.join(GAME_DIR, "BepInEx", "plugins", "BD2Trace", "traffic")
-_drive_cache = os.path.join(os.path.splitdrive(GAME_DIR)[0] + os.sep, "Gamfs_BrownDust II") if os.path.splitdrive(GAME_DIR)[0] else r"D:\Gamfs_BrownDust II"
-OFFICIAL_BUNDLE_CACHE = _drive_cache if os.path.isdir(_drive_cache) else r"D:\Gamfs_BrownDust II"
+OFFICIAL_BUNDLE_CACHE = _find_official_bundle_cache(GAME_DIR)
 CDN_ROOT = _resolve_cdn_root()
 PRIVATE_BUNDLE_CACHE = os.path.join(PRIVATE_STATE, "BundleCache")
 ANALYSIS_DB_DIR = os.path.join(ROOT_DIR, "analysis", "db")
