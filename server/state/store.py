@@ -89,6 +89,36 @@ class UserStore:
         raise RuntimeError(
             "单机模式只允许一个存档，禁止 create_user()；请用 ensure_user(cfg) 取固定账号")
 
+    def user_for_account(self, acct: dict) -> dict:
+        """按 SQLite 存档槽位记录同步并获取会话用户对象（支持多存档切换）。"""
+        with self.lock:
+            owner = int(acct["owner_index"])
+            key = str(owner)
+            user = self.data["users"].get(key)
+            if user is None:
+                user = {
+                    "OwnerIndex": owner,
+                    "UserId": str(acct.get("user_id") or f"Guest_{owner}"),
+                    "Nickname": str(acct.get("user_id") or f"Guest_{owner}"),
+                    "UserKey": str(acct.get("user_key") or self._derive_key(owner)),
+                    "Created": int(acct.get("created_at") or _now_ms()),
+                    "LastLogin": int(acct.get("last_login") or 0),
+                }
+            else:
+                user["OwnerIndex"] = owner
+                user["UserId"] = str(acct.get("user_id") or user.get("UserId") or f"Guest_{owner}")
+                user["UserKey"] = str(acct.get("user_key") or user.get("UserKey") or self._derive_key(owner))
+            self.data["users"][key] = user
+            self.save()
+            return user
+
+    def clear_sessions(self) -> None:
+        """切换存档槽位时清理旧会话令牌，避免旧 Cookie 串档。"""
+        with self.lock:
+            if self.data.get("sessions"):
+                self.data["sessions"] = {}
+                self.save()
+
     def touch_login(self, user: dict) -> dict:
         with self.lock:
             user["LastLogin"] = _now_ms()

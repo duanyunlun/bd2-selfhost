@@ -1,0 +1,771 @@
+# -*- coding: utf-8 -*-
+"""将官服非客户端本体/DLL 的热更内容（GameData 配置表、Addressables 资源包、SoundData）增量同步到自建服。
+
+设计目标与安全边界：
+1. 严格区分「热更」与「客户端大版本/DLL 更新」：
+   - 先校验游戏目录 `Assembly-CSharp.dll` 哈希（必须为 `manifest.json` 记录的原版或当前已打补丁版），
+     以及官服最新抓包 `MaintenanceInfo.MarketInfo.Version`（若存在必须等于 `server.json` 的 `market.client_version`）。
+   - 若检测到客户端本体/DLL 已更新，立即停止并返回退出码 3，避免旧补丁与新版表混用导致崩溃。
+2. 增量高效：
+   - 记录 `server/gamedata/_sync_state.json`，无变化时秒级跳过（< 0.5s）。
+   - 仅当 `client/state/official/Data/t` 中某加密库 SHA256 发生变化（或目标明文库/JSONL 缺失）时，
+     才按 SQLCipher 魔改参数解密并重建该库对应的 `analysis/db/<db>.db` 与 `analysis/export/<db>/*.jsonl`。
+   - 同步打包 `server/gamedata/<GameDataVersion>/release/common-dbdata.{bin,info}`，并更新 `server/config/server.json`。
+3. 资源隔离（只读引用官服缓存）：
+   - 绝不修改 `D:\\Gamfs_BrownDust II` 的文件或 ACL 权限，仅以 NTFS 硬链接方式镜像到 `D:\\BD2CDN`。
+4. 原子写入：
+   - `.db`、`.jsonl`、`common-dbdata.bin/.info`、`server.json`、`_sync_state.json` 均先写临时文件再 `os.replace`。
+
+用法：
+    python tools/sync_official_hotfix.py                  # 自动增量同步
+    python tools/sync_official_hotfix.py --check          # 仅检查是否有可同步更新（不改文件）
+    python tools/sync_official_hotfix.py --force          # 强制全量重解包与重打包
+    python tools/sync_official_hotfix.py --restart-server # 若有变更且 443 正在监听，自动重启自建服务端
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import csv
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+from Crypto.Cipher import AES
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SERVER_DIR = os.path.dirname(HERE)
+ROOT_DIR = os.path.dirname(SERVER_DIR)
+if SERVER_DIR not in sys.path:
+    sys.path.insert(0, SERVER_DIR)
+
+import protocol  # noqa: E402
+
+SERVER_JSON = os.path.join(SERVER_DIR, "config", "server.json")
+MANIFEST_JSON = os.path.join(ROOT_DIR, "client", "manifest.json")
+OFFICIAL_STATE = os.path.join(ROOT_DIR, "client", "state", "official")
+PRIVATE_STATE = os.path.join(ROOT_DIR, "client", "state", "private")
+GAME_DLL = r"D:\Neowiz\Browndust2\BrownDust2_10000002\BrownDust II_Data\Managed\Assembly-CSharp.dll"
+TRACE_ROOT = r"D:\Neowiz\Browndust2\BrownDust2_10000002\BepInEx\plugins\BD2Trace\traffic"
+OFFICIAL_BUNDLE_CACHE = r"D:\Gamfs_BrownDust II"
+CDN_ROOT = r"D:\BD2CDN"
+ANALYSIS_DB_DIR = os.path.join(ROOT_DIR, "analysis", "db")
+ANALYSIS_EXPORT_DIR = os.path.join(ROOT_DIR, "analysis", "export")
+DB_INDEX_CSV = os.path.join(ROOT_DIR, "analysis", "db-index.csv")
+PROTO_MANIFEST = os.path.join(ROOT_DIR, "data", "protocol", "协议清单.json")
+GAMEDATA_OUT_DIR = os.path.join(SERVER_DIR, "gamedata")
+SYNC_STATE_PATH = os.path.join(GAMEDATA_OUT_DIR, "_sync_state.json")
+SERVER_CTRL_PS1 = os.path.join(SERVER_DIR, "server_ctrl.ps1")
+
+EXIT_DLL_MISMATCH = 3
+
+_DB_PASSPHRASE = b"spdhdnlwmrpavmtm"
+_DB_SALT_IV = b"SQLite format 3\x00"
+_DB_KDF_ITER = 2010
+_DB_PAGE_SIZE = 4096
+
+
+def _sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(1024 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest().upper()
+
+
+def _atomic_write_bytes(path: str, data: bytes) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp.{os.getpid()}"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
+def _atomic_write_text(path: str, text: str) -> None:
+    _atomic_write_bytes(path, text.encode("utf-8"))
+
+
+def _read_json(path: str, default):
+    if not os.path.isfile(path):
+        return default
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _write_json(path: str, obj) -> None:
+    _atomic_write_text(path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
+
+
+def _derive_db_key() -> bytes:
+    pass_hex = hashlib.sha1(_DB_PASSPHRASE).hexdigest().upper().encode("ascii")
+    return hashlib.pbkdf2_hmac("sha1", pass_hex, _DB_SALT_IV, _DB_KDF_ITER, 32)
+
+
+def _check_client_dll_guard(server_cfg: dict) -> tuple[bool, str]:
+    """核对客户端 Assembly-CSharp.dll 是否仍属于当前已适配版本。"""
+    manifest = _read_json(MANIFEST_JSON, {})
+    official_hash = ""
+    for entry in manifest.get("files") or []:
+        if str(entry.get("path") or "").endswith("Assembly-CSharp.dll"):
+            official_hash = str(entry.get("sha256") or "")[:8].upper()
+            break
+    patched_hash = str(manifest.get("current_patched") or "")[:8].upper()
+    valid_hashes = {h for h in (official_hash, patched_hash) if h}
+    if not valid_hashes:
+        return True, "manifest.json 未配置 DLL 哈希，跳过 DLL 守卫"
+    if not os.path.isfile(GAME_DLL):
+        return True, "未找到游戏目录 DLL，跳过本地 DLL 校验"
+    actual_hash = _sha256_file(GAME_DLL)[:8].upper()
+    if actual_hash not in valid_hashes:
+        return False, (
+            f"检测到客户端 Assembly-CSharp.dll 哈希已变更为 {actual_hash}"
+            f"（已适配原版={official_hash} / 补丁={patched_hash}），属于客户端本体更新，跳过自动热更同步。"
+        )
+    return True, f"DLL={actual_hash} OK (client_version={server_cfg.get('market', {}).get('client_version', '')})"
+
+
+def _inspect_latest_official_trace() -> dict[str, str]:
+    """从最近的 official-* BD2Trace 会话中提取官服返回的真实版本信息（不发任何网络请求）。"""
+    out = {"client_version": "", "bundle_version": "", "gamedata_version": "", "session": ""}
+    if not os.path.isdir(TRACE_ROOT):
+        return out
+    dirs = [
+        d for d in sorted(os.listdir(TRACE_ROOT), reverse=True)
+        if d.startswith("official-") and os.path.isfile(os.path.join(TRACE_ROOT, d, "traffic.jsonl"))
+    ]
+    for d in dirs[:5]:
+        tpath = os.path.join(TRACE_ROOT, d, "traffic.jsonl")
+        found_any = False
+        try:
+            with open(tpath, encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        ev = json.loads(line)
+                    except Exception:
+                        continue
+                    if ev.get("kind") != "resp" or int(ev.get("status") or 0) != 200:
+                        continue
+                    url = str(ev.get("url") or "")
+                    body = str(ev.get("body") or "")
+                    if not body or not body.startswith("{"):
+                        continue
+                    if url.endswith("/MaintenanceInfo"):
+                        try:
+                            j = json.loads(body)
+                            pb = base64.b64decode(j.get("data") or "")
+                            dec = protocol.decode("MaintenanceInfoResponse", pb)
+                            mi = dec.get("MarketInfo") or {}
+                            if mi.get("Version"):
+                                out["client_version"] = str(mi["Version"])
+                            if mi.get("BundleVersion"):
+                                out["bundle_version"] = str(mi["BundleVersion"])
+                            found_any = True
+                        except Exception:
+                            pass
+                    elif url.endswith("/ServerInfo"):
+                        try:
+                            j = json.loads(body)
+                            pb = base64.b64decode(j.get("data") or "")
+                            dec = protocol.decode("ServerInfoResponse", pb)
+                            infos = dec.get("InfoList") or []
+                            if infos and isinstance(infos[0], dict) and infos[0].get("GameDataVersion"):
+                                out["gamedata_version"] = str(infos[0]["GameDataVersion"])
+                            found_any = True
+                        except Exception:
+                            pass
+            if found_any:
+                out["session"] = d
+                break
+        except Exception:
+            continue
+    return out
+
+
+def _build_sha1_to_dbname(proto_msgs: list[dict], target_sha1s: set[str]) -> dict[str, str]:
+    """建立加密文件名（SHA1('<db>_v1')）到逻辑库名的映射。"""
+    mapping: dict[str, str] = {}
+    if os.path.isfile(DB_INDEX_CSV):
+        with open(DB_INDEX_CSV, encoding="utf-8-sig", newline="") as f:
+            for row in csv.DictReader(f):
+                db_name = (row.get("db") or "").strip()
+                sha1 = (row.get("file_sha1") or "").strip().upper()
+                if db_name and sha1:
+                    mapping[sha1] = db_name
+
+    def _register(name: str) -> None:
+        s = hashlib.sha1(f"{name}_v1".encode("utf-8")).hexdigest().upper()
+        mapping.setdefault(s, name)
+
+    for name in ("common", "block", "FieldObjectSceneData", "Intro", "ClientLocal", "Cache"):
+        _register(name)
+    for m in proto_msgs:
+        ns = str(m.get("ns") or "")
+        if ns.startswith("Proto.Design."):
+            _register(ns[len("Proto.Design."):])
+
+    missing = [s for s in target_sha1s if s.upper() not in mapping]
+    if missing:
+        miss_set = {s.upper() for s in missing}
+        for i in range(1, 30001):
+            name = f"pack{i}"
+            s = hashlib.sha1(f"{name}_v1".encode("utf-8")).hexdigest().upper()
+            if s in miss_set:
+                mapping[s] = name
+                miss_set.remove(s)
+                if not miss_set:
+                    break
+    return mapping
+
+
+def _build_design_schema(proto_msgs: list[dict]) -> dict[tuple[str, str], dict[int, tuple[str, str]]]:
+    schema: dict[tuple[str, str], dict[int, tuple[str, str]]] = {}
+    for m in proto_msgs:
+        ns = str(m.get("ns") or "")
+        if not ns.startswith("Proto.Design."):
+            continue
+        tname = str(m.get("type") or "")
+        fields: dict[int, tuple[str, str]] = {}
+        for f in m.get("fields") or []:
+            fields[int(f[0])] = (str(f[1]), str(f[2]))
+        schema[(ns, tname)] = fields
+    return schema
+
+
+def _read_varint(buf: bytes, i: int) -> tuple[int, int]:
+    shift = 0
+    val = 0
+    while True:
+        b = buf[i]
+        i += 1
+        val |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return val, i
+        shift += 7
+
+
+def _skip_field(buf: bytes, i: int, wt: int) -> int:
+    if wt == 0:
+        _, i = _read_varint(buf, i)
+        return i
+    if wt == 1:
+        return i + 8
+    if wt == 2:
+        ln, i = _read_varint(buf, i)
+        return i + ln
+    if wt == 5:
+        return i + 4
+    raise ValueError(f"unsupported wire type {wt}")
+
+
+def _to_i32(v: int) -> int:
+    v &= 0xFFFFFFFF
+    return v - 0x100000000 if v >= 0x80000000 else v
+
+
+def _decode_design_row(blob: bytes, fields: dict[int, tuple[str, str]]) -> dict:
+    """按 Proto.Design.* 字段表将单条记录的 ProtoBuf BLOB 解码为 dict。"""
+    out: dict = {}
+    i = 0
+    n = len(blob)
+    while i < n:
+        key, i = _read_varint(blob, i)
+        fnum = key >> 3
+        wt = key & 7
+        spec = fields.get(fnum)
+        if spec is None:
+            i = _skip_field(blob, i, wt)
+            continue
+        fname, ftype = spec
+        if ftype == "int32" and wt == 0:
+            v, i = _read_varint(blob, i)
+            out[fname] = _to_i32(v)
+        elif ftype == "int64" and wt == 0:
+            v, i = _read_varint(blob, i)
+            out[fname] = v - (1 << 64) if v >= (1 << 63) else v
+        elif ftype == "bool" and wt == 0:
+            v, i = _read_varint(blob, i)
+            out[fname] = bool(v)
+        elif ftype == "double" and wt == 1:
+            out[fname] = struct.unpack_from("<d", blob, i)[0]
+            i += 8
+        elif ftype == "float" and wt == 5:
+            out[fname] = struct.unpack_from("<f", blob, i)[0]
+            i += 4
+        elif ftype == "string" and wt == 2:
+            ln, i = _read_varint(blob, i)
+            out[fname] = blob[i:i + ln].decode("utf-8")
+            i += ln
+        elif ftype == "repeated int32":
+            arr = out.setdefault(fname, [])
+            if wt == 2:
+                ln, i = _read_varint(blob, i)
+                end = i + ln
+                while i < end:
+                    v, i = _read_varint(blob, i)
+                    arr.append(_to_i32(v))
+            elif wt == 0:
+                v, i = _read_varint(blob, i)
+                arr.append(_to_i32(v))
+            else:
+                i = _skip_field(blob, i, wt)
+        elif ftype == "repeated float":
+            arr = out.setdefault(fname, [])
+            if wt == 2:
+                ln, i = _read_varint(blob, i)
+                cnt = ln // 4
+                arr.extend(struct.unpack_from(f"<{cnt}f", blob, i))
+                i += ln
+            elif wt == 5:
+                arr.append(struct.unpack_from("<f", blob, i)[0])
+                i += 4
+            else:
+                i = _skip_field(blob, i, wt)
+        elif ftype == "repeated string" and wt == 2:
+            ln, i = _read_varint(blob, i)
+            out.setdefault(fname, []).append(blob[i:i + ln].decode("utf-8"))
+            i += ln
+        else:
+            i = _skip_field(blob, i, wt)
+    return out
+
+
+def _decrypt_sqlcipher_db(enc_path: str, out_db_path: str, db_key: bytes) -> None:
+    """用项目已验证的 SQLCipher 魔改参数解密单个 DB 并做完整性校验。"""
+    with open(enc_path, "rb") as f:
+        enc = f.read()
+    if len(enc) == 0 or len(enc) % _DB_PAGE_SIZE != 0:
+        raise ValueError(f"{os.path.basename(enc_path)} 长度 {len(enc)} 不是 {_DB_PAGE_SIZE} 的整数倍")
+
+    dec = bytearray(len(enc))
+    for off in range(0, len(enc), _DB_PAGE_SIZE):
+        # 每页必须重新构造 AES 对象，避免 CBC 状态跨页污染
+        cipher = AES.new(db_key, AES.MODE_CBC, _DB_SALT_IV)
+        dec[off:off + _DB_PAGE_SIZE] = cipher.decrypt(enc[off:off + _DB_PAGE_SIZE])
+
+    if bytes(dec[:16]) != _DB_SALT_IV:
+        raise ValueError(f"{os.path.basename(enc_path)} 解密头部不是 SQLite format 3，密钥或格式可能已变更")
+
+    os.makedirs(os.path.dirname(out_db_path), exist_ok=True)
+    tmp_db = f"{out_db_path}.tmp.{os.getpid()}"
+    with open(tmp_db, "wb") as f:
+        f.write(dec)
+    try:
+        conn = sqlite3.connect(tmp_db)
+        try:
+            chk = conn.execute("PRAGMA integrity_check").fetchone()
+            if not chk or chk[0] != "ok":
+                raise ValueError(f"{os.path.basename(out_db_path)} integrity_check={chk}")
+        finally:
+            conn.close()
+        os.replace(tmp_db, out_db_path)
+    except Exception:
+        if os.path.exists(tmp_db):
+            os.remove(tmp_db)
+        raise
+
+
+def _export_db_to_jsonl(
+    db_path: str,
+    db_name: str,
+    schema: dict[tuple[str, str], dict[int, tuple[str, str]]],
+) -> tuple[int, int, int]:
+    """将一个明文 SQLite 导出到 analysis/export/<db_name>/*.jsonl，返回 (表数, 行数, 失败数)。"""
+    out_dir = os.path.join(ANALYSIS_EXPORT_DIR, db_name)
+    os.makedirs(out_dir, exist_ok=True)
+    ns = f"Proto.Design.{db_name}"
+    conn = sqlite3.connect(db_path)
+    tables = 0
+    rows_total = 0
+    errors = 0
+    exported_files: set[str] = set()
+    try:
+        tbl_rows = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+        ).fetchall()
+        for (tname,) in tbl_rows:
+            cols_info = conn.execute(f'PRAGMA table_info("{tname}")').fetchall()
+            col_names = [c[1] for c in cols_info]
+            msg_fields = schema.get((ns, tname))
+            out_path = os.path.join(out_dir, f"{tname}.jsonl")
+            tmp_path = f"{out_path}.tmp.{os.getpid()}"
+            lines: list[str] = []
+            if "ProtoBuf" in col_names and msg_fields is not None:
+                pb_idx = col_names.index("ProtoBuf")
+                for row in conn.execute(f'SELECT * FROM "{tname}"'):
+                    blob = row[pb_idx]
+                    if not blob:
+                        continue
+                    try:
+                        obj = _decode_design_row(bytes(blob), msg_fields)
+                        lines.append(json.dumps(obj, ensure_ascii=False))
+                        rows_total += 1
+                    except Exception:
+                        errors += 1
+            else:
+                for row in conn.execute(f'SELECT * FROM "{tname}"'):
+                    obj = {}
+                    for idx, cname in enumerate(col_names):
+                        val = row[idx]
+                        if isinstance(val, (bytes, bytearray)):
+                            val = base64.b64encode(bytes(val)).decode("ascii")
+                        obj[cname] = val
+                    lines.append(json.dumps(obj, ensure_ascii=False))
+                    rows_total += 1
+            _atomic_write_text(tmp_path, ("\n".join(lines) + "\n") if lines else "")
+            os.replace(tmp_path, out_path)
+            exported_files.add(f"{tname}.jsonl")
+            tables += 1
+    finally:
+        conn.close()
+    for fn in os.listdir(out_dir):
+        if fn.endswith(".jsonl") and fn not in exported_files:
+            os.remove(os.path.join(out_dir, fn))
+    return tables, rows_total, errors
+
+
+def _build_gamedata_archive(src_dir: str, gd_version: str) -> tuple[str, int]:
+    out_dir = os.path.join(GAMEDATA_OUT_DIR, gd_version, "release")
+    os.makedirs(out_dir, exist_ok=True)
+    bin_path = os.path.join(out_dir, "common-dbdata.bin")
+    info_path = os.path.join(out_dir, "common-dbdata.info")
+    tmp_bin = f"{bin_path}.tmp.{os.getpid()}"
+    files = [
+        fn for fn in sorted(os.listdir(src_dir))
+        if os.path.isfile(os.path.join(src_dir, fn)) and not fn.startswith(".")
+    ]
+    with zipfile.ZipFile(tmp_bin, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for fn in files:
+            zf.write(os.path.join(src_dir, fn), arcname=fn)
+    os.replace(tmp_bin, bin_path)
+    size = os.path.getsize(bin_path)
+    _atomic_write_text(info_path, f"{size}\n")
+    return bin_path, size
+
+
+def _sync_gamedata(
+    server_cfg: dict,
+    trace_info: dict[str, str],
+    prev_state: dict,
+    *,
+    check_only: bool,
+    force: bool,
+) -> tuple[bool, dict]:
+    src_dir = os.path.join(OFFICIAL_STATE, "Data", "t")
+    if not os.path.isdir(src_dir):
+        print(f"[GameData] 官服目录不存在: {src_dir}")
+        return False, {"hashes": prev_state.get("db_hashes") or {}, "version": server_cfg["cdn"]["gamedata_version"]}
+
+    cur_files = [
+        fn for fn in sorted(os.listdir(src_dir))
+        if os.path.isfile(os.path.join(src_dir, fn)) and not fn.startswith(".")
+    ]
+    cur_hashes = {fn: _sha256_file(os.path.join(src_dir, fn)) for fn in cur_files}
+    prev_hashes: dict[str, str] = dict(prev_state.get("db_hashes") or {})
+    cur_ver = str(server_cfg.get("cdn", {}).get("gamedata_version") or "")
+
+    target_ver = trace_info.get("gamedata_version") or ""
+    if not target_ver:
+        if cur_hashes != prev_hashes and cur_files:
+            newest_mtime = max(os.path.getmtime(os.path.join(src_dir, fn)) for fn in cur_files)
+            target_ver = time.strftime("%Y%m%d%H%M%S", time.localtime(newest_mtime))
+        else:
+            target_ver = cur_ver
+
+    bin_path = os.path.join(GAMEDATA_OUT_DIR, target_ver, "release", "common-dbdata.bin")
+    info_path = os.path.join(GAMEDATA_OUT_DIR, target_ver, "release", "common-dbdata.info")
+    archive_missing = not (os.path.isfile(bin_path) and os.path.isfile(info_path))
+
+    changed_files = [fn for fn in cur_files if cur_hashes[fn] != prev_hashes.get(fn)]
+    need_archive = force or cur_hashes != prev_hashes or target_ver != cur_ver or archive_missing
+
+    if not need_archive and not changed_files:
+        return False, {"hashes": cur_hashes, "version": cur_ver, "changed_dbs": 0}
+
+    proto_msgs = _read_json(PROTO_MANIFEST, [])
+    sha1_map = _build_sha1_to_dbname(proto_msgs, set(cur_files))
+    missing_plain = [
+        fn for fn in cur_files
+        if not os.path.isfile(os.path.join(ANALYSIS_DB_DIR, f"{sha1_map.get(fn.upper(), fn)}.db"))
+        or not os.path.isdir(os.path.join(ANALYSIS_EXPORT_DIR, sha1_map.get(fn.upper(), fn)))
+    ]
+
+    if force:
+        todo_files = list(cur_files)
+    elif not prev_hashes:
+        # 首次建立同步基准：比较 Data/t 解密后的文件名与已有表；若版本不同则全量同步一次以确保一致
+        todo_files = list(cur_files) if (target_ver != cur_ver or missing_plain) else []
+    else:
+        todo_files = sorted(set(changed_files) | set(missing_plain))
+
+    print(
+        f"[GameData] 待同步: version {cur_ver} -> {target_ver}, "
+        f"变更/待解包 DB={len(todo_files)}/{len(cur_files)}, archive_missing={archive_missing}"
+    )
+    if check_only:
+        return True, {"hashes": cur_hashes, "version": target_ver, "changed_dbs": len(todo_files)}
+
+    t0 = time.time()
+    packed_path, packed_size = _build_gamedata_archive(src_dir, target_ver)
+    print(f"[GameData] 打包完成: {packed_path} ({packed_size} B)")
+
+    if todo_files:
+        db_key = _derive_db_key()
+        schema = _build_design_schema(proto_msgs)
+        total_tables = 0
+        total_rows = 0
+        total_errs = 0
+        for fn in todo_files:
+            db_name = sha1_map.get(fn.upper())
+            if not db_name:
+                raise RuntimeError(f"无法将加密文件名 {fn} 映射到已知 dbName")
+            enc_path = os.path.join(src_dir, fn)
+            out_db = os.path.join(ANALYSIS_DB_DIR, f"{db_name}.db")
+            _decrypt_sqlcipher_db(enc_path, out_db, db_key)
+            t_cnt, r_cnt, err_cnt = _export_db_to_jsonl(out_db, db_name, schema)
+            total_tables += t_cnt
+            total_rows += r_cnt
+            total_errs += err_cnt
+        if total_errs:
+            raise RuntimeError(f"protobuf 解码出现 {total_errs} 条错误，中止更新配置")
+        print(
+            f"[GameData] 解密并导出 {len(todo_files)} 个 DB -> {total_tables} 张表 / {total_rows} 行 / 0 错误"
+            f" ({time.time() - t0:.2f}s)"
+        )
+
+    server_cfg.setdefault("cdn", {})["gamedata_version"] = target_ver
+    return True, {"hashes": cur_hashes, "version": target_ver, "changed_dbs": len(todo_files)}
+
+
+def _sync_addressables(
+    server_cfg: dict,
+    trace_info: dict[str, str],
+    prev_state: dict,
+    *,
+    check_only: bool,
+    force: bool,
+) -> tuple[bool, dict]:
+    addr_dir = os.path.join(OFFICIAL_STATE, "com.unity.addressables")
+    hash_path = os.path.join(addr_dir, "catalog_alpha.hash")
+    cat_path = os.path.join(addr_dir, "catalog_alpha.json")
+    fj_path = os.path.join(addr_dir, "file.json")
+    if not (os.path.isfile(hash_path) and os.path.isfile(fj_path)):
+        return False, {"catalog_hash": prev_state.get("catalog_hash") or "", "version": server_cfg["cdn"]["version"]}
+
+    off_cat_hash = open(hash_path, encoding="utf-8").read().strip()
+    cur_ver = str(server_cfg.get("cdn", {}).get("version") or "")
+    cdn_ver_dir = os.path.join(CDN_ROOT, "StandaloneWindows64", "HD", cur_ver)
+    cdn_hash_path = os.path.join(cdn_ver_dir, "catalog_alpha.hash")
+    cdn_cat_hash = open(cdn_hash_path, encoding="utf-8").read().strip() if os.path.isfile(cdn_hash_path) else ""
+
+    fj = _read_json(fj_path, {})
+    target_ver = trace_info.get("bundle_version") or ""
+    if not target_ver:
+        if off_cat_hash != cdn_cat_hash:
+            target_ver = str(fj.get("version") or "") or time.strftime(
+                "%Y%m%d%H%M%S", time.localtime(os.path.getmtime(hash_path))
+            )
+        else:
+            target_ver = cur_ver
+
+    need_sync = force or (off_cat_hash != cdn_cat_hash) or (target_ver != cur_ver)
+    if not need_sync:
+        return False, {"catalog_hash": off_cat_hash, "version": cur_ver}
+
+    bundles = fj.get("bundles") or []
+    print(f"[BundleCDN] 待同步: version {cur_ver} -> {target_ver}, catalog_hash={off_cat_hash[:12]}, bundles={len(bundles)}")
+    if check_only:
+        return True, {"catalog_hash": off_cat_hash, "version": target_ver}
+
+    target_dir = os.path.join(CDN_ROOT, "StandaloneWindows64", "HD", target_ver)
+    os.makedirs(target_dir, exist_ok=True)
+
+    prev_hashes_by_name: dict[str, str] = {}
+    prev_fj_path = os.path.join(cdn_ver_dir, "catalog_alpha_file_hash.json")
+    if os.path.isdir(cdn_ver_dir) and os.path.isfile(prev_fj_path):
+        for b in (_read_json(prev_fj_path, {}).get("bundles") or []):
+            prev_hashes_by_name[str(b.get("readableName") or "")] = str(b.get("hash") or "")
+
+    linked = 0
+    reused = 0
+    missing = 0
+    for b in bundles:
+        bname = str(b.get("bundleName") or "")
+        bhash = str(b.get("hash") or "")
+        rname = str(b.get("readableName") or "")
+        if not (bname and bhash and rname):
+            continue
+        dst = os.path.join(target_dir, rname.replace("/", os.sep) + ".bundle")
+        if os.path.isfile(dst) and os.path.getsize(dst) == int(b.get("size") or -1):
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        src_cache = os.path.join(OFFICIAL_BUNDLE_CACHE, bname, bhash, "__data")
+        src_prev = os.path.join(cdn_ver_dir, rname.replace("/", os.sep) + ".bundle")
+        src = None
+        is_reused = False
+        if os.path.isfile(src_cache):
+            src = src_cache
+        elif prev_hashes_by_name.get(rname) == bhash and os.path.isfile(src_prev):
+            src = src_prev
+            is_reused = True
+        if src is None:
+            missing += 1
+            continue
+        if os.path.exists(dst):
+            os.remove(dst)
+        try:
+            os.link(src, dst)
+        except OSError:
+            shutil.copyfile(src, dst)
+        if is_reused:
+            reused += 1
+        else:
+            linked += 1
+
+    for src, name in (
+        (cat_path, "catalog_alpha.json"),
+        (hash_path, "catalog_alpha.hash"),
+        (fj_path, "catalog_alpha_file_hash.json"),
+    ):
+        if os.path.isfile(src):
+            shutil.copyfile(src, os.path.join(target_dir, name))
+
+    server_cfg.setdefault("cdn", {})["version"] = target_ver
+    server_cfg["cdn"]["version_sd"] = target_ver
+    server_cfg["cdn"]["mirror_version"] = target_ver
+    print(f"[BundleCDN] 同步完成: 新增硬链={linked}, 沿用旧版={reused}, 未下载跳过={missing} -> {target_dir}")
+    return True, {"catalog_hash": off_cat_hash, "version": target_ver}
+
+
+def _sync_sounddata(*, check_only: bool, force: bool) -> tuple[bool, int]:
+    off_sd = os.path.join(OFFICIAL_STATE, "SoundData")
+    pri_sd = os.path.join(PRIVATE_STATE, "SoundData")
+    if not os.path.isdir(off_sd):
+        return False, 0
+
+    todo: list[tuple[str, str]] = []
+    for root, _, files in os.walk(off_sd):
+        rel_dir = os.path.relpath(root, off_sd)
+        for fn in files:
+            src = os.path.join(root, fn)
+            dst = os.path.join(pri_sd, rel_dir, fn) if rel_dir != "." else os.path.join(pri_sd, fn)
+            if force or not os.path.isfile(dst) or _sha256_file(src) != _sha256_file(dst):
+                todo.append((src, dst))
+
+    if not todo:
+        return False, 0
+    print(f"[SoundData] 待同步文件={len(todo)}")
+    if check_only:
+        return True, len(todo)
+
+    for src, dst in todo:
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copyfile(src, dst)
+    print(f"[SoundData] 同步完成: {len(todo)} 个文件 -> {pri_sd}")
+    return True, len(todo)
+
+
+def _restart_server_if_running() -> None:
+    if not os.path.isfile(SERVER_CTRL_PS1):
+        return
+    try:
+        r = subprocess.run(
+            ["pwsh", "-NoProfile", "-File", SERVER_CTRL_PS1, "-Action", "status"],
+            capture_output=True, text=True, timeout=15,
+        )
+        if "端口 443 -> PID=" not in (r.stdout or ""):
+            print("[Sync] 服务端当前未运行，无需重启")
+            return
+        print("[Sync] 检测到自建服务端正在运行，正在重启以加载新配置/数据表...")
+        subprocess.run(
+            ["pwsh", "-NoProfile", "-File", SERVER_CTRL_PS1, "-Action", "restart"],
+            check=True, timeout=45,
+        )
+    except Exception as e:
+        print(f"[Sync] 重启服务端告警: {e}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="增量同步官服非 DLL 热更内容到自建服")
+    ap.add_argument("--check", action="store_true", help="仅检测是否有可同步更新，不落盘修改")
+    ap.add_argument("--force", action="store_true", help="强制全量重新解密与打包")
+    ap.add_argument("--restart-server", action="store_true", help="若有同步变更且 443 正在运行则重启服务端")
+    ap.add_argument("--quiet", action="store_true", help="无变更时不输出冗余信息")
+    args = ap.parse_args()
+
+    server_cfg = _read_json(SERVER_JSON, {})
+    ok, guard_msg = _check_client_dll_guard(server_cfg)
+    if not ok:
+        print(f"[Sync] [!] {guard_msg}")
+        return EXIT_DLL_MISMATCH
+
+    trace_info = _inspect_latest_official_trace()
+    cfg_client_ver = str(server_cfg.get("market", {}).get("client_version") or "")
+    if trace_info.get("client_version") and cfg_client_ver and trace_info["client_version"] != cfg_client_ver:
+        print(
+            f"[Sync] [!] 最近官服抓包显示客户端版本已升至 {trace_info['client_version']}"
+            f"（当前自建服适配={cfg_client_ver}），跳过自动热更同步。"
+        )
+        return EXIT_DLL_MISMATCH
+
+    prev_state = _read_json(SYNC_STATE_PATH, {})
+    gd_changed, gd_info = _sync_gamedata(
+        server_cfg, trace_info, prev_state, check_only=args.check, force=args.force
+    )
+    cdn_changed, cdn_info = _sync_addressables(
+        server_cfg, trace_info, prev_state, check_only=args.check, force=args.force
+    )
+    sd_changed, sd_count = _sync_sounddata(check_only=args.check, force=args.force)
+
+    any_changed = gd_changed or cdn_changed or sd_changed
+    if not any_changed:
+        if not args.quiet:
+            print(
+                f"[Sync] 官服热更已是最新，无需同步 "
+                f"(client={cfg_client_ver}, bundle={cdn_info['version']}, gamedata={gd_info['version']})"
+            )
+        return 0
+
+    if args.check:
+        print("[Sync] --check 模式：发现可用热更（未修改本地文件）")
+        return 0
+
+    if gd_changed or cdn_changed:
+        _write_json(SERVER_JSON, server_cfg)
+
+    new_state = {
+        "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "client_version": cfg_client_ver,
+        "gamedata_version": gd_info["version"],
+        "bundle_version": cdn_info["version"],
+        "catalog_hash": cdn_info["catalog_hash"],
+        "trace_session": trace_info.get("session") or "",
+        "db_hashes": gd_info["hashes"],
+        "sound_synced_files": sd_count,
+    }
+    _write_json(SYNC_STATE_PATH, new_state)
+    print(
+        f"[Sync] 同步完成: gamedata={gd_info['version']}, "
+        f"bundle={cdn_info['version']}, sound_files={sd_count}"
+    )
+
+    if args.restart_server:
+        _restart_server_if_running()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

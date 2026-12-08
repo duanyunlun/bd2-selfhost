@@ -8,7 +8,8 @@ _req_maint.txt
 cert/*.key
 cert/*.pem
 state/_*.txt
-gamedata/
+gamedata/*
+!gamedata/__init__.py
 cert/*.pem
 cert/*.key
 state/*.sqlite3

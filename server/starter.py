@@ -304,6 +304,39 @@ def next_quest(pack_id: int, quest_id: int) -> dict | None:
         return None
     return {"Id": int(nxt), "PackId": pack_id, "Value": 0}
 
+
+def quest_type(pack_id: int, quest_id: int) -> int:
+    """返回 QuestTable<pack_id> 指定任务的 Type（0=主线，1+=支线/其他）。"""
+    qid = int(quest_id or 0)
+    if not qid:
+        return 0
+    for d in _quest_rows(pack_id):
+        if int(d.get("Id") or 0) == qid:
+            return int(d.get("Type") or 0)
+    return 0
+
+
+def is_terminal_main_quest(pack_id: int, quest_id: int) -> bool:
+    """是否为当前卡带的主线终章任务（Type==0 且无后续 NextQuestId）。"""
+    qid = int(quest_id or 0)
+    if not qid:
+        return False
+    for d in _quest_rows(pack_id):
+        if int(d.get("Id") or 0) == qid:
+            return int(d.get("Type") or 0) == 0 and not d.get("NextQuestId")
+    return False
+
+
+def quest_char_group_id(pack_id: int, quest_id: int) -> int:
+    """返回 QuestTable<pack_id> 指定任务的 CharGroupId（剧情临时同伴组，0 表示无）。"""
+    qid = int(quest_id or 0)
+    if not qid:
+        return 0
+    for d in _quest_rows(pack_id):
+        if int(d.get("Id") or 0) == qid:
+            return int(d.get("CharGroupId") or 0)
+    return 0
+
 def quest_rewards(pack_id: int, quest_id: int) -> list[dict]:
     """该任务**实际发放**的奖励（QuestTable 的基础列 RewardType / RewardId / RewardCount）。
 
@@ -322,12 +355,19 @@ def quest_rewards(pack_id: int, quest_id: int) -> list[dict]:
         if int(d.get("Id") or 0) != int(quest_id):
             continue
         out = []
-        types = d.get("RewardType") or []
-        ids = d.get("RewardId") or []
-        counts = d.get("RewardCount") or []
-        for t, i, c in zip(types, ids, counts):
-            if int(c or 0) > 0:
-                out.append({"Type": int(t), "Id": int(i or 0), "Count": int(c)})
+        types = list(d.get("RewardType") or [])
+        ids = list(d.get("RewardId") or [])
+        counts = list(d.get("RewardCount") or [])
+        for idx, t in enumerate(types):
+            rt = int(t or 0)
+            if rt <= 0:
+                continue
+            ri = int(ids[idx] or 0) if idx < len(ids) else 0
+            rc = int(counts[idx] or 0) if idx < len(counts) else 0
+            if rt in (6, 10, 11) and rc <= 0:
+                rc = 1
+            if rc > 0:
+                out.append({"Type": rt, "Id": ri, "Count": rc})
         return out
     return []
 

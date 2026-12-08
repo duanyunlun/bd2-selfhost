@@ -1,0 +1,822 @@
+# -*- coding: utf-8 -*-
+"""Batch 3：格鲁菲餐厅（Cafeteria）、约会（Dating）、好感度（Friendship）、伙伴羁绊、我的小屋（MyRoom）、形象与名片商店。"""
+from __future__ import annotations
+
+import copy
+import time
+
+import gamedata
+import live_ops
+from store import repo
+from store.repos import account_repo, economy_repo, roster_repo
+from store.uow import UnitOfWork
+
+from . import economy
+
+SEC_CAFETERIA = "life:cafeteria"
+SEC_DATING = "life:dating"
+SEC_FRIENDSHIP = "life:friendship"
+SEC_PARTNER = "life:partner"
+SEC_MYROOM = "life:myroom"
+SEC_MYROOM_PRESETS = "life:myroom_presets"
+SEC_MYROOM_SHOP = "life:myroom_shop"
+SEC_IDCARD = "life:idcard"
+SEC_IDCARD_SHOP = "life:idcard_shop"
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _load_dict(account_id: int, sec: str) -> dict:
+    raw = repo.get_section(account_id, sec)
+    return copy.deepcopy(raw) if isinstance(raw, dict) else {}
+
+
+def _rw_entries(rt, ri, rc) -> list[dict]:
+    ts = rt if isinstance(rt, list) else ([rt] if rt else [])
+    is_ = ri if isinstance(ri, list) else ([ri] if ri is not None else [0])
+    cs = rc if isinstance(rc, list) else ([rc] if rc else [1])
+    return gamedata.normalize_reward_entries(ts, is_, cs)
+
+
+def _consume_choice_or_default(account_id: int, use_item: dict | None, ptypes, pids, pcnts, qty: int = 1) -> None:
+    if live_ops.get_overrides().get("shop_free", False):
+        return
+    if isinstance(use_item, dict) and int(use_item.get("Type") or 0) > 0:
+        ut = int(use_item["Type"])
+        ui = int(use_item.get("Id") or 0)
+        uc = max(1, int(use_item.get("Count") or 1))
+        # 从报价列表匹配精确价格，防客户端漏传 Count
+        if isinstance(ptypes, list):
+            for t, i, c in zip(ptypes, pids or [0] * len(ptypes), pcnts or []):
+                if int(t or 0) == ut and int(i or 0) == ui and int(c or 0) > 0:
+                    uc = int(c) * qty
+                    break
+        economy.consume_currency(account_id, ut, uc, ui)
+        return
+    if not isinstance(ptypes, list):
+        pt = int(ptypes or 0)
+        pi = int(pids or 0) if not isinstance(pids, list) else int((pids or [0])[0] or 0)
+        pc = int(pcnts or 0) * qty
+        if pt > 0 and pc > 0:
+            economy.consume_currency(account_id, pt, pc, pi)
+        return
+    # 若存在多个可选报价且未指定 UseItemInfo，按玩家余额优先匹配能付得起的一项
+    opts = [(int(t or 0), int(i or 0), int(c or 0) * qty)
+            for t, i, c in zip(ptypes, pids or [0] * len(ptypes), pcnts or [0] * len(ptypes))
+            if int(t or 0) > 0 and int(c or 0) > 0]
+    if not opts:
+        return
+    for idx, (pt, pi, pc) in enumerate(opts):
+        try:
+            economy.consume_currency(account_id, pt, pc, pi)
+            return
+        except ValueError:
+            if idx == len(opts) - 1:
+                raise
+
+
+# ------------------------------------------------------------------ 格鲁菲餐厅（Cafeteria）
+def _caf_state(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_CAFETERIA)
+    now = _now_ms()
+    st.setdefault("level", 1)
+    st.setdefault("reward_receipt_time", now)
+    st.setdefault("spawn_time", now)
+    st.setdefault("ongoing_manage_id", 1)
+    st.setdefault("facilities", [])
+    st.setdefault("part_timers", [])
+    st.setdefault("daily_regular_costumes", [])
+    st.setdefault("rewarded_daily_regular", [])
+    st.setdefault("daily_connection_costume_id", 0)
+    st.setdefault("can_get_phone", False)
+    st.setdefault("daily_npc_currency", 0)
+    st.setdefault("regular_notes", {})
+    st.setdefault("intro_rewarded", False)
+    return st
+
+
+def _caf_dto(st: dict) -> dict:
+    return {
+        "Level": int(st.get("level") or 1),
+        "RewardReceiptTime": int(st.get("reward_receipt_time") or _now_ms()),
+        "SpawnTime": int(st.get("spawn_time") or _now_ms()),
+        "OngoingManageId": int(st.get("ongoing_manage_id") or 1),
+        "DailyRegularCostumeId": [int(x) for x in (st.get("daily_regular_costumes") or [])],
+        "RewardedDailyRegularCostumeId": [int(x) for x in (st.get("rewarded_daily_regular") or [])],
+        "DailyConnectionCostumeId": int(st.get("daily_connection_costume_id") or 0),
+        "CanGetPhoneNumber": bool(st.get("can_get_phone", False)),
+        "DailyNpcRewardCurrencyCount": int(st.get("daily_npc_currency") or 0),
+    }
+
+
+def cafeteria_info(account_id: int) -> dict:
+    st = _caf_state(account_id)
+    return {
+        "CafeteriaInfo": _caf_dto(st),
+        "FacilityInfo": [{"FacilityId": int(x)} for x in (st.get("facilities") or [])],
+        "PartTimeManagerInfo": [{"PartTimeManagerId": int(x)} for x in (st.get("part_timers") or [])],
+    }
+
+
+def cafeteria_level_up(account_id: int) -> dict:
+    with UnitOfWork(account_id):
+        st = _caf_state(account_id)
+        cur_lv = int(st.get("level") or 1)
+        nxt = cur_lv + 1 if gamedata.cafeteria_level_row(cur_lv + 1) else cur_lv
+        st["level"] = nxt
+        bundle = economy.grant_rewards(account_id, [{"Type": 40, "Id": 0, "Count": 100 * nxt}], source=f"cafeteria_lvup {nxt}")
+        repo.save_section(account_id, SEC_CAFETERIA, st)
+        return {"NewCafeteriaInfo": _caf_dto(st), "CumulativeRewardInfo": bundle}
+
+
+def cafeteria_manage_item_add(account_id: int) -> dict:
+    with UnitOfWork(account_id):
+        st = _caf_state(account_id)
+        mid = int(st.get("ongoing_manage_id") or 1)
+        row = gamedata.cafeteria_manage_row(mid) or {}
+        if not live_ops.get_overrides().get("shop_free", False):
+            ct = int(row.get("CostType") or 0)
+            cc = int(row.get("CostValue") or 0)
+            if ct > 0 and cc > 0:
+                economy.consume_currency(account_id, ct, cc, 0)
+
+        fid = int(row.get("FacilityId") or 0)
+        pid = int(row.get("ParttimeId") or 0)
+        added_f = {"FacilityId": fid} if fid else {"FacilityId": 0}
+        added_p = {"PartTimeManagerId": pid} if pid else {"PartTimeManagerId": 0}
+        if fid and fid not in st["facilities"]:
+            st["facilities"].append(fid)
+        if pid and pid not in st["part_timers"]:
+            st["part_timers"].append(pid)
+        nxt = mid + 1 if gamedata.cafeteria_manage_row(mid + 1) else mid
+        st["ongoing_manage_id"] = nxt
+        repo.save_section(account_id, SEC_CAFETERIA, st)
+        return {
+            "NextManageId": nxt,
+            "AddedFacilityInfo": added_f,
+            "AddedPartTimeManagerInfo": added_p,
+        }
+
+
+def cafeteria_cumulative_reward(account_id: int) -> dict:
+    now = _now_ms()
+    with UnitOfWork(account_id):
+        st = _caf_state(account_id)
+        last = int(st.get("reward_receipt_time") or now)
+        mins = max(1, min(1440, (now - last) // 60000 or 10))
+        lv = int(st.get("level") or 1)
+        amt = max(10, mins * lv * 5)
+        bundle = economy.grant_rewards(account_id, [{"Type": 40, "Id": 0, "Count": amt}], source="cafeteria_cumulative")
+        st["reward_receipt_time"] = now
+        repo.save_section(account_id, SEC_CAFETERIA, st)
+        return {
+            "CumulativeRewardInfo": bundle,
+            "RewardReceiptTime": now,
+            "DailyNpcRewardCurrencyCount": int(st.get("daily_npc_currency") or 0),
+        }
+
+
+def cafeteria_event_npc_reward(account_id: int, group_id: int, event_id: int) -> dict:
+    row = gamedata.cafeteria_event_row(group_id, event_id) or {}
+    rt = int(row.get("RewardType") or 44)
+    ri = int(row.get("RewardId") or 0)
+    rc = max(1, int(row.get("RewardCount") or 5))
+    with UnitOfWork(account_id):
+        st = _caf_state(account_id)
+        st["daily_npc_currency"] = int(st.get("daily_npc_currency") or 0) + rc
+        repo.save_section(account_id, SEC_CAFETERIA, st)
+        bundle = economy.grant_rewards(account_id, [{"Type": rt, "Id": ri, "Count": rc}], source=f"cafeteria_npc {group_id}/{event_id}")
+        return {"RewardInfo": bundle, "DailyNpcRewardCurrencyCount": st["daily_npc_currency"]}
+
+
+def cafeteria_rare_npc_reward(account_id: int, npc_id: int) -> dict:
+    _ = int(npc_id or 0)
+    with UnitOfWork(account_id):
+        st = _caf_state(account_id)
+        st["daily_npc_currency"] = int(st.get("daily_npc_currency") or 0) + 10
+        repo.save_section(account_id, SEC_CAFETERIA, st)
+        return {"RewardInfo": economy.grant_rewards(account_id, [{"Type": 44, "Id": 0, "Count": 10}], source="cafeteria_rare")}
+
+
+def cafeteria_intro_reward(account_id: int) -> dict:
+    with UnitOfWork(account_id):
+        st = _caf_state(account_id)
+        if st.get("intro_rewarded"):
+            return {"RewardInfo": economy.empty_bundle()}
+        st["intro_rewarded"] = True
+        repo.save_section(account_id, SEC_CAFETERIA, st)
+        return {"RewardInfo": economy.grant_rewards(account_id, [{"Type": 40, "Id": 0, "Count": 200}], source="cafeteria_intro")}
+
+
+def cafeteria_regular_interaction_reward(account_id: int, costume_ids: list[int]) -> dict:
+    cids = [int(x) for x in (costume_ids or []) if int(x) > 0]
+    with UnitOfWork(account_id):
+        st = _caf_state(account_id)
+        notes = st.setdefault("regular_notes", {})
+        rewarded_daily = set(int(x) for x in (st.get("rewarded_daily_regular") or []))
+        entries: list[dict] = []
+        done_cids: list[int] = []
+        last_note = None
+        for cid in cids:
+            row = gamedata.cafeteria_costume_row(cid) or {}
+            rt = int(row.get("RewardType") or 8)
+            ri = int(row.get("RewardId") or 111)
+            rc = max(1, int(row.get("RewardValue") or 10))
+            entries.append({"Type": rt, "Id": ri, "Count": rc})
+            note = dict(notes.get(str(cid)) or {"CostumeId": cid, "ServeCount": 0, "IsReceivedReward": False})
+            note["ServeCount"] = int(note.get("ServeCount") or 0) + 1
+            notes[str(cid)] = note
+            last_note = note
+            rewarded_daily.add(cid)
+            done_cids.append(cid)
+        st["rewarded_daily_regular"] = sorted(rewarded_daily)
+        repo.save_section(account_id, SEC_CAFETERIA, st)
+        bundle = economy.grant_rewards(account_id, entries, source=f"cafeteria_regular {done_cids}") if entries else economy.empty_bundle()
+        return {
+            "RewardInfo": bundle,
+            "RewardedCostumeId": done_cids,
+            "RegularCostumeInfo": last_note or {"CostumeId": (cids[0] if cids else 0), "ServeCount": 0, "IsReceivedReward": False},
+        }
+
+
+def cafeteria_regular_note_info(account_id: int) -> dict:
+    st = _caf_state(account_id)
+    notes = st.get("regular_notes") or {}
+    return {
+        "RegularCostumeInfo": [notes[k] for k in sorted(notes, key=lambda s: int(s) if s.isdigit() else 0)],
+        "DelayedVisibilityCostumeId": [],
+    }
+
+
+def cafeteria_regular_note_reward(account_id: int, costume_id: int | None = None) -> dict:
+    with UnitOfWork(account_id):
+        st = _caf_state(account_id)
+        notes = st.setdefault("regular_notes", {})
+        dflt = gamedata.cafeteria_default()
+        n_rt = int(dflt.get("NoteRewardType") or 3)
+        n_ri = int(dflt.get("NoteRewardId") or 0)
+        n_rc = max(1, int(dflt.get("NoteRewardValue") or 100))
+
+        targets = [int(costume_id)] if costume_id else [int(k) for k in notes]
+        entries: list[dict] = []
+        done: list[int] = []
+        for cid in targets:
+            note = dict(notes.get(str(cid)) or {"CostumeId": cid, "ServeCount": 3, "IsReceivedReward": False})
+            if not note.get("IsReceivedReward"):
+                note["IsReceivedReward"] = True
+                notes[str(cid)] = note
+                entries.append({"Type": n_rt, "Id": n_ri, "Count": n_rc})
+                done.append(cid)
+        repo.save_section(account_id, SEC_CAFETERIA, st)
+        bundle = economy.grant_rewards(account_id, entries, source=f"cafeteria_note {done}") if entries else economy.empty_bundle()
+        return {"RewardInfo": bundle, "RewardReceivedCostumeId": done}
+
+
+def cafeteria_spawn_reset(account_id: int, *, connection_only: bool = False) -> dict:
+    with UnitOfWork(account_id):
+        st = _caf_state(account_id)
+        st["spawn_time"] = _now_ms()
+        owned = [int(c.get("Id") or 0) for c in roster_repo.list_costumes(account_id) if int(c.get("Id") or 0) > 0]
+        if not connection_only and not st.get("daily_regular_costumes"):
+            st["daily_regular_costumes"] = owned[:3]
+        if owned and not int(st.get("daily_connection_costume_id") or 0):
+            st["daily_connection_costume_id"] = owned[0]
+            st["can_get_phone"] = True
+        repo.save_section(account_id, SEC_CAFETERIA, st)
+        return {
+            "DailyConnectionCostumeId": int(st.get("daily_connection_costume_id") or 0),
+            "CanGetPhoneNumber": bool(st.get("can_get_phone", False)),
+            "DailyRegularCostumeId": list(st.get("daily_regular_costumes") or []),
+            "RewardedDailyRegularCostumeId": list(st.get("rewarded_daily_regular") or []),
+            "DailyNpcRewardCurrencyCount": int(st.get("daily_npc_currency") or 0),
+        }
+
+
+# ------------------------------------------------------------------ 约会（Dating）
+def _dating_state(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_DATING)
+    st.setdefault("episodes", {})
+    st.setdefault("choices", {})
+    st.setdefault("rewards", [])
+    st.setdefault("daily_purchase_count", 0)
+    return st
+
+
+def dating_info(account_id: int) -> dict:
+    st = _dating_state(account_id)
+    eps = st.get("episodes") or {}
+    ch = st.get("choices") or {}
+    return {
+        "EpisodeInfo": [eps[k] for k in sorted(eps, key=lambda s: int(s) if s.isdigit() else 0)],
+        "MessageChoiceInfo": [ch[k] for k in sorted(ch)],
+        "RewardInfo": list(st.get("rewards") or []),
+        "DailyPurchaseCount": int(st.get("daily_purchase_count") or 0),
+    }
+
+
+def dating_ap_buy(account_id: int, buy_count: int, use_item: dict | None = None) -> dict:
+    cnt = max(1, int(buy_count or 1))
+    dflt = gamedata.dating_default()
+    with UnitOfWork(account_id):
+        _consume_choice_or_default(
+            account_id, use_item,
+            dflt.get("PurchasePriceType") or [3],
+            dflt.get("PurchasePriceId") or [0],
+            dflt.get("PurchasePriceCount") or [100],
+            cnt,
+        )
+        bundle = economy.grant_rewards(account_id, [{"Type": 42, "Id": 0, "Count": cnt}], source=f"dating_ap_buy x{cnt}")
+        st = _dating_state(account_id)
+        st["daily_purchase_count"] = int(st.get("daily_purchase_count") or 0) + cnt
+        repo.save_section(account_id, SEC_DATING, st)
+        return {"RewardInfoBundle": bundle, "DailyPurchaseCount": st["daily_purchase_count"]}
+
+
+def dating_episode_clear(account_id: int, group_id: int, ep_id: int) -> dict:
+    gid, eid = int(group_id or 1), int(ep_id or 1)
+    with UnitOfWork(account_id):
+        st = _dating_state(account_id)
+        eps = st.setdefault("episodes", {})
+        ep = dict(eps.get(str(gid)) or {
+            "GroupId": gid,
+            "DatingPoint": 0,
+            "LastClearId": 0,
+            "LastMessageGroupId": 0,
+            "LastMessageId": 0,
+            "LastMessageUpdateTime": 0,
+        })
+        row = gamedata.dating_episode_row(gid, eid) or {}
+        if eid > int(ep.get("LastClearId") or 0):
+            ep["LastClearId"] = eid
+            ep["DatingPoint"] = int(ep.get("DatingPoint") or 0) + max(1, int(row.get("RewardDatingPoint") or 1))
+            rw = _rw_entries(row.get("RewardType"), row.get("RewardId"), row.get("RewardCount"))
+            bundle = economy.grant_rewards(account_id, rw, source=f"dating_ep {gid}/{eid}") if rw else economy.empty_bundle()
+        else:
+            bundle = economy.empty_bundle()
+        eps[str(gid)] = ep
+        repo.save_section(account_id, SEC_DATING, st)
+        return {"RewardInfoBundle": bundle, "EpisodeInfo": ep}
+
+
+def dating_message_update(account_id: int, group_id: int, msg_id: int, select_text_id: int) -> dict:
+    gid, mid, tid = int(group_id or 1), int(msg_id or 1), int(select_text_id or 0)
+    now = _now_ms()
+    with UnitOfWork(account_id):
+        st = _dating_state(account_id)
+        eps = st.setdefault("episodes", {})
+        ep = dict(eps.get(str(gid)) or {
+            "GroupId": gid, "DatingPoint": 0, "LastClearId": 0,
+            "LastMessageGroupId": gid, "LastMessageId": 0, "LastMessageUpdateTime": now,
+        })
+        ep["LastMessageGroupId"] = gid
+        ep["LastMessageId"] = mid
+        ep["LastMessageUpdateTime"] = now
+        eps[str(gid)] = ep
+        choice = {"GroupId": gid, "Id": mid, "SelectTextId": tid}
+        st.setdefault("choices", {})[f"{gid}:{mid}"] = choice
+        repo.save_section(account_id, SEC_DATING, st)
+        ch_map = st["choices"]
+        return {"EpisodeInfo": ep, "MessageChoiceInfo": [ch_map[k] for k in sorted(ch_map)]}
+
+
+def dating_message_reward(account_id: int, group_id: int, msg_id: int) -> dict:
+    gid, mid = int(group_id or 1), int(msg_id or 1)
+    with UnitOfWork(account_id):
+        st = _dating_state(account_id)
+        rws = list(st.get("rewards") or [])
+        already = any(int(x.get("GroupId") or 0) == gid and int(x.get("Id") or 0) == mid for x in rws)
+        if not already:
+            rws.append({"GroupId": gid, "Id": mid})
+            st["rewards"] = rws
+            repo.save_section(account_id, SEC_DATING, st)
+            row = gamedata.dating_message_row(gid, mid) or {}
+            rw = _rw_entries(row.get("RewardType"), row.get("RewardId"), row.get("RewardCount"))
+            if not rw:
+                rw = [{"Type": 3, "Id": 0, "Count": 30}]
+            bundle = economy.grant_rewards(account_id, rw, source=f"dating_msg {gid}/{mid}")
+        else:
+            bundle = economy.empty_bundle()
+        return {"RewardInfoBundle": bundle}
+
+
+# ------------------------------------------------------------------ 好感度（Friendship） & 伙伴（CharPartner）
+def _fr_state(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_FRIENDSHIP)
+    st.setdefault("friendships", {})
+    st.setdefault("counseling", {})
+    st.setdefault("special_episodes", [])
+    return st
+
+
+def friendship_info(account_id: int) -> dict:
+    st = _fr_state(account_id)
+    fs = st.get("friendships") or {}
+    cs = st.get("counseling") or {}
+    return {
+        "FriendshipInfo": [fs[k] for k in sorted(fs, key=lambda s: int(s) if s.isdigit() else 0)],
+        "CounselingInfo": [
+            {"FriendshipCostumeId": int(k), "CounselingSessionId": [int(x) for x in v]}
+            for k, v in sorted(cs.items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 0)
+        ],
+    }
+
+
+def _apply_friendship_exp(account_id: int, st: dict, costume_id: int, add_exp: int) -> tuple[dict, list[dict]]:
+    cid = int(costume_id or 0)
+    fs = st.setdefault("friendships", {})
+    row = dict(fs.get(str(cid)) or {"FriendshipCostumeId": cid, "Level": 1, "Exp": 0, "LastCounselingDate": 0})
+    row["Exp"] = int(row.get("Exp") or 0) + max(0, int(add_exp))
+    lv = max(1, int(row.get("Level") or 1))
+    rw_entries: list[dict] = []
+    while True:
+        lrow = gamedata.friendship_level_row(cid, lv) or {}
+        need = int(lrow.get("RequiredExpNextLevel") or 0)
+        if need <= 0 or row["Exp"] < need or lv >= 30:
+            break
+        row["Exp"] -= need
+        lv += 1
+        rw_entries.extend(_rw_entries(lrow.get("RewardType"), lrow.get("RewardId"), lrow.get("RewardCount")))
+    row["Level"] = lv
+    fs[str(cid)] = row
+    return row, rw_entries
+
+
+def friendship_gift(account_id: int, costume_id: int, item_infos: list[dict]) -> dict:
+    cid = int(costume_id or 0)
+    gained = 0
+    with UnitOfWork(account_id):
+        for it in (item_infos or []):
+            it_type = int(it.get("Type") or 8)
+            it_id = int(it.get("Id") or 0)
+            inven = int(it.get("InvenIndex") or 0)
+            cnt = max(1, int(it.get("Count") or 1))
+            if inven:
+                owned = economy_repo.get_item_by_inven(account_id, inven)
+                if owned:
+                    it_type = int(owned.get("Type") or it_type)
+                    it_id = int(owned.get("Id") or it_id)
+                economy_repo.consume_item_by_inven(account_id, inven, cnt)
+            elif it_id > 0:
+                economy_repo.consume_item(account_id, it_type, it_id, cnt)
+            grow = gamedata.friendship_gift_row(it_type, it_id) or {}
+            favs = [int(x) for x in (grow.get("FavorFriendshipCostumeId") or [])]
+            unit_exp = int(grow.get("FavorExp") or 40) if cid in favs else int(grow.get("ExpValue") or 20)
+            gained += unit_exp * cnt
+
+        st = _fr_state(account_id)
+        finfo, rw = _apply_friendship_exp(account_id, st, cid, gained)
+        repo.save_section(account_id, SEC_FRIENDSHIP, st)
+        bundle = economy.grant_rewards(account_id, rw, source=f"friendship_gift {cid}") if rw else economy.empty_bundle()
+        return {"RewardInfoBundle": bundle, "FriendshipInfo": finfo, "GainedExp": gained}
+
+
+def friendship_counseling(account_id: int, costume_id: int, session_id: int,
+                          select_index: int = 0, is_quick: bool = False) -> dict:
+    _ = (int(select_index or 0), bool(is_quick))
+    cid = int(costume_id or 0)
+    sid = int(session_id or 1)
+    dflt = gamedata.friendship_default()
+    gained = max(50, int(dflt.get("CorrectExp") or 100))
+    with UnitOfWork(account_id):
+        st = _fr_state(account_id)
+        finfo, lv_rw = _apply_friendship_exp(account_id, st, cid, gained)
+        finfo["LastCounselingDate"] = _now_ms()
+        st.setdefault("friendships", {})[str(cid)] = finfo
+        cs = st.setdefault("counseling", {})
+        sess_list = [int(x) for x in (cs.get(str(cid)) or [])]
+        if sid not in sess_list:
+            sess_list.append(sid)
+        cs[str(cid)] = sorted(sess_list)
+        repo.save_section(account_id, SEC_FRIENDSHIP, st)
+        base_rw = _rw_entries(dflt.get("CounselingCompleteRewardType"), dflt.get("CounselingCompleteRewardId"), dflt.get("CounselingCompleteRewardCount"))
+        all_rw = base_rw + lv_rw
+        bundle = economy.grant_rewards(account_id, all_rw, source=f"friendship_counseling {cid}/{sid}") if all_rw else economy.empty_bundle()
+        return {"RewardInfoBundle": bundle, "FriendshipInfo": finfo, "IsCorrect": True, "GainedExp": gained}
+
+
+def friendship_special_episode_info(account_id: int) -> dict:
+    st = _fr_state(account_id)
+    return {"Info": list(st.get("special_episodes") or [])}
+
+
+def friendship_special_episode_clear(account_id: int, group_id: int, ep_id: int) -> dict:
+    gid, eid = int(group_id or 0), int(ep_id or 0)
+    entry = {"GroupId": gid, "Id": eid}
+    with UnitOfWork(account_id):
+        st = _fr_state(account_id)
+        eps = list(st.get("special_episodes") or [])
+        already = any(int(x.get("GroupId") or 0) == gid and int(x.get("Id") or 0) == eid for x in eps)
+        if not already:
+            eps.append(entry)
+            st["special_episodes"] = eps
+            repo.save_section(account_id, SEC_FRIENDSHIP, st)
+            row = gamedata.friendship_special_episode_row(gid, eid) or {}
+            rw = _rw_entries(row.get("RewardType"), row.get("RewardId"), row.get("RewardCount"))
+            bundle = economy.grant_rewards(account_id, rw, source=f"friendship_ep {gid}/{eid}") if rw else economy.empty_bundle()
+        else:
+            bundle = economy.empty_bundle()
+        return {"RewardInfoBundle": bundle, "ClearInfo": entry}
+
+
+def char_partner_list(account_id: int) -> list[dict]:
+    doc = _load_dict(account_id, SEC_PARTNER)
+    rows = doc.get("partners")
+    return list(rows) if isinstance(rows, list) else []
+
+
+def char_partner_reward(account_id: int, char_inven: int, reward_step: int,
+                        partner_inven: int = 0) -> dict:
+    with UnitOfWork(account_id):
+        doc = _load_dict(account_id, SEC_PARTNER)
+        rows = list(doc.get("partners") or [])
+        ch = roster_repo.get_char(account_id, int(char_inven or 0))
+        pch = roster_repo.get_char(account_id, int(partner_inven or 0)) if partner_inven else None
+        main_uid = gamedata.unique_char_id(int((ch or {}).get("Id") or 0)) or int(char_inven or 1)
+        sub_uid = gamedata.unique_char_id(int((pch or {}).get("Id") or 0)) or int(partner_inven or 1)
+        found = next((x for x in rows if int(x.get("MainUniqueId") or 0) == main_uid), None)
+        if found is None:
+            found = {"MainUniqueId": main_uid, "SubUniqueId": sub_uid, "Point": 1, "Reward": int(reward_step or 1)}
+            rows.append(found)
+        else:
+            found["Reward"] = max(int(found.get("Reward") or 0), int(reward_step or 1))
+        doc["partners"] = rows
+        repo.save_section(account_id, SEC_PARTNER, doc)
+        trows = gamedata.likability_partner_rows()
+        entries: list[dict] = []
+        if trows:
+            r = trows[0]
+            rw = _rw_entries(r.get("RewardType"), r.get("RewardId"), r.get("RewardCount"))
+            if rw:
+                entries.append(rw[0])
+        if not entries:
+            entries = [{"Type": 4, "Id": 0, "Count": 2000}]
+        bundle = economy.grant_rewards(account_id, entries, source=f"char_partner step={reward_step}")
+    return {
+        "ItemInfo": list(bundle.get("ItemInfo") or []),
+        "RewardCharInfo": list(bundle.get("CharInfo") or []),
+        "EquipInfo": list(bundle.get("EquipInfo") or []),
+        "CostumeInfo": list(bundle.get("CostumeInfo") or []),
+    }
+
+
+# ------------------------------------------------------------------ 我的小屋（MyRoom + 商店）
+def _mr_state(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_MYROOM)
+    if st.get("rooms"):
+        return st
+    return {
+        "primary_room_id": 1,
+        "allow_scope": 0,
+        "like_count": 0,
+        "like_date": 0,
+        "rooms": [{"Id": 1, "Name": "MyRoom 1", "MyRoomPositionInfo": [], "IsHidden": False}],
+    }
+
+
+def myroom_user_info(account_id: int) -> dict:
+    acct = account_repo.get_account_by_id(account_id) or {}
+    prof = account_repo.get_profile(account_id)
+    st = _mr_state(account_id)
+    items = [x for x in economy_repo.list_items(account_id) if int(x.get("Type") or 0) in (27, 28)]
+    trophies = list((repo.get_section(account_id, "myroom:trophies") or {}).values()) if isinstance(repo.get_section(account_id, "myroom:trophies"), dict) else []
+    room_info = {
+        "OwnerIndex": int(acct.get("owner_index") or 32000001),
+        "UserId": str(acct.get("user_id") or "Player"),
+        "PortraitCostumeId": int(prof.get("portrait_costume_id") or 64701),
+        "PrimaryMyRoomId": int(st.get("primary_room_id") or 1),
+        "ItemInfo": items,
+        "CostumeInfo": roster_repo.list_costumes(account_id),
+        "TrophyInfo": trophies,
+        "MyRoom": list(st.get("rooms") or []),
+        "MyRoomLikeCount": int(st.get("like_count") or 0),
+        "MyRoomLikeDate": int(st.get("like_date") or 0),
+        "PortraitCostumeDesignId": int(prof.get("portrait_costume_design_id") or 0),
+        "AllowScopeType": int(st.get("allow_scope") or 0),
+    }
+    return {"RoomInfo": room_info, "SyncUseCount": True}
+
+
+def myroom_save(account_id: int, rooms: list[dict]) -> None:
+    if not rooms:
+        return
+    with UnitOfWork(account_id):
+        st = _mr_state(account_id)
+        by_id = {int(r.get("Id") or 0): dict(r) for r in (st.get("rooms") or []) if int(r.get("Id") or 0) > 0}
+        for r in rooms:
+            if not isinstance(r, dict):
+                continue
+            rid = int(r.get("Id") or 0) or 1
+            by_id[rid] = copy.deepcopy(r)
+        st["rooms"] = [by_id[k] for k in sorted(by_id)]
+        repo.save_section(account_id, SEC_MYROOM, st)
+
+
+def myroom_expand(account_id: int, room_id: int, use_item: dict | None = None) -> dict:
+    with UnitOfWork(account_id):
+        st = _mr_state(account_id)
+        rooms = list(st.get("rooms") or [])
+        target_id = int(room_id or 0) or (max([int(r.get("Id") or 0) for r in rooms] or [1]) + 1)
+        row = gamedata.myroom_expand_row(target_id) or {}
+        _consume_choice_or_default(account_id, use_item, row.get("PriceType"), 0, row.get("PriceCount"), 1)
+        new_room = next((r for r in rooms if int(r.get("Id") or 0) == target_id), None)
+        if new_room is None:
+            new_room = {"Id": target_id, "Name": f"MyRoom {target_id}", "MyRoomPositionInfo": [], "IsHidden": False}
+            rooms.append(new_room)
+            st["rooms"] = rooms
+            repo.save_section(account_id, SEC_MYROOM, st)
+            economy.expand_user_slot(account_id, "MyRoomSlot", 1, default_base=9)
+        return {"RewardInfoBundle": economy.empty_bundle(), "MyRoom": dict(new_room)}
+
+
+def myroom_name_change(account_id: int, room_id: int, name: str) -> None:
+    with UnitOfWork(account_id):
+        st = _mr_state(account_id)
+        for r in (st.get("rooms") or []):
+            if int(r.get("Id") or 0) == int(room_id or 0):
+                r["Name"] = str(name or "")
+        repo.save_section(account_id, SEC_MYROOM, st)
+
+
+def myroom_move(account_id: int, src_id: int, dst_id: int) -> None:
+    with UnitOfWork(account_id):
+        st = _mr_state(account_id)
+        rooms = list(st.get("rooms") or [])
+        s_row = next((r for r in rooms if int(r.get("Id") or 0) == int(src_id or 0)), None)
+        d_row = next((r for r in rooms if int(r.get("Id") or 0) == int(dst_id or 0)), None)
+        if s_row is not None and d_row is not None:
+            s_row["Id"], d_row["Id"] = int(dst_id), int(src_id)
+            st["rooms"] = sorted(rooms, key=lambda x: int(x.get("Id") or 0))
+            repo.save_section(account_id, SEC_MYROOM, st)
+
+
+def myroom_primary_change(account_id: int, change_id: int) -> None:
+    cid = max(1, int(change_id or 1))
+    with UnitOfWork(account_id):
+        st = _mr_state(account_id)
+        st["primary_room_id"] = cid
+        repo.save_section(account_id, SEC_MYROOM, st)
+        prof = account_repo.get_profile(account_id)
+        ec = dict(prof.get("extra_contents") or {})
+        ri = dict(ec.get("RoomInfo") or {})
+        ri["PrimaryMyRoomId"] = cid
+        ec["RoomInfo"] = ri
+        prof["extra_contents"] = ec
+        account_repo.upsert_profile(account_id, prof)
+
+
+def myroom_preset_info(account_id: int) -> dict:
+    doc = _load_dict(account_id, SEC_MYROOM_PRESETS)
+    my_map = doc.get("my") or {}
+    usr_map = doc.get("user") or {}
+    return {
+        "MyPresetList": [my_map[k] for k in sorted(my_map, key=lambda s: int(s) if s.isdigit() else 0)],
+        "UserPresetList": [usr_map[k] for k in sorted(usr_map, key=lambda s: int(s) if s.isdigit() else 0)],
+    }
+
+
+def myroom_preset_save(account_id: int, preset_info: dict, *, is_user: bool = False) -> None:
+    if not isinstance(preset_info, dict):
+        return
+    sl = str(int(preset_info.get("Slot") or 1))
+    bucket = "user" if is_user else "my"
+    with UnitOfWork(account_id):
+        doc = _load_dict(account_id, SEC_MYROOM_PRESETS)
+        doc.setdefault(bucket, {})[sl] = copy.deepcopy(preset_info)
+        repo.save_section(account_id, SEC_MYROOM_PRESETS, doc)
+
+
+def myroom_preset_delete(account_id: int, preset_type: int, slot: int) -> None:
+    bucket = "user" if int(preset_type or 1) == 2 else "my"
+    with UnitOfWork(account_id):
+        doc = _load_dict(account_id, SEC_MYROOM_PRESETS)
+        m = doc.get(bucket) or {}
+        if str(int(slot or 0)) in m:
+            m.pop(str(int(slot)), None)
+            repo.save_section(account_id, SEC_MYROOM_PRESETS, doc)
+
+
+def myroom_preset_name_change(account_id: int, preset_type: int, slot: int, name: str) -> None:
+    bucket = "user" if int(preset_type or 1) == 2 else "my"
+    sl = str(int(slot or 1))
+    with UnitOfWork(account_id):
+        doc = _load_dict(account_id, SEC_MYROOM_PRESETS)
+        p = (doc.get(bucket) or {}).get(sl)
+        if isinstance(p, dict):
+            p["Name"] = str(name or "")
+            repo.save_section(account_id, SEC_MYROOM_PRESETS, doc)
+
+
+def myroom_shop_info(account_id: int) -> dict:
+    doc = _load_dict(account_id, SEC_MYROOM_SHOP)
+    return {"ShopBuyInfo": [doc[k] for k in sorted(doc, key=lambda s: int(s) if s.isdigit() else 0)]}
+
+
+def myroom_shop_buy(account_id: int, items: list[dict]) -> dict:
+    with UnitOfWork(account_id):
+        doc = _load_dict(account_id, SEC_MYROOM_SHOP)
+        entries: list[dict] = []
+        for it in (items or []):
+            sid = int(it.get("Id") or 0)
+            cnt = max(1, int(it.get("ItemCount") or 1))
+            row = gamedata.myroom_shop_row(sid)
+            if not row:
+                continue
+            _consume_choice_or_default(
+                account_id, it.get("UseItemInfo"),
+                row.get("PriceType"), row.get("PriceId"), row.get("PriceCount"), cnt,
+            )
+            et = int(row.get("ElementType") or 27)
+            ei = int(row.get("ElementId") or sid)
+            ec = max(1, int(row.get("ElementCount") or 1)) * cnt
+            entries.append({"Type": et, "Id": ei, "Count": ec})
+            cur = dict(doc.get(str(sid)) or {"Id": sid, "BuyCount": 0})
+            cur["BuyCount"] = int(cur.get("BuyCount") or 0) + cnt
+            doc[str(sid)] = cur
+        bundle = economy.grant_rewards(account_id, entries, source="myroom_shop_buy") if entries else economy.empty_bundle()
+        repo.save_section(account_id, SEC_MYROOM_SHOP, doc)
+        return {"RewardInfoBundle": bundle}
+
+
+# ------------------------------------------------------------------ 形象商店与名片商店（AvatarShop / IdCard）
+def avatar_shop_buy(account_id: int, buy_infos: list[dict]) -> dict:
+    with UnitOfWork(account_id):
+        entries: list[dict] = []
+        for bi in (buy_infos or []):
+            sid = int(bi.get("ShopId") or 0)
+            row = gamedata.avatar_shop_row(sid)
+            if not row:
+                continue
+            ptypes = [int(row.get("PriceType") or 0), int(row.get("PremiumPriceType") or 0)]
+            pcnts = [int(row.get("PriceCount") or 0), int(row.get("PremiumPriceCount") or 0)]
+            _consume_choice_or_default(account_id, bi.get("UseItemInfo"), ptypes, [0, 0], pcnts, 1)
+            et = int(row.get("ElementType") or 49)
+            ei = int(row.get("ElementId") or sid)
+            ec = max(1, int(row.get("ElementCount") or 1))
+            entries.append({"Type": et, "Id": ei, "Count": ec})
+        return {"RewardInfoBundle": economy.grant_rewards(account_id, entries, source="avatar_shop_buy") if entries else economy.empty_bundle()}
+
+
+def avatar_motion_shop_buy(account_id: int, shop_id: int) -> dict:
+    row = gamedata.avatar_motion_shop_row(int(shop_id or 0))
+    if not row:
+        return {"RewardInfoBundle": economy.empty_bundle()}
+    with UnitOfWork(account_id):
+        _consume_choice_or_default(account_id, None, row.get("PriceType"), 0, row.get("PriceCount"), 1)
+        et = int(row.get("ElementType") or 50)
+        ei = int(row.get("ElementId") or shop_id)
+        ec = max(1, int(row.get("ElementCount") or 1))
+        return {"RewardInfoBundle": economy.grant_rewards(account_id, [{"Type": et, "Id": ei, "Count": ec}], source="avatar_motion_buy")}
+
+
+def idcard_save(account_id: int, idcard_info: dict) -> None:
+    clean = copy.deepcopy(idcard_info) if isinstance(idcard_info, dict) else {}
+    with UnitOfWork(account_id):
+        repo.save_section(account_id, SEC_IDCARD, clean)
+        prof = account_repo.get_profile(account_id)
+        ec = dict(prof.get("extra_contents") or {})
+        ec["IdCardInfo"] = clean
+        prof["extra_contents"] = ec
+        account_repo.upsert_profile(account_id, prof)
+
+
+def idcard_preset_delete(account_id: int, preset_id: int) -> None:
+    with UnitOfWork(account_id):
+        cur = dict(repo.get_section(account_id, "crud:id_card_preset") or {})
+        if str(int(preset_id or 0)) in cur:
+            cur.pop(str(int(preset_id)), None)
+            repo.save_section(account_id, "crud:id_card_preset", cur)
+
+
+def idcard_recovery(account_id: int) -> dict:
+    saved = _load_dict(account_id, SEC_IDCARD)
+    return {"RewardInfoBundle": economy.empty_bundle(), "IdCardInfo": saved}
+
+
+def idcard_shop_info(account_id: int) -> dict:
+    doc = _load_dict(account_id, SEC_IDCARD_SHOP)
+    return {"ShopBuyInfo": [doc[k] for k in sorted(doc, key=lambda s: int(s) if s.isdigit() else 0)]}
+
+
+def idcard_shop_buy(account_id: int, items: list[dict]) -> dict:
+    with UnitOfWork(account_id):
+        doc = _load_dict(account_id, SEC_IDCARD_SHOP)
+        entries: list[dict] = []
+        for it in (items or []):
+            iid = int(it.get("Id") or 0)
+            cnt = max(1, int(it.get("ItemCount") or 1))
+            row = gamedata.idcard_shop_row(iid)
+            if not row:
+                continue
+            _consume_choice_or_default(
+                account_id, it.get("UseItemInfo"),
+                row.get("PriceType"), row.get("PriceId"), row.get("PriceCount"), cnt,
+            )
+            entries.append({"Type": 47, "Id": iid, "Count": cnt})
+            cur = dict(doc.get(str(iid)) or {"Id": iid, "BuyCount": 0})
+            cur["BuyCount"] = int(cur.get("BuyCount") or 0) + cnt
+            doc[str(iid)] = cur
+        bundle = economy.grant_rewards(account_id, entries, source="idcard_shop_buy") if entries else economy.empty_bundle()
+        repo.save_section(account_id, SEC_IDCARD_SHOP, doc)
+        return {"RewardInfoBundle": bundle}

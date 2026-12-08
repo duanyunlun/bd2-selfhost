@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import live_ops
 from protocol import now_ms
 from routes import Request, Response, route
 from state.player import player
@@ -25,6 +26,17 @@ def _signed(v: int) -> int:
 @route("EventScheduleInfo")
 def event_schedule_info(req: Request) -> Response:
     ep = "EventScheduleInfo"
+    ops_events = live_ops.list_event_schedules()
+    if ops_events is not None:
+        now = now_ms()
+        out = []
+        for ev in ops_events:
+            row = dict(ev)
+            end = _signed(row.get("EndDate"))
+            if row.get("IsActive") and end and end < now:
+                row["IsActive"] = False
+            out.append(row)
+        return reply(req, ep, {"EventScheduleInfo": out})
     raw = player.raw_if_clean(ep)
     obj = player.section(ep) or {"EventScheduleInfo": []}
     now = now_ms()
@@ -72,3 +84,10 @@ def schedule_info(req: Request) -> Response:
     if raw is not None and not changed:
         return reply_raw(req, ep, raw)
     return reply(req, ep, obj)
+
+
+@route("EventHubInfo")
+def event_hub_info(req: Request) -> Response:
+    return reply(req, "EventHubInfo", {
+        "EventHubInfo": live_ops.active_event_hubs(now_ms()),
+    })

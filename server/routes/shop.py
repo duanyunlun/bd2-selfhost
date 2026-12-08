@@ -6,11 +6,51 @@
 """
 from __future__ import annotations
 
-from protocol import now_ms
+import projectors
+from domain import economy as economy_dom
+from protocol import now_ms, parse_request
 from routes import Request, Response, route
 
 from ._time import next_daily, next_monthly, next_weekly
-from ._util import reply
+from ._util import account_id_of, key_of, reply
+
+
+@route("ShopInfo")
+def shop_info(req: Request) -> Response:
+    return reply(req, "ShopInfo", projectors.project_shop_info(account_id_of(req)))
+
+
+@route("ShopOpen")
+def shop_open(req: Request) -> Response:
+    return reply(req, "ShopOpen", {"PackReputationInfo": [], "IsTalentSkillDiscount": False})
+
+
+@route("ShopBuy")
+def shop_buy(req: Request) -> Response:
+    try:
+        r = parse_request("ShopBuy", req.body, key_of(req))
+    except Exception:
+        r = {}
+    try:
+        bundle, shops = economy_dom.shop_buy(account_id_of(req), r.get("ShopBuyInfo") or [])
+    except ValueError as e:
+        print(f"[ShopBuy] 购买失败: {e}")
+        return reply(req, "ShopBuy", {"RewardInfoBundle": economy_dom.empty_bundle(), "ShopInfo": []}, error_type=1)
+    return reply(req, "ShopBuy", {"RewardInfoBundle": bundle, "ShopInfo": shops})
+
+
+@route("ShopSell")
+def shop_sell(req: Request) -> Response:
+    try:
+        r = parse_request("ShopSell", req.body, key_of(req))
+    except Exception:
+        r = {}
+    try:
+        bundle = economy_dom.shop_sell(account_id_of(req), int(r.get("ShopId") or 0), r.get("ItemInfo") or [])
+    except ValueError as e:
+        print(f"[ShopSell] 出售失败: {e}")
+        return reply(req, "ShopSell", {"RewardInfoBundle": economy_dom.empty_bundle()}, error_type=1)
+    return reply(req, "ShopSell", {"RewardInfoBundle": bundle})
 
 
 @route("CashShopInfo")
@@ -26,4 +66,35 @@ def cash_shop_info(req: Request) -> Response:
 
 @route("ChargeCostInfo")
 def charge_cost_info(req: Request) -> Response:
-    return reply(req, "ChargeCostInfo", {"CostTimeInfo": []})
+    from domain import events_daily as ed_dom
+    try:
+        r = parse_request("ChargeCostInfo", req.body, key_of(req))
+    except Exception:
+        r = {}
+    res = ed_dom.charge_cost_info(account_id_of(req), list(r.get("ElementType") or []))
+    return reply(req, "ChargeCostInfo", res)
+
+
+@route("ShopFavoriteSave")
+def shop_favorite_save(req: Request) -> Response:
+    try:
+        r = parse_request("ShopFavoriteSave", req.body, key_of(req))
+    except Exception:
+        r = {}
+    economy_dom.shop_favorite_save(
+        account_id_of(req),
+        int(r.get("ShopId") or 0),
+        int(r.get("ProductId") or 0),
+        bool(r.get("IsAdd", True)),
+    )
+    return reply(req, "ShopFavoriteSave", {})
+
+
+@route("ShopFavoriteMigration")
+def shop_favorite_migration(req: Request) -> Response:
+    try:
+        r = parse_request("ShopFavoriteMigration", req.body, key_of(req))
+    except Exception:
+        r = {}
+    favs = economy_dom.shop_favorite_migration(account_id_of(req), list(r.get("FavoriteInfo") or []))
+    return reply(req, "ShopFavoriteMigration", {"FavoriteInfo": favs})

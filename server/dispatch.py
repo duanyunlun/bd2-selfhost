@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import traceback
 
+import contracts
 import protocol
 from config import config
 from coverage import coverage
@@ -42,8 +43,15 @@ def mode() -> str:
 
 
 def is_fresh_account() -> bool:
-    """当前存档是否"全新账号"（seed_fresh 打的标记）。"""
-    return bool((player.data.get("progress") or {}).get("_fresh"))
+    """当前存档是否"全新账号"（account.is_fresh 标记）。"""
+    import context
+    from store.repos import account_repo
+    ctx = context.current_context()
+    aid = int(ctx.account_id) if (ctx and ctx.account_id) else account_repo.current_account_id()
+    acct = account_repo.get_account_by_id(aid) if aid else None
+    if acct is not None:
+        return bool(acct.get("is_fresh", 1))
+    return bool((player.data.get("meta") or {}).get("fresh", True))
 
 
 def _blank_player_state(obj):
@@ -81,9 +89,18 @@ def _request_seq(endpoint: str, req: Request | None, key: str):
 
 
 def user_key_of(req: Request | None) -> str:
-    if req is not None and req.user:
-        return str(req.user.get("UserKey") or "")
-    return str(store.ensure_user(config).get("UserKey") or "")
+    import context
+    from domain import slots
+    if req is not None:
+        ctx = getattr(req, "ctx", None)
+        if ctx is not None and getattr(ctx, "user_key", ""):
+            return str(ctx.user_key)
+        if req.user and req.user.get("UserKey"):
+            return str(req.user["UserKey"])
+    cur = context.current_context()
+    if cur is not None and cur.user_key:
+        return str(cur.user_key)
+    return str(slots.get_active_slot()["user_key"])
 
 
 def _seq_patch(endpoint: str, req: Request | None, key: str, raw: bytes) -> bytes:
@@ -160,7 +177,13 @@ def envelope(endpoint: str, req: Request | None = None) -> bytes:
     coverage.hit(endpoint, "empty")
     if m == "fresh":
         coverage.hit(endpoint, "gap")
-    return build_envelope(endpoint, obj=fill_defaults(response_name(endpoint)), key=key)
+    req_data = None
+    if req is not None and req.body:
+        try:
+            req_data = protocol.parse_request(endpoint, req.body, key)
+        except Exception:
+            req_data = None
+    return build_envelope(endpoint, obj=contracts.build_contract_fallback(endpoint, req_data), key=key)
 
 
 def handle(endpoint: str, req: Request) -> Response:

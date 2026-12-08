@@ -1,0 +1,533 @@
+# -*- coding: utf-8 -*-
+"""Category 2 独立玩法域 A：钓鱼系统 (Fishing 23) + 特殊地下城 (IbDungeon 12)。"""
+from __future__ import annotations
+
+import copy
+import random
+import time
+
+import gamedata
+from store import repo
+from store.repos import account_repo
+from store.uow import UnitOfWork
+
+from . import economy
+
+SEC_FISHING = "side:fishing"
+SEC_IB = "side:ib"
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _load_dict(account_id: int, sec: str) -> dict:
+    raw = repo.get_section(account_id, sec)
+    return copy.deepcopy(raw) if isinstance(raw, dict) else {}
+
+
+# ------------------------------------------------------------------ 钓鱼系统 (23)
+def _fish_state(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_FISHING)
+    now = _now_ms()
+    st.setdefault("exp", 0)
+    st.setdefault("level", 1)
+    st.setdefault("boat_level", 1)
+    st.setdefault("boat_skin_id", 1)
+    st.setdefault("rod_inven", 1)
+    st.setdefault("maps", [1])
+    st.setdefault("skins", [1])
+    st.setdefault("collections", {})
+    st.setdefault("locks", {})
+    st.setdefault("trap_time", now)
+    st.setdefault("shop_buys", {})
+    st.setdefault("active_bite", None)
+    st.setdefault("voyage_map", 1)
+    return st
+
+
+def _add_fish_exp(st: dict, delta: int) -> tuple[int, int]:
+    exp = int(st.get("exp") or 0) + max(0, int(delta or 0))
+    lv = int(st.get("level") or 1)
+    while exp >= lv * 100:
+        exp -= lv * 100
+        lv += 1
+    st["exp"] = exp
+    st["level"] = lv
+    return lv, exp
+
+
+def _pick_fish() -> dict:
+    rows = gamedata.fishing_fish_rows()
+    if not rows:
+        return {"Id": 1, "Size": 50, "Stamina": 100, "Exp": 30}
+    r = random.choice(rows)
+    lo = max(1, int(r.get("MinSize") or 10))
+    hi = max(lo, int(r.get("MaxSize") or 100))
+    return {
+        "Id": int(r.get("Id") or 1),
+        "Size": random.randint(lo, hi),
+        "Stamina": max(10, int(r.get("Stamina") or 100)),
+        "Exp": max(10, int(r.get("Exp") or 30)),
+    }
+
+
+def fishing_info(account_id: int) -> dict:
+    st = _fish_state(account_id)
+    return {
+        "FishInfo": {
+            "Exp": int(st["exp"]),
+            "Level": int(st["level"]),
+            "BoatLevel": int(st["boat_level"]),
+            "BoatSkinId": int(st["boat_skin_id"]),
+            "UseRodInvenIndex": int(st["rod_inven"]),
+            "MultiApResetTime": _now_ms() + 86400_000,
+        },
+        "MapId": [int(x) for x in st["maps"]],
+        "BoatSkinId": [int(x) for x in st["skins"]],
+        "RewardInfoBundle": economy.empty_bundle(),
+    }
+
+
+def fishing_user_info(account_id: int, target_owner: int = 0) -> dict:
+    _ = int(target_owner or 0)
+    st = _fish_state(account_id)
+    prof = account_repo.get_profile(account_id)
+    return {
+        "UserId": str(prof.get("user_id") or "Guest"),
+        "Exp": int(st["exp"]),
+        "Level": int(st["level"]),
+        "RodId": int(st["rod_inven"]),
+        "CollectionFishCount": len(st.get("collections") or {}),
+    }
+
+
+def fishing_voyage_start(account_id: int, map_id: int) -> dict:
+    with UnitOfWork(account_id):
+        st = _fish_state(account_id)
+        st["voyage_map"] = int(map_id or 1)
+        repo.save_section(account_id, SEC_FISHING, st)
+    return {"IsMultiHost": False}
+
+
+def fishing_map_buy(account_id: int, map_id: int) -> None:
+    mid = int(map_id or 1)
+    with UnitOfWork(account_id):
+        st = _fish_state(account_id)
+        if mid not in st["maps"]:
+            st["maps"].append(mid)
+            repo.save_section(account_id, SEC_FISHING, st)
+
+
+def fishing_boat_skin_buy(account_id: int, skin_id: int) -> None:
+    sid = int(skin_id or 1)
+    with UnitOfWork(account_id):
+        st = _fish_state(account_id)
+        if sid not in st["skins"]:
+            st["skins"].append(sid)
+            repo.save_section(account_id, SEC_FISHING, st)
+
+
+def fishing_boat_skin_set(account_id: int, skin_id: int) -> None:
+    sid = int(skin_id or 1)
+    with UnitOfWork(account_id):
+        st = _fish_state(account_id)
+        st["boat_skin_id"] = sid
+        if sid not in st["skins"]:
+            st["skins"].append(sid)
+        repo.save_section(account_id, SEC_FISHING, st)
+
+
+def fishing_rod_set(account_id: int, rod_inven: int) -> dict:
+    rinv = int(rod_inven or 1)
+    with UnitOfWork(account_id):
+        st = _fish_state(account_id)
+        st["rod_inven"] = rinv
+        repo.save_section(account_id, SEC_FISHING, st)
+    return {"EquippedRodInvenIndex": rinv}
+
+
+def fishing_bait_use(account_id: int, use_item: dict | None) -> None:
+    it = dict(use_item or {})
+    t, i, c = int(it.get("Type") or 0), int(it.get("Id") or 0), int(it.get("Count") or 0)
+    if t > 0 and c > 0:
+        with UnitOfWork(account_id):
+            try:
+                economy.consume_currency(account_id, t, c, i)
+            except ValueError:
+                pass
+
+
+def fishing_bite_start(account_id: int) -> dict:
+    fish = _pick_fish()
+    with UnitOfWork(account_id):
+        st = _fish_state(account_id)
+        st["active_bite"] = fish
+        repo.save_section(account_id, SEC_FISHING, st)
+    return {"FishInfo": {"Id": fish["Id"], "Size": fish["Size"]}}
+
+
+def fishing_bite_stamina_update(account_id: int, stamina: int) -> dict:
+    sv = max(0, int(stamina or 0))
+    with UnitOfWork(account_id):
+        st = _fish_state(account_id)
+        if isinstance(st.get("active_bite"), dict):
+            st["active_bite"]["Stamina"] = sv
+            repo.save_section(account_id, SEC_FISHING, st)
+    return {"Stamina": sv}
+
+
+def fishing_bite_settle(account_id: int, auto: bool = False) -> dict:
+    with UnitOfWork(account_id):
+        st = _fish_state(account_id)
+        bite = st.get("active_bite") if isinstance(st.get("active_bite"), dict) else None
+        if not bite or auto:
+            bite = _pick_fish()
+        st["active_bite"] = None
+        fid = int(bite["Id"])
+        size = int(bite["Size"])
+        now = _now_ms()
+        cols = dict(st.get("collections") or {})
+        prev = dict(cols.get(str(fid)) or {})
+        col_row = {
+            "FishId": fid,
+            "MaxSize": max(int(prev.get("MaxSize") or 0), size),
+            "MinSize": min(int(prev.get("MinSize") or size), size) if prev else size,
+            "CreateTime": int(prev.get("CreateTime") or now),
+        }
+        cols[str(fid)] = col_row
+        st["collections"] = cols
+        lv, exp = _add_fish_exp(st, int(bite.get("Exp") or 30))
+        repo.save_section(account_id, SEC_FISHING, st)
+        bundle = economy.grant_rewards(
+            account_id,
+            [{"Type": 54, "Id": 0, "Count": max(10, size)}],
+            source=f"fishing_catch fish={fid}",
+        )
+        out = {
+            "RewardInfo": bundle,
+            "CollectionFishInfo": col_row,
+            "Level": lv,
+            "Exp": exp,
+        }
+        if auto:
+            out["IsFishingSuccess"] = True
+        return out
+
+
+def fishing_collection_info(account_id: int) -> dict:
+    st = _fish_state(account_id)
+    cols = st.get("collections") or {}
+    return {"CollectionInfo": [dict(cols[k]) for k in sorted(cols, key=lambda s: int(s) if str(s).isdigit() else 0)]}
+
+
+def fishing_fish_lock(account_id: int, locks: list[dict]) -> None:
+    with UnitOfWork(account_id):
+        st = _fish_state(account_id)
+        mp = dict(st.get("locks") or {})
+        for row in (locks or []):
+            if isinstance(row, dict):
+                mp[str(int(row.get("InvenIndex") or 0))] = bool(row.get("IsLock", False))
+        st["locks"] = mp
+        repo.save_section(account_id, SEC_FISHING, st)
+
+
+def fishing_inven_slot_add(account_id: int, add_slot: int) -> dict:
+    new_val = economy.expand_user_slot(account_id, "FishingFishInvenSlot", max(1, int(add_slot or 10)), default_base=30)
+    return {"SlotCount": int(new_val)}
+
+
+def fishing_trap_info(account_id: int) -> dict:
+    st = _fish_state(account_id)
+    rows = gamedata.fishing_fish_rows()[:3]
+    traps = [{"FishId": int(r.get("Id") or 1), "Size": int(r.get("MinSize") or 20)} for r in rows] or [{"FishId": 1, "Size": 25}]
+    return {
+        "TrapRewardReceiptTime": int(st.get("trap_time") or _now_ms()),
+        "FishTrapInfo": traps,
+        "TotalAddExp": 30,
+        "AfterLevel": int(st["level"]),
+        "AfterExp": int(st["exp"]),
+    }
+
+
+def fishing_trap_claim(account_id: int, upgrade_boat: bool = False) -> dict:
+    with UnitOfWork(account_id):
+        st = _fish_state(account_id)
+        if upgrade_boat:
+            st["boat_level"] = int(st.get("boat_level") or 1) + 1
+        lv, exp = _add_fish_exp(st, 50)
+        now = _now_ms()
+        st["trap_time"] = now
+        repo.save_section(account_id, SEC_FISHING, st)
+        bundle = economy.grant_rewards(account_id, [{"Type": 54, "Id": 0, "Count": 200}], source="fishing_trap")
+        out = {
+            "TrapRewardReceiptTime": now,
+            "RewardInfo": bundle,
+            "TotalAddExp": 50,
+        }
+        if upgrade_boat:
+            out["Level"] = int(st["boat_level"])
+            out["FishingLevel"] = lv
+            out["FishingExp"] = exp
+        else:
+            out["Level"] = lv
+            out["Exp"] = exp
+        return out
+
+
+def fishing_shop_buy_info(account_id: int) -> dict:
+    st = _fish_state(account_id)
+    now = _now_ms()
+    return {
+        "BuyInfo": list((st.get("shop_buys") or {}).values()),
+        "DailyResetTime": now + 86400_000,
+        "WeeklyResetTime": now + 7 * 86400_000,
+        "MonthlyResetTime": now + 30 * 86400_000,
+    }
+
+
+def fishing_shop_buy(account_id: int, group_id: int, item_id: int, buy_count: int) -> dict:
+    gid = int(group_id or 1)
+    iid = int(item_id or 1)
+    cnt = max(1, int(buy_count or 1))
+    row = gamedata.fishing_buy_item_row(gid, iid) or {}
+    rt = int(row.get("ItemType") or 54)
+    rid = int(row.get("ItemId") or 0)
+    rc = max(1, int(row.get("ItemCount") or 1)) * cnt
+    with UnitOfWork(account_id):
+        st = _fish_state(account_id)
+        buys = dict(st.get("shop_buys") or {})
+        k = f"{gid}:{iid}"
+        cur = dict(buys.get(k) or {"GroupId": gid, "Id": iid, "BuyCount": 0})
+        cur["BuyCount"] = int(cur.get("BuyCount") or 0) + cnt
+        buys[k] = cur
+        st["shop_buys"] = buys
+        repo.save_section(account_id, SEC_FISHING, st)
+        bundle = economy.grant_rewards(account_id, [{"Type": rt, "Id": rid, "Count": rc}], source=f"fish_shop {k}")
+        return {"RewardInfo": bundle}
+
+
+def fishing_shop_sell(account_id: int, sell_items: list[dict]) -> dict:
+    total = sum(max(1, int(x.get("SellCount") or 1)) * 50 for x in (sell_items or []) if isinstance(x, dict)) or 50
+    bundle = economy.grant_rewards(account_id, [{"Type": 54, "Id": 0, "Count": total}], source="fish_sell")
+    return {"RewardInfo": bundle}
+
+
+# ------------------------------------------------------------------ 特殊地下城 IbDungeon (12)
+def _ib_state(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_IB)
+    st.setdefault("play", {
+        "DungeonId": 0,
+        "StageId": 0,
+        "Life": 3,
+        "Coin": 500,
+        "Season": 1,
+        "ShopReloadCount": 0,
+        "IsStageEnter": False,
+    })
+    st.setdefault("cleared", [])
+    st.setdefault("items", [])
+    st.setdefault("next_inven", 1)
+    st.setdefault("shop", [])
+    return st
+
+
+def _build_ib_shop(st: dict) -> list[dict]:
+    prev = {int(x.get("Slot") or 0): x for x in (st.get("shop") or []) if x.get("IsReserved")}
+    eqs = gamedata.ib_equip_rows()
+    out: list[dict] = []
+    for slot in range(1, 5):
+        if slot in prev and not prev[slot].get("IsSoldOut"):
+            out.append(dict(prev[slot]))
+            continue
+        row = random.choice(eqs) if eqs else {"Id": 100 + slot}
+        out.append({
+            "Slot": slot,
+            "Type": 1,
+            "Id": int(row.get("Id") or (100 + slot)),
+            "Price": 100,
+            "OriginalPrice": 120,
+            "IsDiscount": True,
+            "IsReserved": False,
+            "IsSoldOut": False,
+        })
+    return out
+
+
+def ib_main_info(account_id: int) -> dict:
+    st = _ib_state(account_id)
+    return {
+        "PlayInfo": dict(st["play"]),
+        "IsSeasonReset": False,
+        "ClearedDungeonId": [int(x) for x in st["cleared"]],
+        "RegularSeason": 1,
+    }
+
+
+def ib_dungeon_enter(account_id: int, dungeon_id: int) -> dict:
+    did = max(1, int(dungeon_id or 1))
+    with UnitOfWork(account_id):
+        st = _ib_state(account_id)
+        st["play"] = {
+            "DungeonId": did,
+            "StageId": 1,
+            "Life": 3,
+            "Coin": 500,
+            "Season": 1,
+            "ShopReloadCount": 0,
+            "IsStageEnter": False,
+        }
+        seq = int(st.get("next_inven") or 1)
+        st["items"] = [{"InvenIndex": seq, "Type": 1, "Id": 101, "Level": 1}]
+        st["next_inven"] = seq + 1
+        st["shop"] = _build_ib_shop(st)
+        repo.save_section(account_id, SEC_IB, st)
+    return {"PlayInfo": dict(st["play"]), "ItemInfo": list(st["items"]), "DeckInfo": []}
+
+
+def ib_dungeon_give_up(account_id: int) -> None:
+    with UnitOfWork(account_id):
+        st = _ib_state(account_id)
+        st["play"]["IsStageEnter"] = False
+        st["play"]["DungeonId"] = 0
+        st["play"]["StageId"] = 0
+        repo.save_section(account_id, SEC_IB, st)
+
+
+def ib_stage_start(account_id: int, dungeon_id: int, stage_id: int) -> dict:
+    with UnitOfWork(account_id):
+        st = _ib_state(account_id)
+        if dungeon_id:
+            st["play"]["DungeonId"] = int(dungeon_id)
+        st["play"]["StageId"] = max(1, int(stage_id or 1))
+        st["play"]["IsStageEnter"] = True
+        repo.save_section(account_id, SEC_IB, st)
+    return {"ProcessInfo": "ok"}
+
+
+def ib_stage_end(account_id: int, battle_result: int) -> dict:
+    _ = int(battle_result or 1)
+    with UnitOfWork(account_id):
+        st = _ib_state(account_id)
+        p = st["play"]
+        did = int(p.get("DungeonId") or 1)
+        cur_stage = int(p.get("StageId") or 1)
+        next_stage = cur_stage + 1
+        is_cleared = 1 if cur_stage >= 3 else 0
+        cleared_list = [int(x) for x in st["cleared"]]
+        first_clear = 1 if (is_cleared and did not in cleared_list) else 0
+        if is_cleared and did not in cleared_list:
+            cleared_list.append(did)
+            st["cleared"] = cleared_list
+        gain_coin = 150
+        p["Coin"] = int(p.get("Coin") or 0) + gain_coin
+        p["StageId"] = 0 if is_cleared else next_stage
+        p["IsStageEnter"] = False
+        repo.save_section(account_id, SEC_IB, st)
+        bundle = economy.grant_rewards(account_id, [{"Type": 3, "Id": 0, "Count": 50}], source=f"ib_stage {did}/{cur_stage}")
+        return {
+            "RewardInfoBundle": bundle,
+            "IsDungeonCleared": is_cleared,
+            "IsFirstClear": first_clear,
+            "Life": int(p.get("Life") or 3),
+            "NextStageId": next_stage,
+            "GainCoin": gain_coin,
+            "CurrentCoin": int(p["Coin"]),
+        }
+
+
+def ib_item_info(account_id: int) -> dict:
+    st = _ib_state(account_id)
+    return {"ItemInfo": list(st["items"])}
+
+
+def ib_item_upgrade(account_id: int, inven_index: int, upgrade_count: int) -> dict:
+    inven = int(inven_index or 0)
+    cnt = max(1, int(upgrade_count or 1))
+    with UnitOfWork(account_id):
+        st = _ib_state(account_id)
+        target = next((it for it in st["items"] if int(it.get("InvenIndex") or 0) == inven), None)
+        cost = 50 * cnt
+        coin = int(st["play"].get("Coin") or 0)
+        if target and coin >= cost:
+            st["play"]["Coin"] = coin - cost
+            target["Level"] = int(target.get("Level") or 1) + cnt
+            repo.save_section(account_id, SEC_IB, st)
+            return {"ItemInfo": dict(target), "TotalUpgradePrice": cost, "CurrentCoin": int(st["play"]["Coin"])}
+        return {"ItemInfo": dict(target or {}), "TotalUpgradePrice": 0, "CurrentCoin": coin}
+
+
+def ib_item_sell(account_id: int, inven_index: int) -> dict:
+    inven = int(inven_index or 0)
+    with UnitOfWork(account_id):
+        st = _ib_state(account_id)
+        before = len(st["items"])
+        st["items"] = [it for it in st["items"] if int(it.get("InvenIndex") or 0) != inven]
+        price = 80 if len(st["items"]) < before else 0
+        st["play"]["Coin"] = int(st["play"].get("Coin") or 0) + price
+        repo.save_section(account_id, SEC_IB, st)
+        return {"InvenIndex": inven & 0x7FFFFFFF, "SellPrice": price, "CurrentCoin": int(st["play"]["Coin"])}
+
+
+def ib_shop_info(account_id: int) -> dict:
+    st = _ib_state(account_id)
+    if not st["shop"]:
+        with UnitOfWork(account_id):
+            st["shop"] = _build_ib_shop(st)
+            repo.save_section(account_id, SEC_IB, st)
+    return {"ShopItemInfo": list(st["shop"])}
+
+
+def ib_shop_buy(account_id: int, slot: int) -> dict:
+    s = int(slot or 1)
+    with UnitOfWork(account_id):
+        st = _ib_state(account_id)
+        if not st["shop"]:
+            st["shop"] = _build_ib_shop(st)
+        coin = int(st["play"].get("Coin") or 0)
+        new_item: dict = {}
+        dec = 0
+        for row in st["shop"]:
+            if int(row.get("Slot") or 0) == s and not row.get("IsSoldOut"):
+                price = int(row.get("Price") or 100)
+                if coin >= price:
+                    coin -= price
+                    dec = price
+                    row["IsSoldOut"] = True
+                    seq = int(st.get("next_inven") or 1)
+                    st["next_inven"] = seq + 1
+                    new_item = {"InvenIndex": seq, "Type": int(row.get("Type") or 1), "Id": int(row.get("Id") or 101), "Level": 1}
+                    st["items"].append(new_item)
+                break
+        st["play"]["Coin"] = coin
+        repo.save_section(account_id, SEC_IB, st)
+        return {"ItemInfo": new_item, "DecreaseCoin": dec, "CurrentCoin": coin}
+
+
+def ib_shop_reserve(account_id: int, slot: int, is_reserved: bool) -> None:
+    s = int(slot or 1)
+    with UnitOfWork(account_id):
+        st = _ib_state(account_id)
+        for row in st["shop"]:
+            if int(row.get("Slot") or 0) == s:
+                row["IsReserved"] = bool(is_reserved)
+                break
+        repo.save_section(account_id, SEC_IB, st)
+
+
+def ib_shop_refresh(account_id: int) -> dict:
+    with UnitOfWork(account_id):
+        st = _ib_state(account_id)
+        cost = 50
+        coin = int(st["play"].get("Coin") or 0)
+        dec = cost if coin >= cost else 0
+        st["play"]["Coin"] = coin - dec
+        st["play"]["ShopReloadCount"] = int(st["play"].get("ShopReloadCount") or 0) + 1
+        st["shop"] = _build_ib_shop(st)
+        repo.save_section(account_id, SEC_IB, st)
+        return {
+            "ShopItemInfo": list(st["shop"]),
+            "DecreaseCoin": dec,
+            "CurrentCoin": int(st["play"]["Coin"]),
+            "RefreshCount": int(st["play"]["ShopReloadCount"]),
+        }

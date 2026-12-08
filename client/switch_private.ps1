@@ -1,4 +1,4 @@
-# 切换到「自建服」状态
+﻿# 切换到「自建服」状态
 #
 #   pwsh client\switch_private.ps1
 #
@@ -13,6 +13,7 @@
 # 注意：完全不改系统代理设置（Hiddify 由你自己控制）
 param(
   [switch]$NoServer,
+  [switch]$SkipSync,
   [string]$GameDir = 'D:\Neowiz\Browndust2\BrownDust2_10000002'
 )
 $ErrorActionPreference = 'Stop'
@@ -52,27 +53,32 @@ Write-Host '=== 4) 切换数据目录 ==='
 Set-StateDir 'private'
 # 资源缓存隔离由 BepInEx 插件 BD2CacheRedirect 在运行时完成（不碰官服缓存目录）
 
+if (-not $SkipSync) {
+  Write-Host '=== 4.5) 增量同步官服非 DLL 热更内容（配置表/资源/音频）==='
+  $pySync = 'python'
+  $candPy = Join-Path $env:USERPROFILE '.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
+  if (Test-Path $candPy) { $pySync = $candPy }
+  $syncScript = Join-Path $Root 'server\tools\sync_official_hotfix.py'
+  if (Test-Path $syncScript) {
+    $prevEA = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    & $pySync $syncScript --restart-server 2>&1 | ForEach-Object { "  $_" }
+    $syncExit = $LASTEXITCODE
+    $ErrorActionPreference = $prevEA
+    if ($syncExit -eq 3) {
+      Write-Host '  [!] 检测到官服已更新客户端本体/DLL，跳过自动热更同步（保留当前自建服快照）' -ForegroundColor Yellow
+    } elseif ($syncExit -ne 0) {
+      Write-Host ("  [!] 自动热更同步返回退出码 {0}，继续使用现有自建服配置表与资源" -f $syncExit) -ForegroundColor Yellow
+    }
+  }
+}
+
 if (-not $NoServer) {
   Write-Host '=== 5) 启动服务端 443 ==='
-  $listen = Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue
-  if ($listen) {
-    Write-Host "  443 已在监听 (PID=$($listen[0].OwningProcess))"
-  } else {
-    $py = 'python'
-    $cand = Join-Path $env:USERPROFILE '.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
-    if (Test-Path $cand) { $py = $cand }
-    $so = Join-Path $Root 'server\logs\stdout443.log'
-    $p = Start-Process -FilePath $py -ArgumentList '-u','app.py','--tls','--port','443' `
-        -WorkingDirectory (Join-Path $Root 'server') `
-        -RedirectStandardOutput $so `
-        -RedirectStandardError (Join-Path $Root 'server\logs\stderr443.log') `
-        -WindowStyle Hidden -PassThru
-    Start-Sleep -Seconds 8
-    if (Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue) {
-      Write-Host "  服务端已启动 PID=$($p.Id)"
-    } else {
-      Write-Host '  [!] 服务端未能启动，检查 server\logs\stderr443.log'
-    }
+  & pwsh -NoProfile -File (Join-Path $Root 'server\server_ctrl.ps1') -Action start 2>&1 |
+    ForEach-Object { "  $_" }
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host '  [!] 服务端启动检查未通过，请查看 server\logs\stderr443.log' -ForegroundColor Yellow
   }
 }
 

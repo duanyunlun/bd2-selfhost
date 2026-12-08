@@ -1,0 +1,1988 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BD2 单机管理与运营控制台</title>
+<style>
+:root{
+  --bg:#0d1117; --bg-elev:#161b22; --bg-card:#1a2029; --bg-input:#212733; --bg-hover:#262e3d;
+  --bd:#2c3442; --bd-strong:#3b4658;
+  --fg:#e6edf3; --fg-dim:#8b949e; --fg-soft:#b6c2cf;
+  --accent:#58a6ff; --green:#3fb950; --green-bg:#163322;
+  --yellow:#d29922; --yellow-bg:#382a12;
+  --red:#f85149; --red-bg:#3b1a1e;
+  --font:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100vh;overflow:hidden;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:13px}
+.shell{display:grid;grid-template-rows:48px 1fr;grid-template-columns:208px 1fr;height:100vh;width:100vw}
+
+/* 顶部状态栏 */
+.topbar{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;background:var(--bg-elev);border-bottom:1px solid var(--bd)}
+.brand{display:flex;align-items:center;gap:10px;white-space:nowrap}
+.brand h1{font-size:15px;font-weight:700;margin:0;letter-spacing:.2px}
+.slot-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:#1d2838;border:1px solid #304766;color:#9fd0ff;font-size:12px;font-weight:600}
+.kpis{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;overflow:hidden}
+.kpi{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:6px;background:var(--bg-card);border:1px solid var(--bd);font-size:12px;white-space:nowrap}
+.kpi span{color:var(--fg-dim)}.kpi b{color:var(--fg);font-variant-numeric:tabular-nums}
+.top-actions{display:flex;align-items:center;gap:8px;white-space:nowrap}
+
+/* 左侧导航 */
+.sidebar{background:var(--bg-elev);border-right:1px solid var(--bd);padding:10px 8px;display:flex;flex-direction:column;gap:4px;overflow-y:auto}
+.nav-group{font-size:11px;font-weight:600;color:var(--fg-dim);padding:10px 10px 4px;text-transform:uppercase;letter-spacing:.6px}
+.nav-group:first-child{padding-top:2px}
+.nav-item{display:flex;align-items:center;justify-content:space-between;width:100%;padding:8px 10px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--fg-soft);font-size:13px;font-weight:500;cursor:pointer;text-align:left;transition:background .12s,color .12s}
+.nav-item:hover{background:var(--bg-hover);color:var(--fg)}
+.nav-item.active{background:#1b293d;border-color:#2d4a70;color:#9fd0ff;font-weight:600}
+.nav-count{font-size:11px;padding:1px 6px;border-radius:999px;background:var(--bg-input);color:var(--fg-dim);font-variant-numeric:tabular-nums}
+.nav-item.active .nav-count{background:#263f61;color:#cfe5ff}
+.side-foot{margin-top:auto;padding:8px 10px;border-top:1px solid var(--bd);font-size:11px;color:var(--fg-dim);line-height:1.5}
+
+/* 主内容区 */
+.main{min-width:0;min-height:0;padding:12px 14px;display:flex;flex-direction:column;overflow:hidden}
+.view{display:none;flex-direction:column;gap:10px;height:100%;min-height:0}
+.view.active{display:flex}
+
+/* 卡片与网格 */
+.card{background:var(--bg-card);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;min-height:0;min-width:0}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-shrink:0}
+.card-title{font-size:13.5px;font-weight:700;color:#9fd0ff;margin:0;display:flex;align-items:center;gap:6px}
+.bento{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:10px;flex:1;min-height:0}
+.span-2{grid-column:span 2}
+.split-2{display:grid;gap:10px;flex:1;min-height:0}
+.split-65-35{grid-template-columns:minmax(0,1.85fr) minmax(0,1fr)}
+.split-52-48{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
+.split-56-44{grid-template-columns:minmax(0,1.32fr) minmax(0,1fr)}
+.split-50-50{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.subview{display:none;flex-direction:column;gap:10px;flex:1;min-height:0}
+.subview.active{display:flex}
+
+/* 控件 */
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.row.nowrap{flex-wrap:nowrap}
+input,select,button,textarea{background:var(--bg-input);color:var(--fg);border:1px solid var(--bd-strong);border-radius:6px;padding:4px 8px;font-size:12.5px;font-family:inherit;line-height:1.35}
+textarea{font-family:var(--mono);font-size:12px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+button{cursor:pointer;white-space:nowrap;transition:background .12s,border-color .12s}
+button:hover:not(:disabled){background:#2c3545;border-color:#53627a}
+button:disabled{opacity:.42;cursor:not-allowed}
+button.primary{background:#1f487e;border-color:#356db8;color:#eaf3ff}
+button.primary:hover:not(:disabled){background:#275899}
+button.danger{background:#3f1b20;border-color:#783039;color:#ffb4b0}
+button.danger:hover:not(:disabled){background:#522228}
+button.sm{padding:2px 7px;font-size:11.5px;border-radius:5px}
+label{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:var(--fg-soft);white-space:nowrap;cursor:pointer}
+.muted{color:var(--fg-dim);font-size:12px}
+.ok{color:var(--green)}.err{color:var(--red)}
+
+/* 徽章与筛选条 */
+.badge{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:600;background:#262d3a;color:#9fd0ff;white-space:nowrap}
+.badge.active,.badge.owned{background:var(--green-bg);color:var(--green)}
+.badge.warn,.badge.locked{background:var(--yellow-bg);color:var(--yellow)}
+.badge.off{background:var(--red-bg);color:var(--red)}
+.chips{display:inline-flex;gap:4px;flex-wrap:wrap}
+.chip{padding:3px 9px;border-radius:999px;font-size:11.5px;background:var(--bg-input);border:1px solid var(--bd);color:var(--fg-dim);cursor:pointer;user-select:none}
+.chip.active{background:#1f487e;border-color:#356db8;color:#eaf3ff;font-weight:600}
+
+/* 紧凑表格与内部滚动容器 */
+.scroll-box{flex:1;min-height:0;overflow:auto;border:1px solid var(--bd);border-radius:7px;background:#131820}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{position:sticky;top:0;z-index:2;background:#1b222d;color:var(--fg-dim);font-weight:600;text-align:left;padding:6px 8px;border-bottom:1px solid var(--bd);white-space:nowrap}
+tbody td{padding:5px 8px;border-bottom:1px solid #1f2632;vertical-align:middle}
+tbody tr:hover{background:#1d2431}
+tbody tr.editing{background:#1b2c42}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+td.act,th.act{text-align:right;white-space:nowrap}
+.sub{font-size:11px;color:var(--fg-dim);margin-top:1px}
+
+/* 按需折叠次要区块 */
+details.fold{background:var(--bg-card);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;flex-shrink:0}
+details.fold summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--fg-soft);user-select:none;list-style:none;display:flex;align-items:center;justify-content:space-between}
+details.fold summary::before{content:"▸ ";color:var(--accent);margin-right:4px}
+details.fold[open] summary::before{content:"▾ "}
+details.fold .fold-body{margin-top:8px;padding-top:8px;border-top:1px solid var(--bd)}
+
+/* 代码/JSON 视图 */
+pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-height:1.45;color:#cfe2f7;white-space:pre-wrap;word-break:break-word}
+
+/* 快捷数值网格 */
+.stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.stat-tile{background:#131820;border:1px solid var(--bd);border-radius:7px;padding:6px 8px}
+.stat-tile .lbl{font-size:11px;color:var(--fg-dim)}.stat-tile .val{font-size:14px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+
+/* Toast 提示 */
+#toast-wrap{position:fixed;right:16px;bottom:14px;z-index:999;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.toast{pointer-events:auto;background:#1b2432;border:1px solid #356db8;color:var(--fg);padding:8px 12px;border-radius:8px;font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:440px}
+.toast.ok{border-color:#2e7d47;background:#14281c;color:#a8f0b8}
+.toast.err{border-color:#9e333a;background:#2b1518;color:#ffb4b0}
+
+@media (max-width:1120px){
+  html,body{height:auto;overflow:auto}
+  .shell{height:auto;grid-template-columns:1fr;grid-template-rows:auto auto 1fr}
+  .sidebar{flex-direction:row;overflow-x:auto;border-right:none;border-bottom:1px solid var(--bd)}
+  .nav-group,.side-foot{display:none}
+  .main{overflow:visible;height:auto}
+  .bento,.split-2{grid-template-columns:1fr;grid-template-rows:auto}
+  .span-2{grid-column:span 1}
+  .scroll-box{max-height:360px}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- 顶部状态条 -->
+  <header class="topbar">
+    <div class="brand">
+      <h1>BD2 单机运营控制台</h1>
+      <span class="slot-pill" id="topSlotPill">加载中…</span>
+    </div>
+    <div class="kpis" id="topKpis">
+      <div class="kpi"><span>金币</span><b id="kGold">-</b></div>
+      <div class="kpi"><span>免费钻</span><b id="kDia">-</b></div>
+      <div class="kpi"><span>角色/服装</span><b id="kRoster">-</b></div>
+      <div class="kpi"><span>装备</span><b id="kEquip">-</b></div>
+      <div class="kpi"><span>未领邮件</span><b id="kMail">-</b></div>
+      <div class="kpi"><span>生效卡池</span><b id="kBanner">-</b></div>
+      <div class="kpi"><span>生效活动</span><b id="kEvent">-</b></div>
+    </div>
+    <div class="top-actions">
+      <button onclick="refreshAll()" title="重新拉取全部状态">刷新全部</button>
+    </div>
+  </header>
+
+  <!-- 左侧模块导航 -->
+  <aside class="sidebar">
+    <div class="nav-group">总览</div>
+    <button class="nav-item active" data-tab="overview" onclick="switchTab('overview')">
+      <span>总览看板</span><span class="nav-count">1屏</span>
+    </button>
+
+    <div class="nav-group">存档与玩家</div>
+    <button class="nav-item" data-tab="saves" onclick="switchTab('saves')">
+      <span>存档槽位</span><span class="nav-count" id="navCntSlots">0</span>
+    </button>
+    <button class="nav-item" data-tab="mail" onclick="switchTab('mail')">
+      <span>邮件发放</span><span class="nav-count" id="navCntMails">0</span>
+    </button>
+
+    <div class="nav-group">Live-Ops 运营</div>
+    <button class="nav-item" data-tab="gacha" onclick="switchTab('gacha')">
+      <span>抽卡卡池</span><span class="nav-count" id="navCntGacha">0</span>
+    </button>
+    <button class="nav-item" data-tab="events" onclick="switchTab('events')">
+      <span>限时活动</span><span class="nav-count" id="navCntEvents">0</span>
+    </button>
+    <button class="nav-item" data-tab="ops_misc" onclick="switchTab('ops_misc')">
+      <span>通行证与公告</span><span class="nav-count" id="navCntPass">0</span>
+    </button>
+    <button class="nav-item" data-tab="unlocks" onclick="switchTab('unlocks')">
+      <span>功能开放</span><span class="nav-count" id="navCntUnlocks">-</span>
+    </button>
+
+    <div class="nav-group">调试</div>
+    <button class="nav-item" data-tab="export" onclick="switchTab('export')">
+      <span>快照导出</span><span class="nav-count">JSON</span>
+    </button>
+
+    <div class="side-foot">
+      <div>Live-Ops 改动即时持久化到 <code>live_ops.json</code> 并在游戏请求时生效。</div>
+      <div style="margin-top:4px">邮件发放游戏内即时可领；切换存档槽位需<b>重启客户端</b>。</div>
+    </div>
+  </aside>
+
+  <!-- 主工作区 -->
+  <main class="main">
+    <!-- 1. 总览看板（1080p 一屏总览全部核心模块） -->
+    <section class="view active" id="view-overview">
+      <div class="bento">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">当前激活存档</h2>
+            <button class="sm" onclick="switchTab('saves')">管理槽位 →</button>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-tile"><div class="lbl">Owner / 店长名</div><div class="val" id="ovOwner">-</div></div>
+            <div class="stat-tile"><div class="lbl">所在包 / 操控模式</div><div class="val" id="ovPack">-</div></div>
+            <div class="stat-tile"><div class="lbl">金币 / 免费钻</div><div class="val" id="ovCur">-</div></div>
+            <div class="stat-tile"><div class="lbl">角色 · 服装 · 道具 · 装备</div><div class="val" id="ovAssets">-</div></div>
+          </div>
+          <div class="row" style="margin-top:auto">
+            <button class="sm" onclick="postAction('/admin/unlock_all',{},'已解锁全部内容包')">解锁全部包</button>
+            <button class="sm" onclick="switchTab('saves')">切换 / 重置档</button>
+          </div>
+        </div>
+
+        <div class="card span-2">
+          <div class="card-head">
+            <h2 class="card-title">抽卡系统 (Live-Ops) · 生效卡池前瞻</h2>
+            <div class="row">
+              <div class="chips" id="ovGachaCatChips">
+                <span class="chip active" onclick="setGachaCat('ov','all',this)">全部</span>
+                <span class="chip" onclick="setGachaCat('ov','costume',this)">服装池</span>
+                <span class="chip" onclick="setGachaCat('ov','equip',this)">专武池</span>
+              </div>
+              <button class="sm primary" onclick="switchTab('gacha')">配置 387 卡池 →</button>
+            </div>
+          </div>
+          <div class="row" style="margin-bottom:8px;flex-shrink:0">
+            <label><input type="checkbox" id="ovGachaEn" onchange="quickSaveGacha()"> 启用抽卡</label>
+            <label>模式 <select id="ovGachaMode" onchange="quickSaveGacha()"><option value="table">table (真表+保底)</option><option value="fixed">fixed (固定角色)</option></select></label>
+            <label><input type="checkbox" id="ovGachaFree" onchange="quickSaveGacha()"> 免费抽</label>
+            <span class="muted" id="ovGachaMeta" style="margin-left:auto"></span>
+          </div>
+          <div class="scroll-box">
+            <table>
+              <thead><tr><th>GroupId</th><th>卡池名称 / UP</th><th>类别</th><th>有效期至</th><th>状态</th><th class="act">快捷操作</th></tr></thead>
+              <tbody id="ovGachaRows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">快捷邮件补给</h2>
+            <button class="sm" onclick="switchTab('mail')">全品类发邮件 →</button>
+          </div>
+          <div class="row" style="margin-bottom:6px">
+            <input id="ovDia" size="7" value="3000" title="免费钻数量">
+            <button class="sm primary" onclick="sendQuickMail(3,0,'ovDia','免费钻')">发免费钻</button>
+            <input id="ovGold" size="8" value="50000" title="金币数量">
+            <button class="sm primary" onclick="sendQuickMail(4,0,'ovGold','金币')">发金币</button>
+          </div>
+          <div class="row" style="margin-bottom:6px">
+            <input id="ovCat" size="7" value="500" title="天赋特效药数量">
+            <button class="sm" onclick="sendQuickMail(12,0,'ovCat','天赋特效药')">发特效药</button>
+            <input id="ovTicket" size="7" value="10" title="抽卡券数量">
+            <button class="sm" onclick="sendQuickMail(8,1000,'ovTicket','抽卡券')">发抽卡券</button>
+          </div>
+          <div class="muted" style="margin-top:auto">无需重启游戏，发送后直接在游戏内邮箱「全部领取」。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">限时活动排期摘要</h2>
+            <button class="sm" onclick="switchTab('events')">增删改活动 →</button>
+          </div>
+          <div class="scroll-box">
+            <table>
+              <thead><tr><th>Id</th><th>类型 · 活动名称</th><th>状态</th><th class="act">操作</th></tr></thead>
+              <tbody id="ovEventRows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">通行证 · 公告 · 全局开关</h2>
+            <button class="sm" onclick="switchTab('ops_misc')">进入设置 →</button>
+          </div>
+          <div class="stat-grid" style="margin-bottom:6px">
+            <div class="stat-tile"><div class="lbl">激活通行证 / 免扣费</div><div class="val" id="ovPassStat">-</div></div>
+            <div class="stat-tile"><div class="lbl">公告模式 / 条目数</div><div class="val" id="ovNoticeStat">-</div></div>
+          </div>
+          <div class="row" style="margin-bottom:6px">
+            <label>全内容包 <select id="ovUnlockAll" onchange="quickSaveOverrides()"><option value="default">跟随server.json</option><option value="true">全解锁</option><option value="false">按剧情</option></select></label>
+            <label><input type="checkbox" id="ovShopFree" onchange="quickSaveOverrides()"> 商店0元购</label>
+          </div>
+          <div class="muted" id="ovNoticePreview" style="margin-top:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">-</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 存档槽位管理 -->
+    <section class="view" id="view-saves">
+      <div class="card" style="flex:1;min-height:0">
+        <div class="card-head">
+          <div class="row">
+            <h2 class="card-title">多存档槽位管理</h2>
+            <span id="reset-result" class="muted" role="status"></span>
+          </div>
+          <div class="row">
+            <input id="newSlotName" placeholder="新空白存档名称，例如：重走剧情测试档" style="width:220px">
+            <button onclick="createSlot(false)">新建空白档</button>
+            <button class="primary" onclick="createSlot(true)">新建并切换</button>
+            <button onclick="postAction('/admin/unlock_all',{},'已解锁全部内容包')">解锁全部包</button>
+            <button class="danger" id="reset-save" onclick="resetSave()">重置当前存档</button>
+            <button onclick="loadSlots()">刷新</button>
+          </div>
+        </div>
+        <div class="scroll-box">
+          <table>
+            <thead>
+              <tr><th>#</th><th>槽位名称与状态</th><th>Owner / Pack</th><th class="num">角色/服装</th><th class="num">道具</th><th class="num">金币 / 免费钻</th><th class="act">操作</th></tr>
+            </thead>
+            <tbody id="slotsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 全品类邮件发放 -->
+    <section class="view" id="view-mail">
+      <div class="split-2 split-65-35">
+        <div class="card">
+          <div class="card-head" style="margin-bottom:6px">
+            <h2 class="card-title">全品类邮件发放（游戏内邮箱即时领取，无需重启）</h2>
+            <div class="row">
+              <span class="muted" id="mailResultCount">-</span>
+              <button class="sm" onclick="reloadMailCategory()">刷新当前分类</button>
+            </div>
+          </div>
+          <div class="chips" id="mailCatTabs" style="margin-bottom:8px;flex-shrink:0"></div>
+          <div class="row" style="margin-bottom:8px;flex-shrink:0;justify-content:space-between">
+            <div class="row">
+              <select id="mailSubFilter" onchange="renderMailCatalog()"><option value="all">全部子分类</option></select>
+              <select id="mailGradeFilter" onchange="renderMailCatalog()">
+                <option value="0">全部品质</option>
+                <option value="5">★5 / UR+</option>
+                <option value="4">★4 / UR</option>
+                <option value="3">★3 / SR</option>
+                <option value="2">★2 / R</option>
+                <option value="1">★1 / N</option>
+              </select>
+              <label id="mailUnownedWrap"><input type="checkbox" id="mailOnlyUnowned" onchange="renderMailCatalog()"> 仅未拥有</label>
+            </div>
+            <input id="mailQ" placeholder="搜名称 / 角色 / 说明 / Type / Id" style="width:240px" oninput="renderMailCatalog()">
+          </div>
+          <div class="scroll-box">
+            <table>
+              <thead>
+                <tr><th>子分类 / 品质</th><th>名称 · 说明 / 持有状态</th><th>Type / Id</th><th>数量</th><th class="act">操作</th></tr>
+              </thead>
+              <tbody id="mailCatalogBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:10px;min-height:0">
+          <div class="card" style="flex:1;min-height:0">
+            <div class="card-head">
+              <div class="row">
+                <h2 class="card-title">待发邮件清单（多附件打包）</h2>
+                <span class="badge" id="mailCartCount">0 项</span>
+              </div>
+              <button class="sm" onclick="clearMailCart()">清空</button>
+            </div>
+            <div class="row" style="margin-bottom:6px;flex-shrink:0">
+              <input id="cartTitle" placeholder="邮件标题（留空自动生成）" style="flex:1;min-width:140px">
+              <input id="cartMsg" placeholder="正文备注（可选）" style="flex:1;min-width:120px">
+            </div>
+            <div class="scroll-box" style="margin-bottom:8px">
+              <table>
+                <thead><tr><th>附件名称</th><th>Type:Id</th><th>数量</th><th class="act">删</th></tr></thead>
+                <tbody id="mailCartBody"></tbody>
+              </table>
+            </div>
+            <div class="row" style="justify-content:space-between;flex-shrink:0">
+              <span class="muted">支持任意道具/服装/武器/货币混发一封</span>
+              <button class="primary" id="btnSendCart" onclick="sendCartMail()">一键投递本封邮件</button>
+            </div>
+          </div>
+
+          <div class="card" style="flex-shrink:0">
+            <div class="card-head" style="margin-bottom:6px">
+              <h2 class="card-title">常用补给快捷直达</h2>
+              <span class="muted">一键发邮</span>
+            </div>
+            <div class="row" style="gap:6px">
+              <button class="sm primary" onclick="sendPresetMail([{Type:3,Id:0,Count:3000}],'补给：免费钻石 x3000')">免费钻 +3000</button>
+              <button class="sm primary" onclick="sendPresetMail([{Type:4,Id:0,Count:50000}],'补给：金币 x50000')">金币 +50000</button>
+              <button class="sm" onclick="sendPresetMail([{Type:12,Id:0,Count:500}],'补给：天赋神药 x500')">天赋神药 +500</button>
+              <button class="sm" onclick="sendPresetMail([{Type:8,Id:1000,Count:50}],'补给：抽抽乐券 x50')">抽卡券 +50</button>
+              <button class="sm" onclick="sendPresetMail([{Type:22,Id:0,Count:200}],'补给：希望粉末 x200')">希望粉末 +200</button>
+              <button class="sm" onclick="sendPresetMail([{Type:21,Id:0,Count:100}],'补给：米饭 x100')">米饭 +100</button>
+            </div>
+          </div>
+
+          <details class="fold">
+            <summary>手动高级自定义邮件（原始 Type / Id / Count）</summary>
+            <div class="fold-body row">
+              <input id="mTitle" placeholder="邮件标题（可选）" style="width:100%">
+              <input id="mType" placeholder="Type" size="5" value="8">
+              <input id="mId" placeholder="Id" size="7" value="1000">
+              <input id="mCount" placeholder="Count" size="6" value="10">
+              <button class="primary" onclick="sendCustomMail()">发送</button>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 抽卡卡池（Live-Ops · 服装池/专武池分类） -->
+    <section class="view" id="view-gacha">
+      <div class="card" style="flex-shrink:0">
+        <div class="row" style="justify-content:space-between">
+          <div class="row">
+            <b style="color:#9fd0ff">全局抽卡控制</b>
+            <label><input type="checkbox" id="opGachaEn"> 启用抽卡</label>
+            <label>模式 <select id="opGachaMode"><option value="table">table（真表+保底）</option><option value="fixed">fixed（固定角色）</option></select></label>
+            <label><input type="checkbox" id="opGachaFree"> 免费抽（不扣钻券）</label>
+            <label>5★/UR倍率 <input id="opGachaMult" size="5" value="1.0"></label>
+            <label>fixed角色Id <input id="opGachaFixedCid" size="6" value="6090"></label>
+          </div>
+          <button class="primary" onclick="saveGachaConfig()">保存全局抽卡设置</button>
+        </div>
+      </div>
+
+      <div class="split-2 split-52-48">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">已上架卡池排期</h2>
+            <div class="row">
+              <div class="chips" id="gbCatChips">
+                <span class="chip active" onclick="setGachaCat('gb','all',this)">全部</span>
+                <span class="chip" onclick="setGachaCat('gb','costume',this)">服装池</span>
+                <span class="chip" onclick="setGachaCat('gb','equip',this)">专武池</span>
+              </div>
+              <select id="gbFilter" onchange="renderGachaBanners()">
+                <option value="all">全部状态</option>
+                <option value="active">仅生效</option>
+                <option value="off">停用/过期</option>
+              </select>
+              <input id="gbQ" placeholder="搜名称/Id" size="11" oninput="renderGachaBanners()">
+            </div>
+          </div>
+          <div class="scroll-box">
+            <table>
+              <thead><tr><th>Group</th><th>类别 · 名称 / UP</th><th>结束时间</th><th>状态</th><th class="act">操作</th></tr></thead>
+              <tbody id="gachaBannersBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">官方卡池目录 (387 池)</h2>
+            <div class="row">
+              <div class="chips" id="gcCatChips">
+                <span class="chip active" onclick="setGachaCat('gc','all',this)">全部</span>
+                <span class="chip" onclick="setGachaCat('gc','costume',this)">服装池</span>
+                <span class="chip" onclick="setGachaCat('gc','equip',this)">专武池</span>
+              </div>
+              <label>天数 <input id="gDays" size="3" value="90"></label>
+              <label><input type="checkbox" id="gFreeBonus"> 首日免费</label>
+              <input id="gq" placeholder="搜角色/武器/GroupId" size="14" oninput="renderGachaCatalog()">
+            </div>
+          </div>
+          <div class="scroll-box">
+            <table>
+              <thead><tr><th>Group</th><th>名称 / UP 物品</th><th>类别</th><th class="act">上架</th></tr></thead>
+              <tbody id="gachaCatalogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <details class="fold">
+        <summary>
+          <span>当前激活档 · 抽卡点数与大小保底状态调优</span>
+          <span class="muted" id="gachaStateBrief"></span>
+        </summary>
+        <div class="fold-body row" style="justify-content:space-between">
+          <div id="gachaState" class="muted" style="max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">-</div>
+          <div class="row">
+            <input id="setPtGid" placeholder="GroupId" size="7">
+            <input id="setPtVal" placeholder="Point" size="6" value="200">
+            <button onclick="setGachaPoints()">设点数</button>
+            <button onclick="resetGachaState('reset_pity')">清空保底</button>
+            <button class="danger" onclick="resetGachaState('clear_all')">清空抽卡记录</button>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 5. 限时活动（完整增删改 + 单功能排期 & EventHub） -->
+    <section class="view" id="view-events">
+      <div class="card" style="flex-shrink:0">
+        <div class="row" style="justify-content:space-between">
+          <div class="row">
+            <b style="color:#9fd0ff">活动体系管理</b>
+            <div class="chips" id="evSubTabs">
+              <span class="chip active" onclick="switchEventSub('schedule',this)">单功能活动排期 (EventSchedule)</span>
+              <span class="chip" onclick="switchEventSub('hub',this)">赛季大活动中心 (EventHub · 65套)</span>
+            </div>
+          </div>
+          <span class="muted" id="evSubHint">按官方 Define_EventType (0~25) 与 PackEventHubTable 管理活动全周期（新增/编辑/启停/延期/删除）</span>
+        </div>
+      </div>
+
+      <!-- 5A. 单功能活动排期 -->
+      <div class="subview active" id="evSub-schedule">
+        <div class="split-2 split-56-44">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">当前活动排期列表</h2>
+              <div class="row">
+                <button class="sm primary" onclick="openNewEventForm()">+ 新建活动</button>
+                <select id="evTypeFilter" onchange="renderEvents()"><option value="all">全部类型</option></select>
+                <select id="evFilter" onchange="renderEvents()">
+                  <option value="all">全部状态</option>
+                  <option value="active">仅生效</option>
+                  <option value="off">停用/过期</option>
+                </select>
+                <input id="evListQ" placeholder="搜活动名/Id/EventId" size="14" oninput="renderEvents()">
+              </div>
+            </div>
+            <div class="scroll-box">
+              <table>
+                <thead><tr><th>Id</th><th>类型</th><th>EventId(Sub)</th><th>活动名称</th><th>结束时间</th><th>状态</th><th class="act">操作</th></tr></thead>
+                <tbody id="eventListBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">官方活动定义目录 (全子表聚合)</h2>
+              <div class="row">
+                <select id="evDefTypeFilter" onchange="renderEventDefs()"><option value="all">全部类型</option></select>
+                <input id="eq" placeholder="搜名称 / EventId" size="14" oninput="renderEventDefs()">
+              </div>
+            </div>
+            <div class="scroll-box">
+              <table>
+                <thead><tr><th>类型</th><th>EventId</th><th>活动定义名称</th><th class="act">加入排期</th></tr></thead>
+                <tbody id="eventDefsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <details class="fold" id="foldEvForm">
+          <summary>
+            <span id="evFormTitle">新建活动排期（点击表格「编辑」可修改已有活动）</span>
+            <span class="muted" id="evFormEditing"></span>
+          </summary>
+          <div class="fold-body" style="display:flex;flex-direction:column;gap:8px">
+            <input type="hidden" id="evOrigId" value="">
+            <div class="row">
+              <label>排期Id <input id="evId" placeholder="留空自动分配" size="11"></label>
+              <label>活动类型 <select id="evType"></select></label>
+              <label>EventId <input id="evEventId" placeholder="对应子表Id" size="9"></label>
+              <label>SubId <input id="evSubId" value="0" size="6"></label>
+              <label><input type="checkbox" id="evActive" checked> 启用 (IsActive)</label>
+            </div>
+            <div class="row" style="justify-content:space-between">
+              <div class="row">
+                <label>开始 <input type="datetime-local" id="evStartDt"></label>
+                <label>结束 <input type="datetime-local" id="evEndDt"></label>
+                <button class="sm" type="button" onclick="presetEvRange(7)">今天起 7 天</button>
+                <button class="sm" type="button" onclick="presetEvRange(30)">今天起 30 天</button>
+                <button class="sm" type="button" onclick="presetEvRange(3650)">常驻 10 年</button>
+              </div>
+              <div class="row">
+                <button type="button" onclick="openNewEventForm()">重置为新建</button>
+                <button type="button" class="primary" onclick="saveEventForm()">保存活动排期</button>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <!-- 5B. 赛季大活动中心 EventHub -->
+      <div class="subview" id="evSub-hub">
+        <div class="split-2 split-52-48">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">当前大活动中心 (EventHubInfo)</h2>
+              <div class="row">
+                <button class="sm primary" onclick="openNewHubForm()">+ 新建 Hub</button>
+                <input id="hubListQ" placeholder="搜 Hub 名称 / Uid / HubId" size="16" oninput="renderHubs()">
+              </div>
+            </div>
+            <div class="scroll-box">
+              <table>
+                <thead><tr><th>Uid</th><th>HubId</th><th>大活动中心名称</th><th>结束时间</th><th>槽位</th><th>状态</th><th class="act">操作</th></tr></thead>
+                <tbody id="hubListBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">官方 EventHub 目录 (PackEventHubTable)</h2>
+              <div class="row">
+                <input id="hq" placeholder="搜名称 / HubId / 槽位内容" size="18" oninput="renderHubCatalog()">
+              </div>
+            </div>
+            <div class="scroll-box">
+              <table>
+                <thead><tr><th>HubId</th><th>活动中心名称 · 包含玩法槽位</th><th>Pack</th><th class="act">加入排期</th></tr></thead>
+                <tbody id="hubCatalogBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <details class="fold" id="foldHubForm">
+          <summary>
+            <span id="hubFormTitle">新建 / 编辑大活动中心排期 (EventHubDBInfo)</span>
+            <span class="muted" id="hubFormEditing"></span>
+          </summary>
+          <div class="fold-body" style="display:flex;flex-direction:column;gap:8px">
+            <input type="hidden" id="hubOrigUid" value="">
+            <div class="row">
+              <label>Uid <input id="hubUid" placeholder="留空自动分配" size="11"></label>
+              <label>HubId <input id="hubId" placeholder="PackEventHubTable.Id" size="12"></label>
+              <label>开始 <input type="datetime-local" id="hubStartDt"></label>
+              <label>玩法截止 <input type="datetime-local" id="hubPlayEndDt"></label>
+              <label>展示结束 <input type="datetime-local" id="hubEndDt"></label>
+              <label><input type="checkbox" id="hubActive" checked> 启用</label>
+            </div>
+            <div class="row" style="align-items:flex-end;justify-content:space-between">
+              <label style="flex:1;align-items:flex-start;flex-direction:column">
+                <span class="muted">SettingInfo (JSON: 绑定子活动槽位 <code>[{"Slot":1,"HubContentType":2,"EventUid":[1778]}]</code>)</span>
+                <textarea id="hubSettings" rows="2" style="width:100%">[]</textarea>
+              </label>
+              <div class="row">
+                <button type="button" onclick="presetHubRange(30)">今天起 30 天</button>
+                <button type="button" onclick="openNewHubForm()">重置为新建</button>
+                <button type="button" class="primary" onclick="saveHubForm()">保存 EventHub</button>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- 6. 通行证、公告与全局开关 -->
+    <section class="view" id="view-ops_misc">
+      <div class="split-2 split-50-50">
+        <div style="display:flex;flex-direction:column;gap:10px;min-height:0">
+          <div class="card" style="flex-shrink:0">
+            <div class="card-head"><h2 class="card-title">全局运行覆盖开关</h2></div>
+            <div class="row" style="justify-content:space-between">
+              <div class="row">
+                <label>全内容解锁 <select id="opUnlockAll"><option value="default">跟随 server.json</option><option value="true">强制全解锁</option><option value="false">按剧情解锁</option></select></label>
+                <label><input type="checkbox" id="opShopFree"> 村镇商店 0 元购</label>
+              </div>
+              <button class="primary" onclick="saveOverrides()">保存开关</button>
+            </div>
+          </div>
+
+          <div class="card" style="flex:1;min-height:0">
+            <div class="card-head">
+              <h2 class="card-title">通行证激活配置 (PassInfo)</h2>
+              <div class="row">
+                <label><input type="checkbox" id="opPassFree"> PassBuy 免扣费</label>
+                <label><input type="checkbox" id="passOnlyActive" onchange="renderPassCatalog()"> 仅看已启用</label>
+                <input id="pq" placeholder="搜通行证名/Id" size="13" oninput="renderPassCatalog()">
+                <button class="primary sm" onclick="savePassConfig()">保存勾选</button>
+              </div>
+            </div>
+            <div class="scroll-box">
+              <table>
+                <thead><tr><th style="width:32px">启用</th><th>Id</th><th>通行证名称</th><th>PassType</th></tr></thead>
+                <tbody id="passCatalogBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">游戏公告管理 (NoticeInfo)</h2>
+            <div class="row">
+              <select id="opNoticeMode">
+                <option value="template">官方模板 (template)</option>
+                <option value="custom">自定义列表 (custom)</option>
+                <option value="empty">关闭显示 (empty)</option>
+              </select>
+              <button class="primary sm" onclick="saveNoticeMode()">切换模式</button>
+            </div>
+          </div>
+          <details class="fold" open style="margin-bottom:8px">
+            <summary>新增自定义公告（切换为 custom 模式时下发）</summary>
+            <div class="fold-body row">
+              <input id="nTitle" placeholder="公告标题" style="flex:1;min-width:140px">
+              <input id="nBody" placeholder="正文内容" style="flex:2;min-width:180px">
+              <label><input type="checkbox" id="nPin"> 置顶</label>
+              <button class="primary sm" onclick="addNotice()">新增</button>
+            </div>
+          </details>
+          <div class="scroll-box">
+            <table>
+              <thead><tr><th>Id</th><th>标题</th><th>置顶</th><th class="act">操作</th></tr></thead>
+              <tbody id="noticeListBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. 功能开放节点控制 (ContentOpenTable + Type=19) -->
+    <section class="view" id="view-unlocks">
+      <div class="card" style="flex-shrink:0">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <div class="row">
+            <b style="color:#9fd0ff">全局 Live-Ops 门禁策略</b>
+            <label><input type="checkbox" id="opUnlockAllFeatures" onchange="saveUnlockGlobalFlag()"> 全局开放全部常驻功能节点（覆盖所有存档，免通剧情）</label>
+            <span class="muted" id="unlockStats">-</span>
+          </div>
+          <div class="row">
+            <label>月卡天数 <input id="unlockDays" size="4" value="365"></label>
+            <button class="sm" onclick="loadUnlocks()">刷新状态</button>
+          </div>
+        </div>
+        <div class="row" style="justify-content:space-between">
+          <div class="row">
+            <label>批量预设作用方式
+              <select id="unlockPresetMode">
+                <option value="mail">当前档 · 发邮即时解锁（无需重启）</option>
+                <option value="account">当前档 · 直写存档（需重登）</option>
+                <option value="global">全局 Live-Ops 覆盖（不改存档）</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <button class="sm primary" onclick="applyUnlockPreset('core_ui')">核心功能全开(抽卡/活动/商店/小屋/公会等)</button>
+            <button class="sm" onclick="applyUnlockPreset('all_packs')">全部内容包+狩猎场</button>
+            <button class="sm" onclick="applyUnlockPreset('all_monthly')">全部月卡签到</button>
+            <button class="sm danger" onclick="applyUnlockPreset('reset_story')">重置/按剧情解锁</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="flex:1;min-height:0">
+        <div class="card-head" style="margin-bottom:6px">
+          <div class="row">
+            <h2 class="card-title">功能开放节点目录 (90 门禁 · ContentOpenTable)</h2>
+            <div class="chips" id="unlockCatChips">
+              <span class="chip active" onclick="setUnlockCat('all',this)">全部</span>
+              <span class="chip" onclick="setUnlockCat('core_ui',this)">核心功能 UI</span>
+              <span class="chip" onclick="setUnlockCat('pack',this)">内容包 Pack</span>
+              <span class="chip" onclick="setUnlockCat('hunting',this)">狩猎场</span>
+              <span class="chip" onclick="setUnlockCat('monthly',this)">月卡与高级签到</span>
+            </div>
+          </div>
+          <div class="row">
+            <select id="unlockStateFilter" onchange="renderUnlocks()">
+              <option value="all">全部状态</option>
+              <option value="open">仅已生效</option>
+              <option value="locked">仅未解锁</option>
+              <option value="override">仅全局强开/强锁</option>
+            </select>
+            <input id="uq" placeholder="搜功能名 / TicketId / 解锁条件" style="width:210px" oninput="renderUnlocks()">
+          </div>
+        </div>
+        <div class="scroll-box">
+          <table>
+            <thead>
+              <tr><th>分类</th><th>功能节点 · 原剧情解锁条件</th><th>TicketId (Type=19)</th><th>当前生效状态</th><th class="act">当前档操作 / 全局策略</th></tr>
+            </thead>
+            <tbody id="unlocksBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. 快照导出 -->
+    <section class="view" id="view-export">
+      <div class="card" style="flex:1;min-height:0">
+        <div class="card-head">
+          <h2 class="card-title">当前激活档 · v2 正规表快照</h2>
+          <div class="row">
+            <div class="chips" id="exportChips">
+              <span class="chip active" onclick="setExportKey('all',this)">全部</span>
+              <span class="chip" onclick="setExportKey('slot',this)">slot</span>
+              <span class="chip" onclick="setExportKey('profile',this)">profile</span>
+              <span class="chip" onclick="setExportKey('characters',this)">characters</span>
+              <span class="chip" onclick="setExportKey('costumes',this)">costumes</span>
+              <span class="chip" onclick="setExportKey('items',this)">items</span>
+              <span class="chip" onclick="setExportKey('equips',this)">equips</span>
+              <span class="chip" onclick="setExportKey('packs',this)">packs</span>
+              <span class="chip" onclick="setExportKey('gacha',this)">gacha</span>
+            </div>
+            <button class="primary" onclick="loadState()">导出 / 刷新</button>
+            <button onclick="copyStateJson()">复制 JSON</button>
+          </div>
+        </div>
+        <div class="scroll-box">
+          <pre id="raw" class="json-view muted">点击右上角「导出 / 刷新」加载当前存档完整 JSON 快照…</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast-wrap"></div>
+
+<script>
+let MAIL_META=[], MAIL_CAT_CACHE={}, ACTIVE_MAIL_CAT='costume', MAIL_CART=[];
+let UNLOCKS_DATA=null, UNLOCK_CAT_FILTER='all';
+let OPS_CFG={}, GACHA_CAT=[], EVENT_CAT=[], PASS_CAT=[], GACHA_STATE={}, SLOTS=[], SUMMARY={};
+let EVENT_TYPES=[], EVENT_DEFS=[], HUB_CAT=[];
+let EVENT_DEF_MAP=new Map(), EVENT_TYPE_MAP=new Map(), HUB_CAT_MAP=new Map(), GACHA_CAT_MAP=new Map();
+let STATE_SNAPSHOT=null, EXPORT_KEY='all';
+let GACHA_CAT_FILTER={ov:'all', gb:'all', gc:'all'};
+let ACTIVE_TAB = localStorage.getItem('bd2_admin_tab') || 'overview';
+let ACTIVE_EV_SUB = localStorage.getItem('bd2_admin_ev_sub') || 'schedule';
+
+async function jget(u){const r=await fetch(u);return await r.json()}
+async function jpost(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return await r.json()}
+function escJs(s){return JSON.stringify(String(s||'')).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026').replace(/'/g,'\\u0027').replace(/"/g,'&quot;')}
+function escHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function fmtTime(ms){if(!ms||ms>9e13)return '常驻/未限';try{return new Date(Number(ms)).toLocaleString('zh-CN',{hour12:false})}catch(e){return String(ms)}}
+
+function toLocalInput(ms){
+  const n=Number(ms||0);
+  if(!n||n>9e13) return '';
+  const d=new Date(n);
+  const pad=v=>String(v).padStart(2,'0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function fromLocalInput(val){
+  if(!val) return 0;
+  const t=Date.parse(val);
+  return Number.isFinite(t)?t:0;
+}
+
+function toast(msg, isErr=false){
+  const wrap=document.getElementById('toast-wrap');
+  const el=document.createElement('div');
+  el.className='toast '+(isErr?'err':'ok');
+  el.textContent=msg;
+  wrap.appendChild(el);
+  setTimeout(()=>{el.style.opacity='0';el.style.transition='opacity .25s';setTimeout(()=>el.remove(),260);},3200);
+}
+
+function switchTab(tab){
+  if(!document.getElementById('view-'+tab)) tab='overview';
+  ACTIVE_TAB=tab;
+  localStorage.setItem('bd2_admin_tab', tab);
+  document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.id==='view-'+tab));
+  if(tab==='export' && !STATE_SNAPSHOT) loadState();
+}
+
+function switchEventSub(sub, el){
+  if(sub!=='hub') sub='schedule';
+  ACTIVE_EV_SUB=sub;
+  localStorage.setItem('bd2_admin_ev_sub', sub);
+  document.querySelectorAll('#evSubTabs .chip').forEach(c=>c.classList.remove('active'));
+  if(el) el.classList.add('active');
+  else {
+    const idx = sub==='hub' ? 1 : 0;
+    const ch = document.querySelectorAll('#evSubTabs .chip')[idx];
+    if(ch) ch.classList.add('active');
+  }
+  document.querySelectorAll('.subview').forEach(v=>v.classList.toggle('active', v.id==='evSub-'+sub));
+}
+
+function gachaCategory(gid){
+  const m=GACHA_CAT_MAP.get(Number(gid));
+  if(!m) return 'special';
+  return m.Category || (Number(m.GachaType)===2 ? 'equip' : (Number(m.GachaType)===1 ? 'costume' : 'special'));
+}
+function gachaTitle(gid){
+  const m=GACHA_CAT_MAP.get(Number(gid));
+  return m ? escHtml(m.Title) : `卡池 #${gid}`;
+}
+function gachaTypeBadge(cat){
+  if(cat==='equip') return '<span class="badge warn">专武池</span>';
+  if(cat==='costume') return '<span class="badge">服装池</span>';
+  return '<span class="badge">特殊</span>';
+}
+function eventTypeLabel(et){
+  const m=EVENT_TYPE_MAP.get(Number(et));
+  return m ? m.label : `Type${et}`;
+}
+function eventTitle(ev){
+  const def=EVENT_DEF_MAP.get(`${Number(ev.EventType)}:${Number(ev.EventId)}`);
+  if(def) return escHtml(def.Title);
+  const cat=EVENT_CAT.find(x=>Number(x.Id)===Number(ev.Id));
+  if(cat) return escHtml(cat.Title);
+  return `${escHtml(eventTypeLabel(ev.EventType))} #${ev.EventId}`;
+}
+function hubTitle(hid){
+  const h=HUB_CAT_MAP.get(Number(hid));
+  return h ? escHtml(h.Title) : `Hub #${hid}`;
+}
+
+/* ------------------ 顶部 + 总览看板渲染 ------------------ */
+function renderHeaderAndOverview(){
+  const sl=SUMMARY.slot||{}, u=SUMMARY.user||{}, c=SUMMARY.counts||{};
+  document.getElementById('topSlotPill').textContent=`#${sl.slot_no||sl.id||'-'} ${sl.slot_name||'-'} · Owner ${u.OwnerIndex||'-'}`;
+  document.getElementById('kGold').textContent=u.Gold??'-';
+  document.getElementById('kDia').textContent=u.FreeJewelry??'-';
+  document.getElementById('kRoster').textContent=`${c.characters??0} / ${c.costumes??0}`;
+  document.getElementById('kEquip').textContent=c.equips??0;
+  document.getElementById('kMail').textContent=c.mails??0;
+
+  const now=Date.now();
+  const banners=(OPS_CFG.gacha||{}).schedules||[];
+  const activeBanners=banners.filter(b=>b.IsActive && (!b.EndTime||Number(b.EndTime)>=now));
+  const events=(OPS_CFG.events||{}).schedules||[];
+  const activeEvents=events.filter(e=>e.IsActive && (!e.EndDate||Number(e.EndDate)>=now));
+  const passIds=(OPS_CFG.passes||{}).active_ids||[];
+
+  document.getElementById('kBanner').textContent=`${activeBanners.length}/${banners.length}`;
+  document.getElementById('kEvent').textContent=`${activeEvents.length}/${events.length}`;
+  document.getElementById('navCntSlots').textContent=SLOTS.length;
+  document.getElementById('navCntMails').textContent=c.mails??0;
+  document.getElementById('navCntGacha').textContent=activeBanners.length;
+  document.getElementById('navCntEvents').textContent=activeEvents.length;
+  document.getElementById('navCntPass').textContent=passIds.length;
+
+  document.getElementById('ovOwner').textContent=`${u.OwnerIndex||'-'} / ${u.MasterTitle||'未设置'}`;
+  document.getElementById('ovPack').textContent=`Pack ${sl.last_play_pack||'-'} · 操控=${sl.field_char_control_deck_type??2}`;
+  document.getElementById('ovCur').textContent=`${u.Gold??0} / ${u.FreeJewelry??0}`;
+  document.getElementById('ovAssets').textContent=`${c.characters??0} · ${c.costumes??0} · ${c.items??0} · ${c.equips??0}`;
+
+  const g=OPS_CFG.gacha||{};
+  document.getElementById('ovGachaEn').checked=!!g.enabled;
+  document.getElementById('ovGachaMode').value=g.mode||'table';
+  document.getElementById('ovGachaFree').checked=!!g.free;
+  const ovCos=banners.filter(b=>gachaCategory(b.GroupId)==='costume').length;
+  const ovEq=banners.filter(b=>gachaCategory(b.GroupId)==='equip').length;
+  document.getElementById('ovGachaMeta').textContent=`倍率 x${g.rate_multiplier??1} · 服装${ovCos} / 专武${ovEq}`;
+
+  const ovCat=GACHA_CAT_FILTER.ov||'all';
+  const ovBanners=banners.filter(b=>ovCat==='all'||gachaCategory(b.GroupId)===ovCat).slice(0,16);
+  document.getElementById('ovGachaRows').innerHTML=ovBanners.map(b=>{
+    const exp=b.EndTime&&Number(b.EndTime)<now;
+    const st=!b.IsActive?'<span class="badge off">停用</span>':(exp?'<span class="badge warn">过期</span>':'<span class="badge active">生效</span>');
+    return `<tr><td><b>${b.GroupId}</b></td><td>${gachaTitle(b.GroupId)}</td><td>${gachaTypeBadge(gachaCategory(b.GroupId))}</td><td class="muted">${fmtTime(b.EndTime)}</td><td>${st}</td>
+      <td class="act"><button class="sm" onclick="toggleBanner(${b.GroupId},${!b.IsActive})">${b.IsActive?'停用':'启用'}</button> <button class="sm" onclick="extendBanner(${b.GroupId},30)">+30天</button></td></tr>`;
+  }).join('')||'<tr><td colspan="6" class="muted">暂无该类别卡池</td></tr>';
+
+  document.getElementById('ovEventRows').innerHTML=events.slice(0,14).map(e=>{
+    const exp=e.EndDate&&Number(e.EndDate)<now;
+    const st=!e.IsActive?'<span class="badge off">停用</span>':(exp?'<span class="badge warn">过期</span>':'<span class="badge active">启用</span>');
+    return `<tr><td><b>${e.Id}</b></td><td><span class="badge">${escHtml(eventTypeLabel(e.EventType))}</span> ${eventTitle(e)}</td><td>${st}</td>
+      <td class="act"><button class="sm" onclick="toggleEvent(${e.Id},${!e.IsActive})">${e.IsActive?'停用':'启用'}</button></td></tr>`;
+  }).join('')||'<tr><td colspan="4" class="muted">暂无活动排期</td></tr>';
+
+  const p=OPS_CFG.passes||{}, n=OPS_CFG.notices||{}, ov=OPS_CFG.overrides||{};
+  document.getElementById('ovPassStat').textContent=`${passIds.length} 个 · ${p.free_premium?'免扣费':'正常扣费'}`;
+  document.getElementById('ovNoticeStat').textContent=`${n.mode||'template'} · ${(n.items||[]).length} 条`;
+  document.getElementById('ovUnlockAll').value=(ov.unlock_all===null||ov.unlock_all===undefined)?'default':String(!!ov.unlock_all);
+  document.getElementById('ovShopFree').checked=!!ov.shop_free;
+  const firstNotice=(n.items||[])[0];
+  document.getElementById('ovNoticePreview').textContent=firstNotice?`首条公告: #${firstNotice.Id} ${firstNotice.Title}`:'暂无自定义公告条目';
+}
+
+/* ------------------ 存档槽位与改档 ------------------ */
+async function loadSlots(){
+  const r=await jget('/admin/slots');
+  SLOTS=r.slots||[];
+  document.getElementById('slotsBody').innerHTML=SLOTS.map((s,idx)=>{
+    const no=s.slot_no||(idx+1);
+    const c=s.counts||{};
+    const bActive=s.is_active?'<span class="badge active">当前激活</span>':'';
+    const bLock=s.is_protected?'<span class="badge locked">保护锁</span>':'';
+    const bTag=`<span class="badge">${escHtml(s.slot_tag)}</span>`;
+    const qName=escJs(s.slot_name);
+    return `<tr>
+      <td><b>#${no}</b></td>
+      <td><b>${escHtml(s.slot_name)}</b> ${bActive} ${bLock} ${bTag}</td>
+      <td class="muted">Owner=${s.owner_index} | Pack=${s.last_play_pack}</td>
+      <td class="num">${c.characters||0} / ${c.costumes||0}</td>
+      <td class="num">${c.items||0}</td>
+      <td class="num">${c.gold||0} / ${c.free_jewelry||0}</td>
+      <td class="act">
+        <button class="sm primary" onclick="switchSlot(${s.id})" ${s.is_active?'disabled':''}>切换</button>
+        <button class="sm" onclick="cloneSlot(${s.id},${qName})">克隆</button>
+        <button class="sm" onclick="renameSlot(${s.id},${qName})">重命名</button>
+        <button class="sm" onclick="protectSlot(${s.id},${no},${!s.is_protected})">${s.is_protected?'解锁':'锁定'}</button>
+        <button class="sm danger" onclick="deleteSlot(${s.id},${no},${qName})" ${(s.is_protected||s.is_active)?'disabled':''}>删除</button>
+      </td>
+    </tr>`;
+  }).join('')||'<tr><td colspan="7" class="muted">暂无存档</td></tr>';
+  renderHeaderAndOverview();
+}
+
+async function createSlot(activate){
+  const name=(document.getElementById('newSlotName').value||'').trim()||'空白新档';
+  const r=await jpost('/admin/slots/create',{slot_name:name,activate});
+  if(r.ok){
+    document.getElementById('newSlotName').value='';
+    toast(`已创建 #${r.slot.slot_no||r.slot.id}「${r.slot.slot_name}」`+(activate?'（已切换，请重启客户端）':''));
+    await refreshActiveAccount();
+  }else toast(r.error||'创建失败',true);
+}
+async function switchSlot(id){
+  const r=await jpost('/admin/slots/switch',{id});
+  if(r.ok){
+    const warn=r.slot.game_running?'（检测到游戏正在运行，请重启客户端！）':'（请重启客户端生效）';
+    toast(`已切换到 #${r.slot.slot_no||r.slot.id}「${r.slot.slot_name}」${warn}`);
+    await refreshActiveAccount();
+  }else toast(r.error||'切换失败',true);
+}
+async function cloneSlot(id,oldName){
+  const name=prompt('输入克隆存档名称：', oldName+' · 副本');
+  if(!name) return;
+  const r=await jpost('/admin/slots/clone',{id,slot_name:name});
+  if(r.ok){toast(`已克隆为「${r.slot.slot_name}」`);await loadSlots();}
+  else toast(r.error||'克隆失败',true);
+}
+async function renameSlot(id,oldName){
+  const name=prompt('输入新存档名称：', oldName);
+  if(!name) return;
+  const r=await jpost('/admin/slots/rename',{id,slot_name:name});
+  if(r.ok){toast(`已重命名为「${r.slot.slot_name}」`);await Promise.all([loadSlots(),loadSummary()]);}
+  else toast(r.error||'重命名失败',true);
+}
+async function protectSlot(id,slotNo,val){
+  const r=await jpost('/admin/slots/protect',{id,protected:val});
+  if(r.ok){toast(`已${val?'锁定保护':'解除保护'} #${r.slot.slot_no||slotNo}`);await Promise.all([loadSlots(),loadSummary()]);}
+  else toast(r.error||'操作失败',true);
+}
+async function deleteSlot(id,slotNo,name){
+  if(!confirm(`确认永久删除存档 #${slotNo}「${name}」？此操作不可恢复。`)) return;
+  const r=await jpost('/admin/slots/delete',{id});
+  if(r.ok){toast(`已删除 #${slotNo}「${name}」`);await loadSlots();}
+  else toast(r.error||'删除失败',true);
+}
+async function resetSave(){
+  const btn=document.getElementById('reset-save'), status=document.getElementById('reset-result');
+  if(!confirm('请先关闭游戏。确认重置当前激活存档并从头开始？')) return;
+  btn.disabled=true; status.textContent='正在重置…';
+  try{
+    const r=await jpost('/admin/reset_save',{confirm:true});
+    if(!r.ok) throw new Error(r.error||'重置失败');
+    status.textContent='新档已重置，可以启动游戏。';
+    STATE_SNAPSHOT=null;
+    document.getElementById('raw').textContent='已重置存档，请重新点击导出…';
+    toast('当前激活存档已重置');
+    await refreshActiveAccount();
+  }catch(err){status.textContent=err.message;toast(err.message,true);}
+  finally{btn.disabled=false;}
+}
+async function postAction(u,b,okMsg){
+  const r=await jpost(u,b);
+  toast(r.ok!==false?(okMsg||'操作成功'):(r.error||'操作失败'), r.ok===false);
+  await Promise.all([loadSlots(),loadSummary()]);
+}
+
+/* ------------------ 全品类邮件发放 ------------------ */
+async function loadMailMeta(){
+  const r=await jget('/admin/mail/catalog?category=meta');
+  MAIL_META=r.categories||[];
+  if(!MAIL_META.some(m=>m.key===ACTIVE_MAIL_CAT) && MAIL_META.length){
+    ACTIVE_MAIL_CAT=MAIL_META[0].key;
+  }
+  renderMailCategoryTabs();
+  syncMailFilterOptions();
+}
+function renderMailCategoryTabs(){
+  document.getElementById('mailCatTabs').innerHTML=MAIL_META.map(m=>
+    `<span class="chip ${m.key===ACTIVE_MAIL_CAT?'active':''}" onclick="selectMailCat('${m.key}')">${escHtml(m.label)} (${m.count})</span>`
+  ).join('');
+}
+function syncMailFilterOptions(){
+  const meta=MAIL_META.find(m=>m.key===ACTIVE_MAIL_CAT)||{};
+  const subs=meta.subcategories||[{key:'all',label:'全部'}];
+  document.getElementById('mailSubFilter').innerHTML=subs.map(s=>`<option value="${escHtml(s.key)}">${escHtml(s.label)}</option>`).join('');
+  document.getElementById('mailGradeFilter').value='0';
+  document.getElementById('mailGradeFilter').style.display=meta.has_grade?'':'none';
+  document.getElementById('mailUnownedWrap').style.display=(ACTIVE_MAIL_CAT==='costume')?'':'none';
+  if(ACTIVE_MAIL_CAT!=='costume') document.getElementById('mailOnlyUnowned').checked=false;
+}
+async function selectMailCat(cat){
+  ACTIVE_MAIL_CAT=cat;
+  renderMailCategoryTabs();
+  syncMailFilterOptions();
+  await ensureMailCatLoaded(cat, false);
+  renderMailCatalog();
+}
+async function reloadMailCategory(){
+  await ensureMailCatLoaded(ACTIVE_MAIL_CAT, true);
+  renderMailCatalog();
+  toast('已刷新当前分类目录');
+}
+async function ensureMailCatLoaded(cat, force){
+  if(!force && MAIL_CAT_CACHE[cat]) return MAIL_CAT_CACHE[cat];
+  const r=await jget('/admin/mail/catalog?category='+encodeURIComponent(cat));
+  MAIL_CAT_CACHE[cat]=r.items||[];
+  return MAIL_CAT_CACHE[cat];
+}
+function gradeBadgeHtml(item){
+  if(ACTIVE_MAIL_CAT==='costume') return `<span class="badge">★${item.Grade||'?'}</span>`;
+  if(ACTIVE_MAIL_CAT==='equip'){
+    const g=Number(item.Grade||1);
+    const lbl={4:'UR',3:'SR',2:'R',1:'N'}[g]||`G${g}`;
+    const cls=g>=4?'warn':(g===3?'active':'');
+    return `<span class="badge ${cls}">${lbl}</span>`;
+  }
+  return item.Grade?`<span class="badge">★${item.Grade}</span>`:'';
+}
+function renderMailCatalog(){
+  const items=MAIL_CAT_CACHE[ACTIVE_MAIL_CAT];
+  if(!items){
+    document.getElementById('mailCatalogBody').innerHTML='<tr><td colspan="5" class="muted">正在加载目录…</td></tr>';
+    return;
+  }
+  const sub=document.getElementById('mailSubFilter').value||'all';
+  const grade=Number(document.getElementById('mailGradeFilter').value||0);
+  const onlyUnowned=document.getElementById('mailOnlyUnowned').checked;
+  const q=(document.getElementById('mailQ').value||'').trim().toLowerCase();
+  const matched=items.filter(it=>{
+    if(sub!=='all' && it.Sub!==sub) return false;
+    if(grade && Number(it.Grade||0)!==grade) return false;
+    if(ACTIVE_MAIL_CAT==='costume' && onlyUnowned && it.owned) return false;
+    if(!q) return true;
+    return String(it.Id).includes(q)
+      || String(it.Type).includes(q)
+      || (it.Name||'').toLowerCase().includes(q)
+      || (it.SubLabel||'').toLowerCase().includes(q)
+      || (it.Desc||'').toLowerCase().includes(q)
+      || (it.CharName||'').toLowerCase().includes(q);
+  });
+  const sliced=matched.slice(0,250);
+  document.getElementById('mailResultCount').textContent=`匹配 ${matched.length} 项`+(matched.length>250?'（显示前 250 条）':'');
+  document.getElementById('mailCatalogBody').innerHTML=sliced.map(it=>{
+    const qid=`mq_${it.Type}_${it.Id}`;
+    const ownedTag=(ACTIVE_MAIL_CAT==='costume')
+      ? (it.owned?`<span class="badge owned">已拥有 +${it.level}</span>`:`<span class="badge">未拥有</span>`)
+      : '';
+    const maxNeed=(ACTIVE_MAIL_CAT==='costume')
+      ? (it.owned?Math.max((it.MaxLevel||5)-it.level,1):((it.MaxLevel||5)+1))
+      : 0;
+    const extraBtn=(ACTIVE_MAIL_CAT==='costume')
+      ? `<button class="sm" onclick="sendItemMail(${it.Type},${it.Id},${maxNeed},${escJs(it.Name)})">满破(${maxNeed})</button> `
+      : '';
+    return `<tr>
+      <td><span class="badge">${escHtml(it.SubLabel||'')}</span> ${gradeBadgeHtml(it)}</td>
+      <td><b>${escHtml(it.Name)}</b> ${ownedTag}${it.Desc?`<div class="sub">${escHtml(it.Desc)}</div>`:''}</td>
+      <td class="muted">${it.Type} / ${it.Id}</td>
+      <td><input type="number" id="${qid}" min="1" value="${Number(it.DefaultCount||1)}" style="width:68px;padding:2px 5px"></td>
+      <td class="act">
+        ${extraBtn}<button class="sm primary" onclick="sendItemDirect(${it.Type},${it.Id},${escJs(it.Name)})">直发</button>
+        <button class="sm" onclick="addToCart(${it.Type},${it.Id},${escJs(it.Name)})">+清单</button>
+      </td>
+    </tr>`;
+  }).join('')||'<tr><td colspan="5" class="muted">无匹配物品</td></tr>';
+}
+async function sendItemMail(type,id,count,name){
+  const cnt=Math.max(1,parseInt(count||'1')||1);
+  const label=name||`Type=${type} Id=${id}`;
+  const r=await jpost('/admin/send_mail',{title:`补给：${label} x${cnt}`,items:[{Type:type,Id:id,Count:cnt}]});
+  toast(r.ok?`已投递「${r.title}」（未领邮件 ${r.unread} 封）`:(r.error||'投递失败'), !r.ok);
+  await Promise.all([loadSlots(),loadSummary()]);
+}
+async function sendItemDirect(type,id,name){
+  const el=document.getElementById(`mq_${type}_${id}`);
+  const cnt=Math.max(1,parseInt((el&&el.value)||'1')||1);
+  await sendItemMail(type,id,cnt,name);
+}
+function addToCart(type,id,name){
+  const el=document.getElementById(`mq_${type}_${id}`);
+  const cnt=Math.max(1,parseInt((el&&el.value)||'1')||1);
+  const existing=MAIL_CART.find(x=>x.Type===Number(type) && x.Id===Number(id));
+  if(existing){
+    existing.Count+=cnt;
+  }else{
+    MAIL_CART.push({Type:Number(type),Id:Number(id),Count:cnt,Name:String(name||`Type=${type} Id=${id}`)});
+  }
+  renderMailCart();
+  toast(`已加入清单：${name||id} x${cnt}`);
+}
+function renderMailCart(){
+  document.getElementById('mailCartCount').textContent=`${MAIL_CART.length} 项`;
+  document.getElementById('mailCartBody').innerHTML=MAIL_CART.map((it,idx)=>`<tr>
+    <td><b>${escHtml(it.Name)}</b></td>
+    <td class="muted">${it.Type}:${it.Id}</td>
+    <td><input type="number" min="1" value="${it.Count}" style="width:64px;padding:2px 5px" onchange="updateCartQty(${idx},this.value)"></td>
+    <td class="act"><button class="sm danger" onclick="removeCartItem(${idx})">×</button></td>
+  </tr>`).join('')||'<tr><td colspan="4" class="muted">清单为空，在左侧点击「+清单」可多附件打包发送</td></tr>';
+}
+function updateCartQty(idx,val){
+  const v=Math.max(1,parseInt(val||'1')||1);
+  if(MAIL_CART[idx]) MAIL_CART[idx].Count=v;
+}
+function removeCartItem(idx){
+  MAIL_CART.splice(idx,1);
+  renderMailCart();
+}
+function clearMailCart(){
+  MAIL_CART=[];
+  renderMailCart();
+}
+async function sendCartMail(){
+  if(!MAIL_CART.length){toast('待发邮件清单为空，请先在左侧点击「+清单」',true);return;}
+  const title=(document.getElementById('cartTitle').value||'').trim()
+    || (MAIL_CART.length===1?`补给：${MAIL_CART[0].Name} x${MAIL_CART[0].Count}`:`自建服全品类补给（${MAIL_CART.length} 项）`);
+  const message=(document.getElementById('cartMsg').value||'').trim();
+  const items=MAIL_CART.map(x=>({Type:x.Type,Id:x.Id,Count:x.Count}));
+  const r=await jpost('/admin/send_mail',{title,message,items});
+  if(r.ok){
+    toast(`已投递「${r.title}」（未领邮件 ${r.unread} 封）`);
+    MAIL_CART=[];
+    renderMailCart();
+    await Promise.all([loadSlots(),loadSummary()]);
+  }else toast(r.error||'投递失败',true);
+}
+async function sendPresetMail(items,title){
+  const r=await jpost('/admin/send_mail',{title,items});
+  toast(r.ok?`已投递「${r.title}」（未领邮件 ${r.unread} 封）`:(r.error||'投递失败'), !r.ok);
+  await Promise.all([loadSlots(),loadSummary()]);
+}
+async function sendQuickMail(type,id,inputId,label){
+  const cnt=parseInt(document.getElementById(inputId).value||'0');
+  if(!cnt||cnt<=0){toast('请输入大于 0 的数量',true);return;}
+  const r=await jpost('/admin/send_mail',{title:`补给：${label} x${cnt}`,items:[{Type:type,Id:id,Count:cnt}]});
+  toast(r.ok?`已投递「${r.title}」（未领邮件 ${r.unread} 封）`:(r.error||'投递失败'), !r.ok);
+  await Promise.all([loadSlots(),loadSummary()]);
+}
+async function sendCustomMail(){
+  const t=parseInt(document.getElementById('mType').value||'0'), i=parseInt(document.getElementById('mId').value||'0'), c=parseInt(document.getElementById('mCount').value||'0');
+  const title=(document.getElementById('mTitle').value||'').trim()||`补给：Type=${t} Id=${i} x${c}`;
+  if(!t||c<=0){toast('请填写有效 Type 和 Count',true);return;}
+  const r=await jpost('/admin/send_mail',{title,items:[{Type:t,Id:i,Count:c}]});
+  toast(r.ok?`已投递「${r.title}」（未领邮件 ${r.unread} 封）`:(r.error||'投递失败'), !r.ok);
+  await Promise.all([loadSlots(),loadSummary()]);
+}
+
+/* ------------------ 抽卡卡池分类与操作 ------------------ */
+function setGachaCat(scope, cat, el){
+  GACHA_CAT_FILTER[scope]=cat;
+  const wrapId = scope==='ov' ? 'ovGachaCatChips' : (scope==='gb' ? 'gbCatChips' : 'gcCatChips');
+  document.querySelectorAll(`#${wrapId} .chip`).forEach(c=>c.classList.remove('active'));
+  if(el) el.classList.add('active');
+  if(scope==='ov') renderHeaderAndOverview();
+  else if(scope==='gb') renderGachaBanners();
+  else renderGachaCatalog();
+}
+
+function updateGachaCatCounts(){
+  const banners=(OPS_CFG.gacha||{}).schedules||[];
+  const bCos=banners.filter(b=>gachaCategory(b.GroupId)==='costume').length;
+  const bEq=banners.filter(b=>gachaCategory(b.GroupId)==='equip').length;
+  const bChips=document.querySelectorAll('#gbCatChips .chip');
+  if(bChips.length===3){
+    bChips[0].textContent=`全部 (${banners.length})`;
+    bChips[1].textContent=`服装池 (${bCos})`;
+    bChips[2].textContent=`专武池 (${bEq})`;
+  }
+  const cCos=GACHA_CAT.filter(c=>c.Category==='costume'||Number(c.GachaType)===1).length;
+  const cEq=GACHA_CAT.filter(c=>c.Category==='equip'||Number(c.GachaType)===2).length;
+  const cChips=document.querySelectorAll('#gcCatChips .chip');
+  if(cChips.length===3){
+    cChips[0].textContent=`全部 (${GACHA_CAT.length})`;
+    cChips[1].textContent=`服装池 (${cCos})`;
+    cChips[2].textContent=`专武池 (${cEq})`;
+  }
+}
+
+function renderGachaBanners(){
+  const list=(OPS_CFG.gacha||{}).schedules||[];
+  const cat=GACHA_CAT_FILTER.gb||'all';
+  const q=(document.getElementById('gbQ').value||'').trim().toLowerCase();
+  const mode=document.getElementById('gbFilter').value;
+  const now=Date.now();
+  const filtered=list.filter(b=>{
+    const bCat=gachaCategory(b.GroupId);
+    if(cat!=='all' && bCat!==cat) return false;
+    const exp=b.EndTime&&Number(b.EndTime)<now;
+    const isAct=b.IsActive&&!exp;
+    if(mode==='active'&&!isAct) return false;
+    if(mode==='off'&&isAct) return false;
+    const t=gachaTitle(b.GroupId).toLowerCase();
+    return !q||String(b.GroupId).includes(q)||t.includes(q);
+  });
+  document.getElementById('gachaBannersBody').innerHTML=filtered.map(b=>{
+    const bCat=gachaCategory(b.GroupId);
+    const exp=b.EndTime&&Number(b.EndTime)<now;
+    const st=!b.IsActive?'<span class="badge off">已停用</span>':(exp?'<span class="badge warn">已过期</span>':'<span class="badge active">生效中</span>');
+    return `<tr>
+      <td><b>${b.GroupId}</b></td>
+      <td>${gachaTypeBadge(bCat)} ${gachaTitle(b.GroupId)}</td>
+      <td class="muted">${fmtTime(b.EndTime)}</td>
+      <td>${st}</td>
+      <td class="act">
+        <button class="sm" onclick="toggleBanner(${b.GroupId},${!b.IsActive})">${b.IsActive?'停用':'启用'}</button>
+        <button class="sm" onclick="extendBanner(${b.GroupId},30)">+30天</button>
+        <button class="sm danger" onclick="deleteBanner(${b.GroupId})">下架</button>
+      </td>
+    </tr>`;
+  }).join('')||'<tr><td colspan="5" class="muted">无匹配已上架卡池</td></tr>';
+}
+
+function renderGachaCatalog(){
+  const cat=GACHA_CAT_FILTER.gc||'all';
+  const q=(document.getElementById('gq').value||'').trim().toLowerCase();
+  const activeSet=new Set(((OPS_CFG.gacha||{}).schedules||[]).map(x=>Number(x.GroupId)));
+  const list=GACHA_CAT.filter(c=>{
+    const cCat=c.Category||(Number(c.GachaType)===2?'equip':(Number(c.GachaType)===1?'costume':'special'));
+    if(cat!=='all' && cCat!==cat) return false;
+    return !q||String(c.GroupId).includes(q)||String(c.PickUpItemId).includes(q)||(c.Title||'').toLowerCase().includes(q)||(c.PickUpName||'').toLowerCase().includes(q);
+  }).slice(0,150);
+  document.getElementById('gachaCatalogBody').innerHTML=list.map(c=>{
+    const on=activeSet.has(Number(c.GroupId));
+    const cCat=c.Category||(Number(c.GachaType)===2?'equip':(Number(c.GachaType)===1?'costume':'special'));
+    return `<tr>
+      <td><b>${c.GroupId}</b> ${on?'<span class="badge active">已架</span>':''}</td>
+      <td>${escHtml(c.Title)}<div class="sub">PickUp=${c.PickUpItemId} | 1x=${c.OneTimeGachaId} 10x=${c.TenTimeGachaId}</div></td>
+      <td>${gachaTypeBadge(cCat)}</td>
+      <td class="act"><button class="sm primary" onclick="upsertBanner(${c.GroupId})">${on?'更新':'上架'}</button></td>
+    </tr>`;
+  }).join('')||'<tr><td colspan="4" class="muted">无匹配卡池</td></tr>';
+}
+
+function renderGachaState(){
+  const st=GACHA_STATE||{};
+  const users=st.users||[], fixed=st.fixed||[];
+  const uTxt=users.map(u=>`G${u.GroupId}:${u.Point}pt/${u.TotalBuyCount}抽`).join(' | ')||'暂无点数记录';
+  const fTxt=fixed.map(f=>`Fixed${f.FixedId}(T${f.Type})=${f.Count}`).join(', ')||'无';
+  document.getElementById('gachaStateBrief').textContent=`日志=${st.log_count||0}条 · 保底=[${fTxt}]`;
+  document.getElementById('gachaState').textContent=`点数详情: ${uTxt}`;
+}
+
+async function saveGachaConfig(){
+  const r=await jpost('/admin/ops/gacha/config',{
+    enabled:document.getElementById('opGachaEn').checked,
+    mode:document.getElementById('opGachaMode').value,
+    free:document.getElementById('opGachaFree').checked,
+    rate_multiplier:parseFloat(document.getElementById('opGachaMult').value||'1')||1,
+    fixed_char_id:parseInt(document.getElementById('opGachaFixedCid').value||'6090')||6090,
+  });
+  toast(r.ok?'抽卡全局设置已保存':(r.error||'保存失败'), !r.ok);
+  await loadOps();
+}
+async function quickSaveGacha(){
+  const r=await jpost('/admin/ops/gacha/config',{
+    enabled:document.getElementById('ovGachaEn').checked,
+    mode:document.getElementById('ovGachaMode').value,
+    free:document.getElementById('ovGachaFree').checked,
+  });
+  toast(r.ok?'已实时保存抽卡全局开关':(r.error||'保存失败'), !r.ok);
+  await loadOps();
+}
+async function upsertBanner(gid){
+  const days=parseInt(document.getElementById('gDays').value||'90')||90;
+  const freeBonus=document.getElementById('gFreeBonus').checked;
+  const r=await jpost('/admin/ops/gacha/banner/upsert',{GroupId:gid,duration_days:days,IsActive:true,IsGachaFreeCountBonus:freeBonus});
+  toast(r.ok?`卡池 Group ${gid} 已上架 (${days}天)`:(r.error||'操作失败'), !r.ok);
+  await loadOps();
+}
+async function toggleBanner(gid,active){
+  const cur=((OPS_CFG.gacha||{}).schedules||[]).find(x=>Number(x.GroupId)===Number(gid))||{GroupId:gid};
+  const r=await jpost('/admin/ops/gacha/banner/upsert',{...cur,IsActive:active});
+  toast(r.ok?`卡池 ${gid} 已${active?'启用':'停用'}`:(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+async function extendBanner(gid,days){
+  const now=Date.now();
+  const r=await jpost('/admin/ops/gacha/banner/upsert',{GroupId:gid,StartTime:now,EndTime:now+days*86400000,IsActive:true});
+  toast(r.ok?`卡池 ${gid} 已延期 ${days} 天`:(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+async function deleteBanner(gid){
+  const r=await jpost('/admin/ops/gacha/banner/delete',{GroupId:gid});
+  toast(r.ok?`卡池 ${gid} 已下架`:(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+async function resetGachaState(action){
+  const r=await jpost('/admin/ops/gacha/state/reset',{action});
+  toast(r.ok?'已重置当前档抽卡状态':(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+async function setGachaPoints(){
+  const gid=parseInt(document.getElementById('setPtGid').value||'0'), pts=parseInt(document.getElementById('setPtVal').value||'0');
+  if(!gid){toast('请填写 GroupId',true);return;}
+  const r=await jpost('/admin/ops/gacha/state/reset',{action:'set_points',GroupId:gid,Point:pts});
+  toast(r.ok?`已将 Group ${gid} 点数设为 ${pts}`:(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+
+/* ------------------ 限时活动（增删改 + EventHub） ------------------ */
+function populateEventTypeSelects(){
+  const opts=EVENT_TYPES.map(m=>`<option value="${m.type}">${m.type} · ${escHtml(m.label)}</option>`).join('');
+  document.getElementById('evType').innerHTML=opts;
+  document.getElementById('evTypeFilter').innerHTML='<option value="all">全部类型</option>'+opts;
+  document.getElementById('evDefTypeFilter').innerHTML='<option value="all">全部类型</option>'+opts;
+}
+
+function renderEvents(){
+  const list=(OPS_CFG.events||{}).schedules||[];
+  const tf=document.getElementById('evTypeFilter').value;
+  const q=(document.getElementById('evListQ').value||'').trim().toLowerCase();
+  const mode=document.getElementById('evFilter').value;
+  const origId=Number(document.getElementById('evOrigId').value||0);
+  const now=Date.now();
+  const filtered=list.filter(e=>{
+    if(tf!=='all' && Number(e.EventType)!==Number(tf)) return false;
+    const exp=e.EndDate&&Number(e.EndDate)<now;
+    const isAct=e.IsActive&&!exp;
+    if(mode==='active'&&!isAct) return false;
+    if(mode==='off'&&isAct) return false;
+    const t=eventTitle(e).toLowerCase(), tl=eventTypeLabel(e.EventType).toLowerCase();
+    return !q||String(e.Id).includes(q)||String(e.EventId).includes(q)||t.includes(q)||tl.includes(q);
+  });
+  document.getElementById('eventListBody').innerHTML=filtered.map(e=>{
+    const exp=e.EndDate&&Number(e.EndDate)<now;
+    const st=!e.IsActive?'<span class="badge off">停用</span>':(exp?'<span class="badge warn">过期</span>':'<span class="badge active">启用</span>');
+    const editingCls=(origId && origId===Number(e.Id))?'editing':'';
+    return `<tr class="${editingCls}">
+      <td><b>${e.Id}</b></td>
+      <td><span class="badge">${escHtml(eventTypeLabel(e.EventType))}</span></td>
+      <td class="muted">${e.EventId}${e.EventSubId?' ('+e.EventSubId+')':''}</td>
+      <td>${eventTitle(e)}</td>
+      <td class="muted">${fmtTime(e.EndDate)}</td>
+      <td>${st}</td>
+      <td class="act">
+        <button class="sm primary" onclick="editEvent(${e.Id})">编辑</button>
+        <button class="sm" onclick="toggleEvent(${e.Id},${!e.IsActive})">${e.IsActive?'停用':'启用'}</button>
+        <button class="sm" onclick="extendEvent(${e.Id},30)">+30天</button>
+        <button class="sm danger" onclick="deleteEvent(${e.Id})">删</button>
+      </td>
+    </tr>`;
+  }).join('')||'<tr><td colspan="7" class="muted">无匹配活动排期</td></tr>';
+}
+
+function renderEventDefs(){
+  const tf=document.getElementById('evDefTypeFilter').value;
+  const q=(document.getElementById('eq').value||'').trim().toLowerCase();
+  const list=EVENT_DEFS.filter(d=>{
+    if(tf!=='all' && Number(d.EventType)!==Number(tf)) return false;
+    return !q||String(d.EventId).includes(q)||(d.Title||'').toLowerCase().includes(q)||(d.TypeLabel||'').toLowerCase().includes(q);
+  }).slice(0,150);
+  document.getElementById('eventDefsBody').innerHTML=list.map(d=>`<tr>
+    <td><span class="badge">${escHtml(d.TypeLabel)}</span></td>
+    <td><b>${d.EventId}</b></td>
+    <td>${escHtml(d.Title)}${d.Extra?`<div class="sub">${escHtml(d.Extra)}</div>`:''}</td>
+    <td class="act">
+      <button class="sm" onclick="fillEventFromDef(${d.EventType},${d.EventId})">填入</button>
+      <button class="sm primary" onclick="quickAddDefEvent(${d.EventType},${d.EventId})">上架</button>
+    </td>
+  </tr>`).join('')||'<tr><td colspan="4" class="muted">无匹配活动定义</td></tr>';
+}
+
+function presetEvRange(days){
+  const now=Date.now();
+  document.getElementById('evStartDt').value=toLocalInput(now);
+  document.getElementById('evEndDt').value=toLocalInput(now+days*86400000);
+}
+function openNewEventForm(){
+  document.getElementById('evOrigId').value='';
+  document.getElementById('evId').value='';
+  document.getElementById('evType').value=EVENT_TYPES.some(m=>m.type===4)?'4':'0';
+  document.getElementById('evEventId').value='';
+  document.getElementById('evSubId').value='0';
+  document.getElementById('evActive').checked=true;
+  presetEvRange(30);
+  document.getElementById('evFormTitle').textContent='新建活动排期（Id 留空将自动顺号分配）';
+  document.getElementById('evFormEditing').textContent='';
+  document.getElementById('foldEvForm').open=true;
+  renderEvents();
+}
+function fillEventFromDef(et, eid){
+  openNewEventForm();
+  document.getElementById('evType').value=String(et);
+  document.getElementById('evEventId').value=String(eid);
+  document.getElementById('evFormEditing').textContent=`已填入 ${eventTypeLabel(et)} #${eid}，点击「保存活动排期」即上架`;
+}
+function editEvent(id){
+  const cur=((OPS_CFG.events||{}).schedules||[]).find(x=>Number(x.Id)===Number(id));
+  if(!cur) return;
+  document.getElementById('evOrigId').value=String(cur.Id);
+  document.getElementById('evId').value=String(cur.Id);
+  document.getElementById('evType').value=String(cur.EventType);
+  document.getElementById('evEventId').value=String(cur.EventId);
+  document.getElementById('evSubId').value=String(cur.EventSubId||0);
+  document.getElementById('evActive').checked=!!cur.IsActive;
+  document.getElementById('evStartDt').value=toLocalInput(cur.StartDate||Date.now());
+  document.getElementById('evEndDt').value=toLocalInput(cur.EndDate||(Date.now()+30*86400000));
+  document.getElementById('evFormTitle').textContent=`编辑活动排期 Id=${cur.Id}`;
+  document.getElementById('evFormEditing').textContent=eventTitle(cur);
+  document.getElementById('foldEvForm').open=true;
+  renderEvents();
+}
+async function saveEventForm(){
+  const orig_id=parseInt(document.getElementById('evOrigId').value||'0')||0;
+  const id=parseInt(document.getElementById('evId').value||'0')||0;
+  const et=parseInt(document.getElementById('evType').value||'0')||0;
+  const evId=parseInt(document.getElementById('evEventId').value||'0')||0;
+  const subId=parseInt(document.getElementById('evSubId').value||'0')||0;
+  const start=fromLocalInput(document.getElementById('evStartDt').value)||Date.now();
+  const end=fromLocalInput(document.getElementById('evEndDt').value)||(start+30*86400000);
+  const active=document.getElementById('evActive').checked;
+  if(!evId){toast('请填写 EventId',true);return;}
+  const r=await jpost('/admin/ops/events/upsert',{
+    orig_id, Id:id, EventType:et, EventId:evId, EventSubId:subId, StartDate:start, EndDate:end, IsActive:active,
+  });
+  if(r.ok){
+    toast(orig_id?`已更新活动 Id=${r.event.Id}`:`已新建上架活动 Id=${r.event.Id}`);
+    openNewEventForm();
+    document.getElementById('foldEvForm').open=false;
+    await loadOps();
+  }else toast(r.error||'保存失败',true);
+}
+async function quickAddDefEvent(et, eid){
+  const r=await jpost('/admin/ops/events/upsert',{Id:0, EventType:et, EventId:eid, EventSubId:0, duration_days:30, IsActive:true});
+  toast(r.ok?`已上架 ${eventTypeLabel(et)} #${eid} -> 排期Id=${r.event.Id}`:(r.error||'上架失败'), !r.ok);
+  await loadOps();
+}
+async function toggleEvent(id,active){
+  const cur=((OPS_CFG.events||{}).schedules||[]).find(x=>Number(x.Id)===Number(id))||{Id:id};
+  const r=await jpost('/admin/ops/events/upsert',{...cur,IsActive:active});
+  toast(r.ok?`活动 ${id} 已${active?'启用':'停用'}`:(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+async function extendEvent(id,days){
+  const cur=((OPS_CFG.events||{}).schedules||[]).find(x=>Number(x.Id)===Number(id))||{Id:id};
+  const now=Date.now();
+  const r=await jpost('/admin/ops/events/upsert',{...cur,StartDate:now,EndDate:now+days*86400000,IsActive:true});
+  toast(r.ok?`活动 ${id} 已延期 ${days} 天`:(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+async function deleteEvent(id){
+  const r=await jpost('/admin/ops/events/delete',{Id:id});
+  toast(r.ok?`活动 ${id} 已删除`:(r.error||'失败'), !r.ok);
+  if(Number(document.getElementById('evOrigId').value||0)===Number(id)) openNewEventForm();
+  await loadOps();
+}
+
+/* ------------------ 赛季大活动中心 EventHub ------------------ */
+function renderHubs(){
+  const list=(OPS_CFG.events||{}).hubs||[];
+  const q=(document.getElementById('hubListQ').value||'').trim().toLowerCase();
+  const origUid=Number(document.getElementById('hubOrigUid').value||0);
+  const now=Date.now();
+  const filtered=list.filter(h=>{
+    const t=hubTitle(h.HubId).toLowerCase();
+    return !q||String(h.Uid).includes(q)||String(h.HubId).includes(q)||t.includes(q);
+  });
+  document.getElementById('hubListBody').innerHTML=filtered.map(h=>{
+    const exp=h.EndTime&&Number(h.EndTime)<now;
+    const st=!h.IsActive?'<span class="badge off">停用</span>':(exp?'<span class="badge warn">过期</span>':'<span class="badge active">生效</span>');
+    const cls=(origUid && origUid===Number(h.Uid))?'editing':'';
+    return `<tr class="${cls}">
+      <td><b>${h.Uid}</b></td>
+      <td>${h.HubId}</td>
+      <td>${hubTitle(h.HubId)}</td>
+      <td class="muted">${fmtTime(h.EndTime)}</td>
+      <td class="num">${(h.SettingInfo||[]).length}</td>
+      <td>${st}</td>
+      <td class="act">
+        <button class="sm primary" onclick="editHub(${h.Uid})">编辑</button>
+        <button class="sm" onclick="toggleHub(${h.Uid},${!h.IsActive})">${h.IsActive?'停用':'启用'}</button>
+        <button class="sm" onclick="extendHub(${h.Uid},30)">+30天</button>
+        <button class="sm danger" onclick="deleteHub(${h.Uid})">删</button>
+      </td>
+    </tr>`;
+  }).join('')||'<tr><td colspan="7" class="muted">暂无大活动中心排期</td></tr>';
+}
+function renderHubCatalog(){
+  const q=(document.getElementById('hq').value||'').trim().toLowerCase();
+  const list=HUB_CAT.filter(h=>{
+    const slotTxt=(h.Slots||[]).map(s=>s.Name||'').join(' ').toLowerCase();
+    return !q||String(h.HubId).includes(q)||(h.Title||'').toLowerCase().includes(q)||slotTxt.includes(q);
+  });
+  document.getElementById('hubCatalogBody').innerHTML=list.map(h=>{
+    const slotPreview=(h.Slots||[]).slice(0,4).map(s=>s.Name||`T${s.HubContentType}`).join(' / ');
+    return `<tr>
+      <td><b>${h.HubId}</b></td>
+      <td>${escHtml(h.Title)}<div class="sub">${escHtml(slotPreview)}${(h.Slots||[]).length>4?' ...':''}</div></td>
+      <td class="muted">${h.PackId||'-'}</td>
+      <td class="act">
+        <button class="sm" onclick="fillHubFromCat(${h.HubId})">填入</button>
+        <button class="sm primary" onclick="quickAddHub(${h.HubId})">上架</button>
+      </td>
+    </tr>`;
+  }).join('')||'<tr><td colspan="4" class="muted">无匹配 Hub</td></tr>';
+}
+function presetHubRange(days){
+  const now=Date.now(), end=now+days*86400000;
+  document.getElementById('hubStartDt').value=toLocalInput(now);
+  document.getElementById('hubPlayEndDt').value=toLocalInput(end);
+  document.getElementById('hubEndDt').value=toLocalInput(end);
+}
+function openNewHubForm(){
+  document.getElementById('hubOrigUid').value='';
+  document.getElementById('hubUid').value='';
+  document.getElementById('hubId').value='';
+  document.getElementById('hubActive').checked=true;
+  document.getElementById('hubSettings').value='[]';
+  presetHubRange(30);
+  document.getElementById('hubFormTitle').textContent='新建 EventHub 排期（Uid 留空将自动分配）';
+  document.getElementById('hubFormEditing').textContent='';
+  document.getElementById('foldHubForm').open=true;
+  renderHubs();
+}
+function fillHubFromCat(hid){
+  openNewHubForm();
+  document.getElementById('hubId').value=String(hid);
+  const meta=HUB_CAT_MAP.get(Number(hid));
+  if(meta && (meta.Slots||[]).length){
+    const s=meta.Slots.map(x=>({Slot:x.Slot,HubContentType:x.HubContentType,EventUid:[]}));
+    document.getElementById('hubSettings').value=JSON.stringify(s);
+  }
+  document.getElementById('hubFormEditing').textContent=`已填入 HubId=${hid} (${hubTitle(hid)})`;
+}
+function editHub(uid){
+  const cur=((OPS_CFG.events||{}).hubs||[]).find(x=>Number(x.Uid)===Number(uid));
+  if(!cur) return;
+  document.getElementById('hubOrigUid').value=String(cur.Uid);
+  document.getElementById('hubUid').value=String(cur.Uid);
+  document.getElementById('hubId').value=String(cur.HubId);
+  document.getElementById('hubStartDt').value=toLocalInput(cur.StartTime||Date.now());
+  document.getElementById('hubPlayEndDt').value=toLocalInput(cur.PlayEndTime||cur.EndTime||Date.now());
+  document.getElementById('hubEndDt').value=toLocalInput(cur.EndTime||Date.now());
+  document.getElementById('hubActive').checked=!!cur.IsActive;
+  document.getElementById('hubSettings').value=JSON.stringify(cur.SettingInfo||[]);
+  document.getElementById('hubFormTitle').textContent=`编辑 EventHub Uid=${cur.Uid}`;
+  document.getElementById('hubFormEditing').textContent=hubTitle(cur.HubId);
+  document.getElementById('foldHubForm').open=true;
+  renderHubs();
+}
+async function saveHubForm(){
+  const orig_uid=parseInt(document.getElementById('hubOrigUid').value||'0')||0;
+  const uid=parseInt(document.getElementById('hubUid').value||'0')||0;
+  const hid=parseInt(document.getElementById('hubId').value||'0')||0;
+  if(!hid){toast('请填写 HubId',true);return;}
+  let settings=[];
+  try{
+    settings=JSON.parse(document.getElementById('hubSettings').value||'[]');
+    if(!Array.isArray(settings)) throw new Error('SettingInfo 必须是 JSON 数组');
+  }catch(e){toast('SettingInfo JSON 格式错误: '+e.message,true);return;}
+  const start=fromLocalInput(document.getElementById('hubStartDt').value)||Date.now();
+  const end=fromLocalInput(document.getElementById('hubEndDt').value)||(start+30*86400000);
+  const playEnd=fromLocalInput(document.getElementById('hubPlayEndDt').value)||end;
+  const r=await jpost('/admin/ops/events/hub/upsert',{
+    orig_uid, Uid:uid, HubId:hid, StartTime:start, PlayEndTime:playEnd, EndTime:end,
+    IsActive:document.getElementById('hubActive').checked, SettingInfo:settings,
+  });
+  if(r.ok){
+    toast(`已保存 EventHub Uid=${r.hub.Uid} (HubId=${r.hub.HubId})`);
+    openNewHubForm();
+    document.getElementById('foldHubForm').open=false;
+    await loadOps();
+  }else toast(r.error||'保存失败',true);
+}
+async function quickAddHub(hid){
+  const meta=HUB_CAT_MAP.get(Number(hid));
+  const settings=(meta&&meta.Slots)?meta.Slots.map(x=>({Slot:x.Slot,HubContentType:x.HubContentType,EventUid:[]})):[];
+  const r=await jpost('/admin/ops/events/hub/upsert',{Uid:0, HubId:hid, duration_days:30, IsActive:true, SettingInfo:settings});
+  toast(r.ok?`已上架 EventHub #${hid} -> Uid=${r.hub.Uid}`:(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+async function toggleHub(uid,active){
+  const cur=((OPS_CFG.events||{}).hubs||[]).find(x=>Number(x.Uid)===Number(uid));
+  if(!cur) return;
+  const r=await jpost('/admin/ops/events/hub/upsert',{...cur,IsActive:active});
+  toast(r.ok?`Hub Uid=${uid} 已${active?'启用':'停用'}`:(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+async function extendHub(uid,days){
+  const cur=((OPS_CFG.events||{}).hubs||[]).find(x=>Number(x.Uid)===Number(uid));
+  if(!cur) return;
+  const now=Date.now(), end=now+days*86400000;
+  const r=await jpost('/admin/ops/events/hub/upsert',{...cur,StartTime:now,PlayEndTime:end,EndTime:end,IsActive:true});
+  toast(r.ok?`Hub Uid=${uid} 已延期 ${days} 天`:(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+async function deleteHub(uid){
+  const r=await jpost('/admin/ops/events/hub/delete',{Uid:uid});
+  toast(r.ok?`Hub Uid=${uid} 已删除`:(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+
+/* ------------------ 通行证、公告与全局开关 ------------------ */
+function renderPassCatalog(){
+  const q=(document.getElementById('pq').value||'').trim().toLowerCase();
+  const onlyAct=document.getElementById('passOnlyActive').checked;
+  const active=new Set(((OPS_CFG.passes||{}).active_ids||[]).map(Number));
+  const list=PASS_CAT.filter(p=>{
+    if(onlyAct && !active.has(Number(p.Id))) return false;
+    return !q||String(p.Id).includes(q)||(p.Title||'').toLowerCase().includes(q);
+  }).slice(0,120);
+  document.getElementById('passCatalogBody').innerHTML=list.map(p=>`<tr>
+    <td><input type="checkbox" class="pass-chk" value="${p.Id}" ${active.has(Number(p.Id))?'checked':''}></td>
+    <td><b>${p.Id}</b></td>
+    <td>${escHtml(p.Title)}</td>
+    <td class="muted">${p.PassType}</td>
+  </tr>`).join('')||'<tr><td colspan="4" class="muted">无匹配通行证</td></tr>';
+}
+async function savePassConfig(){
+  const existing=new Set(((OPS_CFG.passes||{}).active_ids||[]).map(Number));
+  document.querySelectorAll('.pass-chk').forEach(el=>{
+    const id=Number(el.value);
+    if(el.checked) existing.add(id); else existing.delete(id);
+  });
+  const r=await jpost('/admin/ops/passes/save',{
+    active_ids:Array.from(existing).sort((a,b)=>a-b),
+    free_premium:document.getElementById('opPassFree').checked,
+  });
+  toast(r.ok?'通行证配置已保存':(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+function renderNotices(){
+  const list=(OPS_CFG.notices||{}).items||[];
+  document.getElementById('noticeListBody').innerHTML=list.map(n=>`<tr>
+    <td><b>#${n.Id}</b></td>
+    <td>${escHtml(n.Title)}</td>
+    <td>${n.IsPin?'<span class="badge active">置顶</span>':'-'}</td>
+    <td class="act"><button class="sm danger" onclick="deleteNotice(${n.Id})">删除</button></td>
+  </tr>`).join('')||'<tr><td colspan="4" class="muted">暂无自定义公告条目</td></tr>';
+}
+async function saveNoticeMode(){
+  const mode=document.getElementById('opNoticeMode').value;
+  const r=await jpost('/admin/ops/notices/mode',{mode});
+  toast(r.ok?`公告模式已切为 ${mode}`:(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+async function addNotice(){
+  const title=(document.getElementById('nTitle').value||'').trim(), body=(document.getElementById('nBody').value||'').trim();
+  if(!title){toast('请输入公告标题',true);return;}
+  const r=await jpost('/admin/ops/notices/upsert',{Title:title,Contents:body,IsPin:document.getElementById('nPin').checked});
+  if(r.ok){document.getElementById('nTitle').value='';document.getElementById('nBody').value='';}
+  toast(r.ok?'已新增公告（需将公告模式设为 custom 才会下发）':(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+async function deleteNotice(id){
+  const r=await jpost('/admin/ops/notices/delete',{Id:id});
+  toast(r.ok?`已删除公告 #${id}`:(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+async function saveOverrides(){
+  const u=document.getElementById('opUnlockAll').value;
+  const r=await jpost('/admin/ops/overrides',{unlock_all:u==='default'?null:(u==='true'), shop_free:document.getElementById('opShopFree').checked});
+  toast(r.ok?'全局覆盖开关已保存':(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+async function quickSaveOverrides(){
+  const u=document.getElementById('ovUnlockAll').value;
+  const r=await jpost('/admin/ops/overrides',{unlock_all:u==='default'?null:(u==='true'), shop_free:document.getElementById('ovShopFree').checked});
+  toast(r.ok?'全局覆盖开关已保存':(r.error||'失败'), !r.ok);
+  await loadOps();
+}
+
+/* ------------------ 功能开放节点控制 ------------------ */
+async function loadUnlocks(){
+  const r=await jget('/admin/ops/unlocks');
+  if(!r||r.ok===false) return;
+  UNLOCKS_DATA=r;
+  renderUnlocks();
+}
+function setUnlockCat(cat,el){
+  UNLOCK_CAT_FILTER=cat;
+  document.querySelectorAll('#unlockCatChips .chip').forEach(c=>c.classList.remove('active'));
+  if(el) el.classList.add('active');
+  renderUnlocks();
+}
+function renderUnlocks(){
+  if(!UNLOCKS_DATA) return;
+  const cat=UNLOCKS_DATA.catalog||[];
+  const cfg=UNLOCKS_DATA.config||{};
+  const owned=UNLOCKS_DATA.owned_tickets||{};
+  const effSet=new Set((UNLOCKS_DATA.effective_tickets||[]).map(Number));
+  const openSet=new Set((cfg.force_open_tickets||[]).map(Number));
+  const lockSet=new Set((cfg.force_lock_tickets||[]).map(Number));
+  const allFeat=!!cfg.unlock_all_features;
+
+  document.getElementById('opUnlockAllFeatures').checked=allFeat;
+  const openNodeCnt=cat.filter(r=>effSet.has(Number(r.TicketId))).length;
+  document.getElementById('navCntUnlocks').textContent=`${openNodeCnt}/${cat.length}`;
+  document.getElementById('unlockStats').textContent=`生效节点 ${openNodeCnt}/${cat.length} · 全局强开 ${openSet.size} · 全局强锁 ${lockSet.size}`;
+
+  const chips=document.querySelectorAll('#unlockCatChips .chip');
+  if(chips.length===5){
+    chips[0].textContent=`全部 (${cat.length})`;
+    chips[1].textContent=`核心功能 UI (${cat.filter(x=>x.Category==='core_ui').length})`;
+    chips[2].textContent=`内容包 Pack (${cat.filter(x=>x.Category==='pack').length})`;
+    chips[3].textContent=`狩猎场 (${cat.filter(x=>x.Category==='hunting').length})`;
+    chips[4].textContent=`月卡签到 (${cat.filter(x=>x.Category==='monthly').length})`;
+  }
+
+  const stF=document.getElementById('unlockStateFilter').value||'all';
+  const q=(document.getElementById('uq').value||'').trim().toLowerCase();
+  const list=cat.filter(r=>{
+    if(UNLOCK_CAT_FILTER!=='all' && r.Category!==UNLOCK_CAT_FILTER) return false;
+    const tid=Number(r.TicketId||0);
+    const isEff=effSet.has(tid);
+    const isOv=openSet.has(tid)||lockSet.has(tid);
+    if(stF==='open' && !isEff) return false;
+    if(stF==='locked' && isEff) return false;
+    if(stF==='override' && !isOv) return false;
+    if(!q) return true;
+    return String(tid).includes(q)||String(r.Id).includes(q)||(r.Title||'').toLowerCase().includes(q)||(r.GroupLabel||'').toLowerCase().includes(q)||(r.HelpText||'').toLowerCase().includes(q);
+  });
+
+  document.getElementById('unlocksBody').innerHTML=list.map(r=>{
+    const tid=Number(r.TicketId||0);
+    const isOwned=Object.prototype.hasOwnProperty.call(owned, String(tid));
+    const isGlobalOpen=openSet.has(tid)||(allFeat && !r.IsTimed);
+    const isGlobalLock=lockSet.has(tid) && !openSet.has(tid) && !(allFeat && !r.IsTimed);
+    const isEff=effSet.has(tid);
+    const shared=r.SharedCount>1?` <span class="badge" title="${escHtml(r.SharedPreview)}">共用×${r.SharedCount}</span>`:'';
+    const badges=[];
+    if(isEff) badges.push('<span class="badge active">已生效</span>');
+    else badges.push('<span class="badge off">未解锁</span>');
+    if(isOwned){
+      const o=owned[String(tid)]||{};
+      const expNote=(r.IsTimed && o.ExpiryTime)?(' · 止 '+fmtTime(o.ExpiryTime)):'';
+      badges.push(`<span class="badge owned">存档持有${expHtml(expNote)}</span>`);
+    }
+    if(isGlobalOpen) badges.push('<span class="badge warn">全局强开</span>');
+    if(isGlobalLock) badges.push('<span class="badge off">全局强锁</span>');
+    const qTitle=escJs(r.Title);
+    const inOpen=openSet.has(tid), inLock=lockSet.has(tid);
+    return `<tr>
+      <td><span class="badge">${escHtml(r.GroupLabel)}</span></td>
+      <td><b>${escHtml(r.Title)}</b>${r.HelpText?`<div class="sub">${escHtml(r.HelpText)}</div>`:''}</td>
+      <td><b>${tid}</b>${shared}</td>
+      <td>${badges.join(' ')}</td>
+      <td class="act">
+        <button class="sm primary" onclick="unlockAccount(${tid},true,true,${qTitle})" title="发邮至邮箱，领取即时生效">发邮解锁</button>
+        ${isOwned
+          ?`<button class="sm" onclick="unlockAccount(${tid},false,false,${qTitle})">移除券</button>`
+          :`<button class="sm" onclick="unlockAccount(${tid},true,false,${qTitle})">直写</button>`}
+        <button class="sm ${inOpen?'primary':''}" onclick="toggleGlobalUnlock('open',${tid})">${inOpen?'撤强开':'强开'}</button>
+        <button class="sm ${inLock?'danger':''}" onclick="toggleGlobalUnlock('lock',${tid})">${inLock?'撤强锁':'强锁'}</button>
+      </td>
+    </tr>`;
+  }).join('')||'<tr><td colspan="5" class="muted">无匹配功能节点</td></tr>';
+}
+function expHtml(s){return escHtml(s||'');}
+async function unlockAccount(tid,unlocked,viaMail,title){
+  const days=Math.max(1,parseInt(document.getElementById('unlockDays').value||'365')||365);
+  const r=await jpost('/admin/ops/unlocks/account',{ticket_ids:[tid],unlocked,via_mail:viaMail,days,title});
+  if(r.ok){
+    UNLOCKS_DATA=r;
+    renderUnlocks();
+    toast(viaMail?`已投递解锁邮件「${title}」(TicketId=${tid})`:(unlocked?`已直写解锁 ${title} (TicketId=${tid})`:`已移除券 ${title} (TicketId=${tid})`));
+    await Promise.all([loadSlots(),loadSummary()]);
+  }else toast(r.error||'操作失败',true);
+}
+async function toggleGlobalUnlock(kind,tid){
+  const body=(kind==='open')?{toggle_open:tid}:{toggle_lock:tid};
+  const r=await jpost('/admin/ops/unlocks/global',body);
+  if(r.ok){UNLOCKS_DATA=r;renderUnlocks();toast(`已更新 TicketId=${tid} 全局门禁策略`);}
+  else toast(r.error||'操作失败',true);
+}
+async function saveUnlockGlobalFlag(){
+  const val=document.getElementById('opUnlockAllFeatures').checked;
+  const r=await jpost('/admin/ops/unlocks/global',{unlock_all_features:val});
+  if(r.ok){UNLOCKS_DATA=r;renderUnlocks();toast(val?'已全局开放全部常驻功能节点':'已关闭全局功能全开覆盖');}
+  else toast(r.error||'操作失败',true);
+}
+async function applyUnlockPreset(preset){
+  const mode=document.getElementById('unlockPresetMode').value||'mail';
+  const days=Math.max(1,parseInt(document.getElementById('unlockDays').value||'365')||365);
+  const scope=(mode==='global')?'global':'account';
+  const viaMail=(mode==='mail');
+  if(preset==='reset_story' && !confirm(scope==='global'?'确认清空全局强制门禁设置并恢复按各自存档判定？':'确认移除当前存档全部 Type=19 开放票券（恢复按剧情解锁）？')) return;
+  const r=await jpost('/admin/ops/unlocks/preset',{preset,scope,via_mail:viaMail,days});
+  if(r.ok){
+    UNLOCKS_DATA=r;
+    renderUnlocks();
+    toast(`已执行功能开放预设 (${preset} · ${mode})`);
+    await Promise.all([loadSlots(),loadSummary()]);
+  }else toast(r.error||'预设执行失败',true);
+}
+
+/* ------------------ 快照导出 ------------------ */
+async function loadState(){
+  STATE_SNAPSHOT=await jget('/admin/state');
+  renderStateView();
+}
+function setExportKey(k,el){
+  EXPORT_KEY=k;
+  document.querySelectorAll('#exportChips .chip').forEach(c=>c.classList.remove('active'));
+  if(el) el.classList.add('active');
+  if(!STATE_SNAPSHOT) loadState(); else renderStateView();
+}
+function renderStateView(){
+  if(!STATE_SNAPSHOT) return;
+  const obj=EXPORT_KEY==='all'?STATE_SNAPSHOT:(STATE_SNAPSHOT[EXPORT_KEY]??{});
+  const pre=document.getElementById('raw');
+  pre.className='json-view';
+  pre.textContent=JSON.stringify(obj,null,2);
+}
+async function copyStateJson(){
+  if(!STATE_SNAPSHOT) await loadState();
+  const txt=document.getElementById('raw').textContent;
+  try{await navigator.clipboard.writeText(txt);toast('已复制 JSON 到剪贴板');}
+  catch(e){toast('剪贴板写入失败，请手动复制',true);}
+}
+
+/* ------------------ 启动初始化 ------------------ */
+async function loadOpsCatalogs(){
+  const [gc, ec, em, pc]=await Promise.all([
+    jget('/admin/ops/gacha/catalog'),
+    jget('/admin/ops/events/catalog'),
+    jget('/admin/ops/events/meta'),
+    jget('/admin/ops/passes/catalog'),
+  ]);
+  GACHA_CAT=gc.catalog||[];
+  GACHA_CAT_MAP=new Map(GACHA_CAT.map(x=>[Number(x.GroupId), x]));
+  EVENT_CAT=ec.catalog||[];
+  EVENT_TYPES=em.types||[];
+  EVENT_TYPE_MAP=new Map(EVENT_TYPES.map(m=>[Number(m.type), m]));
+  EVENT_DEFS=em.definitions||[];
+  EVENT_DEF_MAP=new Map(EVENT_DEFS.map(d=>[`${Number(d.EventType)}:${Number(d.EventId)}`, d]));
+  HUB_CAT=em.hubs_catalog||[];
+  HUB_CAT_MAP=new Map(HUB_CAT.map(h=>[Number(h.HubId), h]));
+  PASS_CAT=pc.catalog||[];
+  populateEventTypeSelects();
+  openNewEventForm();
+  openNewHubForm();
+  document.getElementById('foldEvForm').open=false;
+  document.getElementById('foldHubForm').open=false;
+}
+
+async function loadOps(){
+  const [cfgR, stR]=await Promise.all([jget('/admin/ops/config'), jget('/admin/ops/gacha/state')]);
+  OPS_CFG=cfgR.config||{};
+  GACHA_STATE=stR.state||{};
+  const g=OPS_CFG.gacha||{};
+  document.getElementById('opGachaEn').checked=!!g.enabled;
+  document.getElementById('opGachaMode').value=g.mode||'table';
+  document.getElementById('opGachaFree').checked=!!g.free;
+  document.getElementById('opGachaMult').value=String(g.rate_multiplier??1.0);
+  document.getElementById('opGachaFixedCid').value=String(g.fixed_char_id||6090);
+
+  const ov=OPS_CFG.overrides||{};
+  document.getElementById('opUnlockAll').value=(ov.unlock_all===null||ov.unlock_all===undefined)?'default':String(!!ov.unlock_all);
+  document.getElementById('opShopFree').checked=!!ov.shop_free;
+  document.getElementById('opPassFree').checked=!!(OPS_CFG.passes||{}).free_premium;
+  document.getElementById('opNoticeMode').value=(OPS_CFG.notices||{}).mode||'template';
+
+  updateGachaCatCounts();
+  renderGachaBanners();
+  renderGachaCatalog();
+  renderGachaState();
+  renderEvents();
+  renderEventDefs();
+  renderHubs();
+  renderHubCatalog();
+  renderPassCatalog();
+  renderNotices();
+  renderHeaderAndOverview();
+}
+
+async function loadSummary(){
+  SUMMARY=await jget('/admin/summary');
+  renderHeaderAndOverview();
+}
+async function refreshMailCostumeState(){
+  delete MAIL_CAT_CACHE.costume;
+  await ensureMailCatLoaded(ACTIVE_MAIL_CAT, ACTIVE_MAIL_CAT==='costume');
+  renderMailCatalog();
+}
+async function refreshActiveAccount(){
+  await Promise.all([loadSlots(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks()]);
+  if(ACTIVE_TAB==='export' || STATE_SNAPSHOT) await loadState();
+}
+async function refreshAll(){
+  delete MAIL_CAT_CACHE.costume;
+  await Promise.all([loadSlots(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks()]);
+  if(ACTIVE_TAB==='export') await loadState();
+  toast('已刷新全部控制台数据');
+}
+
+switchTab(ACTIVE_TAB);
+switchEventSub(ACTIVE_EV_SUB);
+renderMailCart();
+loadOpsCatalogs().then(async ()=>{
+  await loadMailMeta();
+  await Promise.all([loadSlots(),loadSummary(),ensureMailCatLoaded(ACTIVE_MAIL_CAT,true),loadOps(),loadUnlocks()]);
+  renderMailCatalog();
+});
+</script>
+</body>
+</html>

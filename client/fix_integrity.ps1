@@ -1,33 +1,31 @@
-# 按模式修正完整性级别（Integrity Level）
+﻿# 按模式修正完整性级别（Integrity Level）
 #
-#   pwsh client\fix_integrity.ps1 -Mode private    # 自建服：D:\Neowiz -> Medium
-#   pwsh client\fix_integrity.ps1 -Mode official   # 官服：D:\Neowiz -> Low（发行方默认，防检测）
+#   pwsh client\fix_integrity.ps1 -Mode private    # D:\Neowiz -> Medium（写入自建服缓存 & state）
+#   pwsh client\fix_integrity.ps1 -Mode official   # D:\Neowiz -> Medium（官服同样需要写入 Medium 的 D:\Gamfs_BrownDust II 缓存）
+#   pwsh client\fix_integrity.ps1 -Revert          # 仅手动排障需要还原为 Low 时显式传入
 #   pwsh client\fix_integrity.ps1 -Mode private -Check   # 只检查，已符合返回 0，不符合返回 1
 #
 # 背景：
 #   发行方把整个 D:\Neowiz 打上了 Low Mandatory Level。
 #   Windows 规则：进程完整性 = min(父进程, 可执行文件标签)，所以 BrownDust II.exe
-#   默认永远以「低完整性」运行，写不进 Medium 完整性的目录。
-#   自建服需要它写 bundle 缓存（D:\Gamfs_BrownDust II，Medium），所以必须临时提到 Medium；
-#   但官服要保持发行方原样的 Low，避免完整性被抬高后被反作弊侧检测。
-#
-#   client\state\{official,private} 始终设为 Low：Medium 进程可以向下写，Low 进程也能写，
-#   两种模式都安全。
+#   若保留 Low，便写不进 Medium 完整性的官服缓存目录 D:\Gamfs_BrownDust II，导致 Unity
+#   报错 `Web request failed to load from cache` 并在黑底加载界面卡死。
+#   两种模式都将 D:\Neowiz 设为普通程序标准的 Medium：
+#     - 可正常写入 Medium 的 D:\Gamfs_BrownDust II（官服）和 Low 的 client\state\{official,private}；
+#     - 官服与自建服之间来回切换也不再反复改动完整性标签或弹 UAC。
 #
 # 需要管理员权限（改 OBJ 的完整性标签要 WRITE_OWNER）。
 param(
   [ValidateSet('private', 'official')]
   [string]$Mode = 'private',
   [switch]$Check,
-  [switch]$Revert          # 等价于 -Mode official
+  [switch]$Revert          # 手动还原发行方默认 Low（仅排障显式传入）
 )
 $ErrorActionPreference = 'Stop'
 
-if ($Revert) { $Mode = 'official' }
-
 $gameRoot  = 'D:\Neowiz'
 $stateRoot = 'D:\BD2SelfHost\client\state'
-$want      = if ($Mode -eq 'private') { 'Medium' } else { 'Low' }
+$want      = if ($Revert) { 'Low' } else { 'Medium' }
 
 function Get-IntegrityLabel([string]$path) {
   $out = (icacls $path 2>&1 | Out-String)

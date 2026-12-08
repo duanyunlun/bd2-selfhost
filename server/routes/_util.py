@@ -2,6 +2,8 @@
 """路由共用小工具。"""
 from __future__ import annotations
 
+import context
+from domain import slots
 from protocol import build_envelope
 from routes import Request, Response
 from state.player import player
@@ -10,12 +12,22 @@ JSON_HDR = {"Content-Type": "application/json; charset=utf-8"}
 
 
 def key_of(req: Request) -> str:
+    ctx = getattr(req, "ctx", None) or context.current_context()
+    if ctx is not None and getattr(ctx, "user_key", ""):
+        return str(ctx.user_key)
     return str((req.user or {}).get("UserKey") or "")
 
 
-def reply(req: Request, endpoint: str, obj: dict) -> Response:
+def account_id_of(req: Request | None = None) -> int:
+    ctx = (getattr(req, "ctx", None) if req is not None else None) or context.current_context()
+    if ctx is not None and getattr(ctx, "account_id", 0):
+        return int(ctx.account_id)
+    return int(slots.get_active_slot()["id"])
+
+
+def reply(req: Request, endpoint: str, obj: dict, *, error_type: int = 0) -> Response:
     """把对象编码成标准信封（自动用本次会话的 UserKey 加密）。"""
-    return Response(build_envelope(endpoint, obj=obj, key=key_of(req)), dict(JSON_HDR))
+    return Response(build_envelope(endpoint, obj=obj, key=key_of(req), error_type=error_type), dict(JSON_HDR))
 
 
 def reply_raw(req: Request, endpoint: str, raw: bytes) -> Response:
@@ -24,7 +36,7 @@ def reply_raw(req: Request, endpoint: str, raw: bytes) -> Response:
 
 
 def serve_section(req: Request, endpoint: str) -> Response:
-    """template 模式且状态没改过 → 回官方原始字节；否则按当前状态重编码。"""
+    """边缘未迁移分节兜底：template 模式且未改过 → 回官方原始字节；否则按状态重编码。"""
     from config import config
     if str(config.get("state.mode", "hybrid")).lower() == "template":
         raw = player.raw_if_clean(endpoint)

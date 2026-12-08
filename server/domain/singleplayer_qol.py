@@ -1,0 +1,1292 @@
+# -*- coding: utf-8 -*-
+"""Category 1 单机体验增强与核心补充域逻辑（82 个端点）。"""
+from __future__ import annotations
+
+import copy
+import random
+import time
+import uuid
+
+import gamedata
+import projectors
+from store import repo
+from store.repos import account_repo, economy_repo, roster_repo, world_repo
+from store.uow import UnitOfWork
+from templates import templates
+
+from . import account as account_dom
+from . import economy, endgame, roster, world_quest
+
+SEC_EQUIP_PRESETS = "qol:equip_presets"
+SEC_BG_BATTLE = "qol:bg_battle"
+SEC_BATTLE_AUX = "qol:battle_aux"
+SEC_BATTLE_CODES = "qol:battle_record_codes"
+SEC_BATTLE_STATS = "qol:battle_stats"
+SEC_HUNT_DISPATCH = "qol:hunt_dispatch"
+SEC_COSTUME_BURST = "qol:costume_burst"
+SEC_EVENT_RW_HIST = "qol:event_reward_history"
+SEC_FIELD_EV_SPAWN = "qol:field_event_spawn"
+SEC_FIELD_OBJ_POS = "qol:field_obj_pos"
+SEC_GACHA_PREVIEW = "qol:gacha_preview"
+SEC_JP_USER = "qol:jp_user"
+SEC_MY_LIKES = "qol:my_likes"
+SEC_MYROOM_SOCIAL = "qol:myroom_social"
+SEC_STATUE_HITS = "qol:statue_hits"
+SEC_INTERACTION_TRIG = "qol:interaction_triggers"
+SEC_NPC_QUIZ = "qol:npc_quiz"
+SEC_SKYWAY = "qol:skyway"
+SEC_SPINE_RECORDS = "qol:spine_records"
+SEC_SPINE_REWARDS = "qol:spine_rewards"
+SEC_TIME_PAUSE = "qol:time_pause"
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _load_dict(account_id: int, sec: str) -> dict:
+    raw = repo.get_section(account_id, sec)
+    return copy.deepcopy(raw) if isinstance(raw, dict) else {}
+
+
+def _merge_bundles(bundles: list[dict]) -> dict:
+    out = economy.empty_bundle()
+    for key in ("ItemInfo", "CharInfo", "CostumeInfo", "EquipInfo",
+                "ViewItemInfo", "RewardItemInfo", "MyRoomTrophyInfo"):
+        merged: list[dict] = []
+        for b in bundles:
+            if isinstance(b, dict):
+                merged.extend(list(b.get(key) or []))
+        if merged:
+            out[key] = merged
+    return out
+
+
+def _merge_item_counts(lists: list[list[dict]]) -> list[dict]:
+    acc: dict[tuple[int, int], int] = {}
+    for rows in lists:
+        for it in (rows or []):
+            t, i, c = int(it.get("Type") or 0), int(it.get("Id") or 0), int(it.get("Count") or 0)
+            if t > 0 and c > 0:
+                acc[(t, i)] = acc.get((t, i), 0) + c
+    return [{"Type": t, "Id": i, "Count": c} for (t, i), c in sorted(acc.items())]
+
+
+def _char_dict(account_id: int, inven_index: int) -> dict:
+    if inven_index > 0:
+        ch = roster_repo.get_char(account_id, inven_index)
+        if isinstance(ch, dict):
+            return ch
+    chars = roster_repo.list_chars(account_id)
+    return dict(chars[0]) if chars else {}
+
+
+# ------------------------------------------------------------------ 1. 装备快捷与预设 (10)
+def equip_from_making_to_upgrade(
+    account_id: int,
+    char_inven: int,
+    making_id: int,
+    upgrade_count: int = 1,
+    upgrade_gold_limit: int = 0,
+    upgrade_target_level: int = 0,
+) -> dict:
+    with UnitOfWork(account_id):
+        created, talent_exp = economy.equip_making(account_id, int(char_inven or 0), int(making_id or 1), 1)
+        eq = dict(created[0]) if created else {}
+        if not eq:
+            return {
+                "AddTalentExp": int(talent_exp),
+                "EquipInfo": {},
+                "ResultType": 4,
+                "TryCount": 0,
+                "ConsumeItemInfo": [],
+                "LackItemInfo": [],
+                "UpgradeUsedGold": 0,
+            }
+        up = economy.equip_upgrade(
+            account_id,
+            int(eq["InvenIndex"]),
+            target_level=int(upgrade_target_level or 0),
+            max_tries=max(1, int(upgrade_count or 1)),
+            gold_limit=int(upgrade_gold_limit or 0),
+        )
+        return {
+            "AddTalentExp": int(talent_exp),
+            "EquipInfo": dict(up.get("EquipInfo") or eq),
+            "ResultType": int(up.get("ResultType") or 0),
+            "TryCount": int(up.get("TryCount") or 0),
+            "ConsumeItemInfo": list(up.get("ConsumeItemInfo") or []),
+            "LackItemInfo": list(up.get("LackItemInfo") or []),
+            "UpgradeUsedGold": int(up.get("UpgradeUsedGold") or 0),
+        }
+
+
+def equip_from_making_to_break(
+    account_id: int,
+    char_inven: int,
+    making_id: int,
+    upgrade_count: int = 1,
+    upgrade_gold_limit: int = 0,
+    upgrade_target_level: int = 0,
+) -> dict:
+    with UnitOfWork(account_id):
+        up = equip_from_making_to_upgrade(
+            account_id, char_inven, making_id,
+            upgrade_count=upgrade_count,
+            upgrade_gold_limit=upgrade_gold_limit,
+            upgrade_target_level=upgrade_target_level,
+        )
+        eq = dict(up.get("EquipInfo") or {})
+        inven = int(eq.get("InvenIndex") or 0)
+        bundle = economy.equip_break(account_id, [inven]) if inven > 0 else economy.empty_bundle()
+        up["RewardInfoBundle"] = bundle or economy.empty_bundle()
+        return up
+
+
+def equip_from_upgrade_to_break(
+    account_id: int,
+    equip_inven: int,
+    upgrade_count: int = 1,
+    upgrade_gold_limit: int = 0,
+    upgrade_target_level: int = 0,
+) -> dict:
+    with UnitOfWork(account_id):
+        up = economy.equip_upgrade(
+            account_id,
+            int(equip_inven),
+            target_level=int(upgrade_target_level or 0),
+            max_tries=max(1, int(upgrade_count or 1)),
+            gold_limit=int(upgrade_gold_limit or 0),
+        )
+        eq = dict(up.get("EquipInfo") or {})
+        bundle = economy.equip_break(account_id, [int(equip_inven)])
+        return {
+            "EquipInfo": eq,
+            "ResultType": int(up.get("ResultType") or 0),
+            "TryCount": int(up.get("TryCount") or 0),
+            "ConsumeItemInfo": list(up.get("ConsumeItemInfo") or []),
+            "LackItemInfo": list(up.get("LackItemInfo") or []),
+            "UpgradeUsedGold": int(up.get("UpgradeUsedGold") or 0),
+            "RewardInfoBundle": bundle or economy.empty_bundle(),
+        }
+
+
+def equip_making_to_break_auto(
+    account_id: int,
+    char_inven: int,
+    making_id: int,
+    making_count: int = 1,
+    upgrade_target_level: int = 0,
+) -> dict:
+    cnt = max(1, min(20, int(making_count or 1)))
+    equips: list[dict] = []
+    consumed_lists: list[list[dict]] = []
+    bundles: list[dict] = []
+    total_exp = 0
+    total_tries = 0
+    total_gold = 0
+    last_rt = 0
+    with UnitOfWork(account_id):
+        for _ in range(cnt):
+            res = equip_from_making_to_break(
+                account_id, char_inven, making_id,
+                upgrade_count=max(1, int(upgrade_target_level or 1)),
+                upgrade_target_level=int(upgrade_target_level or 0),
+            )
+            if res.get("EquipInfo"):
+                equips.append(res["EquipInfo"])
+            total_exp += int(res.get("AddTalentExp") or 0)
+            total_tries += int(res.get("TryCount") or 0)
+            total_gold += int(res.get("UpgradeUsedGold") or 0)
+            last_rt = int(res.get("ResultType") or 0)
+            consumed_lists.append(list(res.get("ConsumeItemInfo") or []))
+            bundles.append(dict(res.get("RewardInfoBundle") or {}))
+    return {
+        "AddTalentExp": total_exp,
+        "EquipInfo": equips,
+        "ResultType": last_rt,
+        "TryCount": total_tries,
+        "ConsumeItemInfo": _merge_item_counts(consumed_lists),
+        "LackItemInfo": [],
+        "UpgradeUsedGold": total_gold,
+        "RewardInfoBundle": _merge_bundles(bundles),
+    }
+
+
+def equip_upgrade_to_break_auto(
+    account_id: int,
+    equip_invens: list[int],
+    upgrade_target_level: int = 0,
+) -> dict:
+    equips: list[dict] = []
+    consumed_lists: list[list[dict]] = []
+    bundles: list[dict] = []
+    total_tries = 0
+    total_gold = 0
+    last_rt = 0
+    with UnitOfWork(account_id):
+        for eid in (equip_invens or []):
+            inven = int(eid or 0)
+            if inven <= 0:
+                continue
+            eq_exists = economy_repo.get_equip(account_id, inven)
+            if not eq_exists:
+                continue
+            res = equip_from_upgrade_to_break(
+                account_id, inven,
+                upgrade_count=max(1, int(upgrade_target_level or 1)),
+                upgrade_target_level=int(upgrade_target_level or 0),
+            )
+            if res.get("EquipInfo"):
+                equips.append(res["EquipInfo"])
+            total_tries += int(res.get("TryCount") or 0)
+            total_gold += int(res.get("UpgradeUsedGold") or 0)
+            last_rt = int(res.get("ResultType") or 0)
+            consumed_lists.append(list(res.get("ConsumeItemInfo") or []))
+            bundles.append(dict(res.get("RewardInfoBundle") or {}))
+    return {
+        "EquipInfo": equips,
+        "ResultType": last_rt,
+        "TryCount": total_tries,
+        "ConsumeItemInfo": _merge_item_counts(consumed_lists),
+        "LackItemInfo": [],
+        "UpgradeUsedGold": total_gold,
+        "RewardInfoBundle": _merge_bundles(bundles),
+    }
+
+
+def equip_main_opt_change(account_id: int, equip_inven: int, group_id: int = 0, opt_id: int = 0) -> dict:
+    with UnitOfWork(account_id):
+        eq = economy_repo.get_equip(account_id, int(equip_inven or 0))
+        if not eq:
+            return {"CharInfo": _char_dict(account_id, 0)}
+        base = dict(eq.get("BaseInfo") or {})
+        eid = int(base.get("Id") or 0)
+        alt = gamedata.equip_option_alter_row(eid, group_id, opt_id) or {}
+        new_gid = int(group_id or alt.get("AfterPrivateOptGroupId") or 0)
+        new_id = int(opt_id or alt.get("AfterPrivateOptId") or 0)
+        opts = [dict(x) for x in (base.get("MainOption") or []) if isinstance(x, dict)]
+        if new_gid or new_id:
+            if opts:
+                opts[0] = {"GroupId": new_gid or int(opts[0].get("GroupId") or 0), "Id": new_id or int(opts[0].get("Id") or 0)}
+            else:
+                opts = [{"GroupId": new_gid, "Id": new_id}]
+            base["MainOption"] = opts
+            eq["BaseInfo"] = base
+            economy_repo.upsert_equip(account_id, eq)
+        owner = _char_dict(account_id, int(eq.get("UseChar") or 0))
+        return {"CharInfo": owner}
+
+
+def equip_rank_upgrade_buy(account_id: int, equip_inven: int, use_items: list[dict] | None = None) -> dict:
+    with UnitOfWork(account_id):
+        for it in (use_items or []):
+            t, i, c = int(it.get("Type") or 0), int(it.get("Id") or 0), int(it.get("Count") or 0)
+            if t > 0 and c > 0:
+                try:
+                    economy.consume_currency(account_id, t, c, i)
+                except ValueError:
+                    pass
+        eq = economy_repo.get_equip(account_id, int(equip_inven or 0))
+        if not eq:
+            return {"Rank": [1, 1, 1], "CharInfo": _char_dict(account_id, 0)}
+        base = dict(eq.get("BaseInfo") or {})
+        ranks = [int(r) for r in (base.get("Rank") or [1, 1, 1])]
+        if not ranks:
+            ranks = [1, 1, 1]
+        min_idx = min(range(len(ranks)), key=lambda idx: ranks[idx])
+        ranks[min_idx] = min(9, ranks[min_idx] + 1)
+        base["Rank"] = ranks
+        eq["BaseInfo"] = base
+        economy_repo.upsert_equip(account_id, eq)
+        owner = _char_dict(account_id, int(eq.get("UseChar") or 0))
+        return {"Rank": ranks, "CharInfo": owner}
+
+
+def equip_preset_info(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_EQUIP_PRESETS)
+    chars_out: list[dict] = []
+    for c_key in sorted(st, key=lambda x: int(x) if str(x).isdigit() else 0):
+        slots_mp = st.get(c_key) or {}
+        if not isinstance(slots_mp, dict):
+            continue
+        plist = [dict(slots_mp[sk]) for sk in sorted(slots_mp, key=lambda x: int(x) if str(x).isdigit() else 0)]
+        chars_out.append({"CharInvenIndex": int(c_key), "PresetInfo": plist})
+    return {"CharInfo": chars_out}
+
+
+def equip_preset_save(account_id: int, req: dict) -> None:
+    ckey = str(int(req.get("CharInvenIndex") or 0))
+    slot = int(req.get("Slot") or 1)
+    skey = str(slot)
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_EQUIP_PRESETS)
+        cmap = dict(st.get(ckey) or {})
+        cmap[skey] = {
+            "PresetName": str(req.get("PresetName") or f"预设{slot}"),
+            "Slot": slot,
+            "PresetResourceId": int(req.get("PresetResourceId") or 0),
+            "PresetResourceColor": int(req.get("PresetResourceColor") or 0),
+            "ItemInfo": list(req.get("EquipInfo") or []),
+        }
+        st[ckey] = cmap
+        repo.save_section(account_id, SEC_EQUIP_PRESETS, st)
+
+
+def equip_preset_name_change(account_id: int, req: dict) -> None:
+    ckey = str(int(req.get("CharInvenIndex") or 0))
+    slot = int(req.get("Slot") or 1)
+    skey = str(slot)
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_EQUIP_PRESETS)
+        cmap = dict(st.get(ckey) or {})
+        cur = dict(cmap.get(skey) or {"Slot": slot, "ItemInfo": []})
+        if req.get("PresetName"):
+            cur["PresetName"] = str(req["PresetName"])
+        if "PresetResourceId" in req and req["PresetResourceId"]:
+            cur["PresetResourceId"] = int(req["PresetResourceId"])
+        if "PresetResourceColor" in req and req["PresetResourceColor"]:
+            cur["PresetResourceColor"] = int(req["PresetResourceColor"])
+        cmap[skey] = cur
+        st[ckey] = cmap
+        repo.save_section(account_id, SEC_EQUIP_PRESETS, st)
+
+
+# ------------------------------------------------------------------ 2. 战斗辅助 / 后台挂机 / 战报 (20)
+def bg_battle_run(account_id: int, mode: int, battle_count: int, boost_count: int) -> None:
+    mkey = str(int(mode or 0))
+    cnt = max(1, int(battle_count or 1))
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_BG_BATTLE)
+        st[mkey] = {
+            "total": cnt,
+            "completed": 0,
+            "boost": max(1, int(boost_count or 1)),
+            "active": True,
+            "settled": False,
+            "win": 0,
+        }
+        repo.save_section(account_id, SEC_BG_BATTLE, st)
+
+
+def bg_battle_status(account_id: int, mode: int) -> dict:
+    mkey = str(int(mode or 0))
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_BG_BATTLE)
+        cur = dict(st.get(mkey) or {"total": 0, "completed": 0, "boost": 1, "active": False, "settled": True, "win": 0})
+        bundle = economy.empty_bundle()
+        total = int(cur.get("total") or 0)
+        if cur.get("active") and not cur.get("settled") and total > 0:
+            cur["completed"] = total
+            cur["win"] = total
+            cur["active"] = False
+            cur["settled"] = True
+            boost = max(1, int(cur.get("boost") or 1))
+            entries = [{"Type": 4, "Id": 0, "Count": 500 * total * boost}]
+            bundle = economy.grant_rewards(account_id, entries, source=f"bg_battle mode={mkey}")
+            st[mkey] = cur
+            repo.save_section(account_id, SEC_BG_BATTLE, st)
+        return {
+            "TotalBattleCount": total,
+            "CompletedBattleCount": int(cur.get("completed") or 0),
+            "StateType": 2 if cur.get("settled") else 1,
+            "WinCount": int(cur.get("win") or 0),
+            "LoseCount": 0,
+            "StartVp": 0,
+            "UpdatedVp": 0,
+            "RewardInfoBundle": bundle or economy.empty_bundle(),
+            "DecreaseItemInfo": [],
+        }
+
+
+def bg_battle_cancel(account_id: int, mode: int) -> dict:
+    mkey = str(int(mode or 0))
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_BG_BATTLE)
+        cur = dict(st.get(mkey) or {"total": 0, "completed": 0, "win": 0})
+        cur["active"] = False
+        cur["settled"] = True
+        st[mkey] = cur
+        repo.save_section(account_id, SEC_BG_BATTLE, st)
+    return {
+        "TotalBattleCount": int(cur.get("total") or 0),
+        "CompletedBattleCount": int(cur.get("completed") or 0),
+        "WinCount": int(cur.get("win") or 0),
+        "LoseCount": 0,
+        "StartVp": 0,
+        "UpdatedVp": 0,
+    }
+
+
+def battle_exit(account_id: int, is_resume_cancel: bool = False) -> None:
+    if is_resume_cancel:
+        with UnitOfWork(account_id):
+            repo.save_section(account_id, "battle:active", {})
+
+
+def battle_give_up(account_id: int) -> dict:
+    with UnitOfWork(account_id):
+        repo.save_section(account_id, "battle:active", {})
+    mh = endgame.mh_user_info(account_id).get("MonsterHuntUserInfo") or {}
+    uinfo = projectors.project_login_user(account_id).get("UserInfo") or {}
+    return {
+        "UserInfo": uinfo,
+        "MonsterHuntUserInfo": mh,
+    }
+
+
+def battle_phase_change(account_id: int) -> dict:
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_BATTLE_AUX)
+        st["phase_id"] = int(st.get("phase_id") or 0) + 1
+        repo.save_section(account_id, SEC_BATTLE_AUX, st)
+    return {
+        "CurrentPhaseGroupId": 1,
+        "CurrentPhaseId": int(st["phase_id"]),
+        "BattleResult": "",
+        "BlueTeamSkillBubbleCount": 0,
+        "TurnCount": 1,
+        "IsBattleVerifyOn": False,
+        "BattleIndex": 1,
+    }
+
+
+def battle_record_code_create(account_id: int, mode: int, content_id: int) -> dict:
+    code = f"BD2-{int(mode or 0)}-{int(content_id or 0)}-{uuid.uuid4().hex[:6].upper()}"
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_BATTLE_CODES)
+        codes = dict(st.get("codes") or {})
+        codes[code] = {
+            "BattleMode": int(mode or 0),
+            "ContentId": int(content_id or 0),
+            "Code": code,
+            "HighestDamage": 100000,
+            "RecordHistory": {"TeamDeckInfo": [], "HistoryInfo": {}},
+        }
+        st["codes"] = codes
+        repo.save_section(account_id, SEC_BATTLE_CODES, st)
+    return {"Code": code}
+
+
+def battle_record_code_info(account_id: int, mode: int, content_id: int, code: str) -> dict:
+    st = _load_dict(account_id, SEC_BATTLE_CODES)
+    row = (st.get("codes") or {}).get(str(code or "")) or {}
+    return {
+        "BattleMode": int(row.get("BattleMode") or mode or 0),
+        "ContentId": int(row.get("ContentId") or content_id or 0),
+        "Code": str(code or row.get("Code") or ""),
+        "RecordHistory": dict(row.get("RecordHistory") or {"TeamDeckInfo": [], "HistoryInfo": {}}),
+        "HighestDamage": int(row.get("HighestDamage") or 0),
+    }
+
+
+def battle_record_code_delete(account_id: int, code: str) -> None:
+    c = str(code or "")
+    if not c:
+        return
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_BATTLE_CODES)
+        codes = dict(st.get("codes") or {})
+        if c in codes:
+            codes.pop(c, None)
+            st["codes"] = codes
+            repo.save_section(account_id, SEC_BATTLE_CODES, st)
+
+
+def battle_resume(account_id: int) -> dict:
+    active = _load_dict(account_id, "battle:active")
+    bidx = int(active.get("BattleIndex") or 1)
+    bdeck = int(active.get("BattleDeck") or 0)
+    return {
+        "ModeInfo": {"BattleMode": 1 if bdeck else 0, "BattleIndex": bidx, "RoundCount": 1},
+        "ContinueCount": 0,
+        "Level": 1,
+        "MonsterId": 0,
+        "QuestId": 0,
+        "MonsterInfo": [],
+        "Score": 0,
+        "BattleResult": "",
+        "BlueTeamSkillBubbleCount": 0,
+        "RedTeamSkillBubbleCount": 0,
+        "ContinueRedTeamSkillBubbleCount": 0,
+        "MonsterHuntTeam": 0,
+        "BossStartMonsterHp": 0,
+        "BossCurrentMonsterHp": 0,
+        "MonsterHuntSkillHistory": [],
+        "MonsterHuntBeforeTeamInfo": [],
+        "Season": 0,
+        "StageMagicGroupId": 0,
+        "StageMagicId": 0,
+        "StageMagicLevel": 0,
+        "SupporterCharInfo": [],
+        "EngineType": 0,
+        "ContinueBattleResult": "",
+        "SupporterInfo": [],
+        "CanRequestFriend": False,
+        "IsQuestQuickBattle": False,
+        "CanRetryPreviousTurn": True,
+        "CumulativeSummonCount": 0,
+        "RelicItemList": [],
+        "DeckInIndexList": [],
+        "DeckOutIndexList": [],
+        "UseBattleCharDic": {},
+        "ContinuePhaseGroupId": 0,
+        "ContinuePhaseId": 0,
+        "ArmorBreakCount": 0,
+        "CanIncreaseArmorBreak": False,
+    }
+
+
+def battle_retry(account_id: int, battle_index: int = 1) -> dict:
+    mh = endgame.mh_user_info(account_id).get("MonsterHuntUserInfo") or {}
+    return {
+        "MonsterHuntUserInfo": mh,
+        "BlueCharInfo": [],
+        "BattleIndex": int(battle_index or 1),
+    }
+
+
+def battle_retry_previous_turn(account_id: int, battle_index: int = 1) -> dict:
+    mh = endgame.mh_user_info(account_id).get("MonsterHuntUserInfo") or {}
+    return {
+        "BattleResult": "",
+        "BlueTeamSkillBubbleCount": 0,
+        "RedTeamSkillBubbleCount": 0,
+        "MonsterHuntTeam": 0,
+        "MonsterHuntSkillHistory": [],
+        "MonsterHuntBeforeTeamInfo": [],
+        "TurnCount": 1,
+        "MonsterHuntUserInfo": mh,
+        "CumulativeSummonCount": 0,
+        "RelicItemList": [],
+        "DeckInIndexList": [],
+        "DeckOutIndexList": [],
+        "UseBattleCharDic": {},
+        "BattleIndex": int(battle_index or 1),
+        "ArmorBreakCount": 0,
+        "CanIncreaseArmorBreak": False,
+    }
+
+
+def battle_statistics_info(account_id: int, mode: int = 0) -> dict:
+    st = _load_dict(account_id, SEC_BATTLE_STATS)
+    mstats = st.get(str(int(mode or 0))) or {}
+    return {
+        "BattleStatisticsInfo": {
+            "AttackDamageInfo": list(mstats.get("AttackDamageInfo") or []),
+            "ReceivedDamageInfo": list(mstats.get("ReceivedDamageInfo") or []),
+            "Level": int(mstats.get("Level") or 1),
+        }
+    }
+
+
+def battle_verify_state() -> dict:
+    return {"State": 0, "TeamType": 0, "RedCharInfo": [], "BlueCharInfo": []}
+
+
+def rl_all_user_score_info(account_id: int) -> dict:
+    rli = endgame.rl_info(account_id)
+    base = max(10000, int(rli.get("MaxTryLevel") or 1) * 5000)
+    return {"AllUserTotalScore": base}
+
+
+def field_monster_damage(account_id: int) -> dict:
+    return {"CharInfo": roster_repo.list_chars(account_id)}
+
+
+def field_monster_regen(monster_id: int) -> dict:
+    return {
+        "MonsterInfo": {
+            "MonsterId": int(monster_id or 1),
+            "BattleDeck": 0,
+            "RespawnTime": 0,
+            "LifeEndTime": 0,
+            "GroupId": 0,
+            "ActiveFlag": True,
+        }
+    }
+
+
+def hunt_dispatch_info(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_HUNT_DISPATCH)
+    rows = gamedata.hunt_dispatch_rows()
+    now = _now_ms()
+    saved = st.get("items") or {}
+    out: list[dict] = []
+    for r in rows:
+        gid = int(r.get("GroupId") or 1)
+        did = int(r.get("Id") or 1)
+        key = f"{gid}:{did}"
+        s = saved.get(key) or {}
+        out.append({
+            "HuntDispatchGroupId": gid,
+            "HuntDispatchId": did,
+            "Count": int(s.get("Count") or 0),
+            "StartTime": int(s.get("StartTime") or now),
+            "EndTime": int(s.get("EndTime") or now),
+            "DecreaseFreeApCount": int(s.get("DecreaseFreeApCount") or 0),
+            "DecreaseCashApCount": int(s.get("DecreaseCashApCount") or 0),
+        })
+    return {"HuntDispatchInfo": out, "HuntingGroundMinPackId": 1}
+
+
+def hunt_dispatch_reward_preview(account_id: int, group_id: int, dispatch_id: int) -> dict:
+    _ = account_id
+    hd = gamedata.hunt_dispatch_row(int(group_id or 1), int(dispatch_id or 1)) or {}
+    vtypes = hd.get("VisualItemType") or []
+    vids = hd.get("VisualItemId") or []
+    preview_items: list[dict] = []
+    for idx, (t, i) in enumerate(zip(vtypes[:5], vids[:5])):
+        if int(t or 0) > 0:
+            preview_items.append({
+                "InvenIndex": idx + 1,
+                "Id": int(i or 0),
+                "Type": int(t),
+                "Count": 5,
+            })
+    if not preview_items:
+        preview_items = [{"InvenIndex": 1, "Id": 0, "Type": 4, "Count": 1000}]
+    bundle = economy.empty_bundle()
+    bundle["ItemInfo"] = preview_items
+    return {
+        "CurrentPlayCount": 0,
+        "RewardInfoBundle": bundle,
+        "IsNotReturnFreeAp": False,
+    }
+
+
+# ------------------------------------------------------------------ 3. 核心补充杂项 (30)
+def all_char_refresh(account_id: int) -> dict:
+    roster.sanitize_char_levels(account_id)
+    return {"BuffStatInfo": []}
+
+
+def char_expiry(account_id: int, char_inven: int) -> dict:
+    ci = int(char_inven or 0)
+    if ci > 0:
+        with UnitOfWork(account_id):
+            ch = roster_repo.get_char(account_id, ci)
+            if ch and str(ch.get("Type") or "") == "temp":
+                roster_repo.delete_char(account_id, ci)
+    return {"DeckInfo": roster_repo.list_deck(account_id, "battle")}
+
+
+def char_immortal(account_id: int, invens: list[int]) -> dict:
+    updated = roster.revive_chars(account_id, [int(x) for x in (invens or []) if int(x) > 0])
+    return {"CharInfo": updated}
+
+
+def costume_all_rounder_upgrade(account_id: int, costume_inven: int, use_items: list[dict] | None = None) -> None:
+    with UnitOfWork(account_id):
+        for it in (use_items or []):
+            t, i, c = int(it.get("Type") or 0), int(it.get("Id") or 0), int(it.get("Count") or 0)
+            if t > 0 and c > 0:
+                try:
+                    economy.consume_currency(account_id, t, c, i)
+                except ValueError:
+                    pass
+        if costume_inven > 0:
+            cos = roster_repo.get_costume(account_id, int(costume_inven))
+            if cos:
+                cid = int(cos.get("Id") or 0)
+                max_lv = int((gamedata.costume_row(cid) or {}).get("MaxLevel") or 5)
+                cur_lv = int(cos.get("Level") or 1)
+                if cur_lv < max_lv:
+                    cos["Level"] = cur_lv + 1
+                    roster_repo.upsert_costume(account_id, cos)
+
+
+def costume_burst(account_id: int, costume_id: int, use_items: list[dict] | None = None) -> dict:
+    cid = int(costume_id or 0)
+    with UnitOfWork(account_id):
+        for it in (use_items or []):
+            t, i, c = int(it.get("Type") or 0), int(it.get("Id") or 0), int(it.get("Count") or 0)
+            if t > 0 and c > 0:
+                try:
+                    economy.consume_currency(account_id, t, c, i)
+                except ValueError:
+                    pass
+        st = _load_dict(account_id, SEC_COSTUME_BURST)
+        lv = min(5, int(st.get(str(cid)) or 0) + 1)
+        st[str(cid)] = lv
+        repo.save_section(account_id, SEC_COSTUME_BURST, st)
+    return {"Level": lv}
+
+
+def event_reward(account_id: int, schedule_id: int, group_id: int, reward_id: int) -> None:
+    sid, gid, rid = int(schedule_id or 0), int(group_id or 0), int(reward_id or 0)
+    key = f"{sid}:{gid}"
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_EVENT_RW_HIST)
+        rlist = [int(x) for x in (st.get(key) or [])]
+        if rid and rid not in rlist:
+            rlist.append(rid)
+            st[key] = rlist
+            repo.save_section(account_id, SEC_EVENT_RW_HIST, st)
+            economy.grant_rewards(account_id, [{"Type": 3, "Id": 0, "Count": 100}], source=f"event_rw {key}/{rid}")
+
+
+def event_reward_history(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_EVENT_RW_HIST)
+    out: list[dict] = []
+    for k, rids in sorted(st.items()):
+        parts = str(k).split(":")
+        sid = int(parts[0]) if parts[0].isdigit() else 0
+        gid = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+        out.append({
+            "EventScheduleId": sid,
+            "EventGroupId": gid,
+            "RewardId": [int(x) for x in (rids or [])],
+        })
+    return {"HistoryInfo": out}
+
+
+def field_event_spawn_info(account_id: int, schedule_id: int) -> dict:
+    st = _load_dict(account_id, SEC_FIELD_EV_SPAWN)
+    cur = st.get(str(int(schedule_id or 0))) or {}
+    prog = dict(cur.get("Progress") or {
+        "StartTime": 0,
+        "EventScheduleId": int(schedule_id or 0),
+        "SpawnEventId": 0,
+        "GroupId": 0,
+        "CaughtInfo": [],
+    })
+    return {
+        "CurrentProgress": prog,
+        "DailyNormalCount": int(cur.get("DailyNormalCount") or 0),
+        "DailySpecialCount": int(cur.get("DailySpecialCount") or 0),
+    }
+
+
+def field_event_spawn_start(account_id: int, schedule_id: int, group_id: int, ev_id: int) -> dict:
+    sid, gid, eid = int(schedule_id or 0), int(group_id or 1), int(ev_id or 1)
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_FIELD_EV_SPAWN)
+        cur = dict(st.get(str(sid)) or {})
+        prog = {
+            "StartTime": _now_ms(),
+            "EventScheduleId": sid,
+            "SpawnEventId": eid,
+            "GroupId": gid,
+            "CaughtInfo": [],
+        }
+        cur["Progress"] = prog
+        cur["DailyNormalCount"] = int(cur.get("DailyNormalCount") or 0) + 1
+        st[str(sid)] = cur
+        repo.save_section(account_id, SEC_FIELD_EV_SPAWN, st)
+        return {"Progress": prog}
+
+
+def field_event_spawn_reward(account_id: int, schedule_id: int, monster_id: int) -> dict:
+    sid = int(schedule_id or 0)
+    mid = int(monster_id or 1)
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_FIELD_EV_SPAWN)
+        cur = dict(st.get(str(sid)) or {})
+        prog = dict(cur.get("Progress") or {"StartTime": _now_ms(), "EventScheduleId": sid, "SpawnEventId": 1, "GroupId": 1, "CaughtInfo": []})
+        caught = list(prog.get("CaughtInfo") or [])
+        caught.append({"MonsterId": mid, "Count": 1})
+        prog["CaughtInfo"] = caught
+        cur["Progress"] = prog
+        st[str(sid)] = cur
+        repo.save_section(account_id, SEC_FIELD_EV_SPAWN, st)
+        bundle = economy.grant_rewards(account_id, [{"Type": 4, "Id": 0, "Count": 500}], source=f"fe_spawn {sid}/{mid}")
+        return {"RewardBundle": bundle}
+
+
+def field_object_position_update(account_id: int, pack_id: int, group_id: int, obj_id: int, pos: dict | None) -> None:
+    key = f"{int(pack_id or 1)}:{int(group_id or 0)}:{int(obj_id or 0)}"
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_FIELD_OBJ_POS)
+        st[key] = dict(pos or {})
+        repo.save_section(account_id, SEC_FIELD_OBJ_POS, st)
+
+
+def field_object_preview(account_id: int, pack_id: int) -> dict:
+    pid = int(pack_id or 1)
+    rewards = world_repo.list_field_objects(account_id, pid, "reward")
+    researches = world_repo.list_field_objects(account_id, pid, "research")
+    return {
+        "FieldRewardObtainInfo": [{"Id": int(oid), "Position": {"MapId": 0, "X": 0.0, "Y": 0.0, "Z": 0.0}} for oid in rewards],
+        "ResearchObjectId": [int(oid) for oid in researches],
+    }
+
+
+def gacha_buy_preview(account_id: int, gid: int, prod_gid: int, prod_id: int) -> dict:
+    _ = (prod_gid, prod_id)
+    target_gid = int(gid or 1)
+    pool = gamedata.gacha_reward_pool(target_gid) if hasattr(gamedata, "gacha_reward_pool") else []
+    cos_list: list[dict] = []
+    if pool:
+        picked = random.sample(pool, min(3, len(pool)))
+        for idx, row in enumerate(picked, 1):
+            cos_list.append({
+                "InvenIndex": idx,
+                "Id": int(row.get("ItemId") or 101),
+                "Level": 1,
+                "UseChar": 0,
+            })
+    else:
+        cos_list = [{"InvenIndex": 1, "Id": 101, "Level": 1, "UseChar": 0}]
+    bundle = economy.empty_bundle()
+    bundle["CostumeInfo"] = cos_list
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_GACHA_PREVIEW)
+        st["last_preview"] = bundle
+        repo.save_section(account_id, SEC_GACHA_PREVIEW, st)
+    return {"PreviewItemInfo": bundle}
+
+
+def gacha_buy_preview_lock(account_id: int, event_index: int) -> None:
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_GACHA_PREVIEW)
+        locks = [int(x) for x in (st.get("locks") or [])]
+        ei = int(event_index or 0)
+        if ei and ei not in locks:
+            locks.append(ei)
+        st["locks"] = locks
+        repo.save_section(account_id, SEC_GACHA_PREVIEW, st)
+
+
+def jp_user_set(account_id: int, year: int, month: int, day: int) -> None:
+    dob = max(0, int(year or 2000)) * 10000 + max(1, int(month or 1)) * 100 + max(1, int(day or 1))
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_JP_USER)
+        st["DateOfBirth"] = dob
+        repo.save_section(account_id, SEC_JP_USER, st)
+
+
+def jp_user_info(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_JP_USER)
+    return {
+        "AccumulatedPaymentAmount": float(st.get("AccumulatedPaymentAmount") or 0.0),
+        "DateOfBirth": int(st.get("DateOfBirth") or 20000101),
+    }
+
+
+def like_user(account_id: int, target_owner: int) -> None:
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_MY_LIKES)
+        st["TargetOwnerIndex"] = int(target_owner or 0)
+        repo.save_section(account_id, SEC_MY_LIKES, st)
+
+
+def my_like_info(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_MY_LIKES)
+    return {"TargetOwnerIndex": int(st.get("TargetOwnerIndex") or 0)}
+
+
+def myroom_like(account_id: int, target_owner: int) -> dict:
+    _ = int(target_owner or 0)
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_MYROOM_SOCIAL)
+        st["monthly"] = int(st.get("monthly") or 0) + 1
+        st["total"] = int(st.get("total") or 0) + 1
+        st["date"] = _now_ms()
+        repo.save_section(account_id, SEC_MYROOM_SOCIAL, st)
+        return {
+            "MonthlyCount": int(st["monthly"]),
+            "TotalCount": int(st["total"]),
+            "Date": int(st["date"]),
+        }
+
+
+def myroom_share_option_update(account_id: int, scope: int) -> None:
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_MYROOM_SOCIAL)
+        st["AllowScopeType"] = int(scope or 0)
+        repo.save_section(account_id, SEC_MYROOM_SOCIAL, st)
+
+
+def pack_jam_event(account_id: int, pack_id: int) -> dict:
+    pid = int(pack_id or 1)
+    rows = gamedata.pack_jam_event_rows()
+    picked = random.choice(rows) if rows else {"RewardType": 4, "RewardCount": 1000}
+    rtype = int(picked.get("RewardType") or 4)
+    rcnt = max(1, int(picked.get("RewardCount") or 1000))
+    with UnitOfWork(account_id):
+        bundle = economy.grant_rewards(account_id, [{"Type": rtype, "Id": 0, "Count": rcnt}], source=f"pack_jam pack={pid}")
+    items = list(bundle.get("ItemInfo") or [])
+    first_item = dict(items[0]) if items else {"InvenIndex": 0, "Id": 0, "Type": rtype, "Count": rcnt}
+    return {"PackEventReward": first_item}
+
+
+def pack_reward_object_count(account_id: int, pack_ids: list[int], count_types: list[int]) -> dict:
+    pids = [int(p) for p in (pack_ids or []) if int(p) > 0] or [1]
+    ctypes = [int(c) for c in (count_types or [])] or [0]
+    out: list[dict] = []
+    for pid in pids:
+        rw_cnt = len(world_repo.list_field_objects(account_id, pid, "reward"))
+        rs_cnt = len(world_repo.list_field_objects(account_id, pid, "research"))
+        for ct in ctypes:
+            cnt = rs_cnt if ct == 3 else rw_cnt
+            out.append({"Type": ct, "PackId": pid, "Count": cnt, "MaxCount": max(cnt, 20)})
+    return {"CountInfo": out}
+
+
+def pack_summary_info_list(account_id: int) -> dict:
+    packs = world_repo.list_packs(account_id)
+    out: list[dict] = []
+    for p in packs:
+        pid = int(p.get("pack_id") or 0)
+        if pid <= 0:
+            continue
+        out.append({
+            "PackId": pid,
+            "OnceRewardCount": len(world_repo.list_field_objects(account_id, pid, "reward")),
+            "RegenRewardCount": 0,
+            "SymbolMonsterCount": 0,
+            "ResearchObjectCount": len(world_repo.list_field_objects(account_id, pid, "research")),
+        })
+    return {"PackSummaryInfoList": out}
+
+
+def pictorial_book_info(account_id: int, req_id: int = 0) -> dict:
+    _ = int(req_id or 0)
+    books = gamedata.pictorial_book_entries()
+    owned_chars = {int(c.get("Id") or 0) for c in roster_repo.list_chars(account_id)}
+    owned_costumes = {int(c.get("Id") or 0) for c in roster_repo.list_costumes(account_id)}
+    owned_equips = {int((e.get("BaseInfo") or {}).get("Id") or 0) for e in economy_repo.list_equips(account_id)}
+    owned_items = {int(i.get("Id") or 0) for i in economy_repo.list_items(account_id)}
+    prestige = _load_dict(account_id, "prestige:skins")
+    owned_skins = {int(v.get("Id") or 0) for v in prestige.values() if isinstance(v, dict)}
+
+    out: list[dict] = []
+    seen: set[tuple[int, int]] = set()
+
+    def _add(gid: int, bid: int) -> None:
+        k = (gid, bid)
+        if bid > 0 and k not in seen:
+            seen.add(k)
+            out.append({"Id": bid, "GroupId": gid})
+
+    def _ints(v) -> list[int]:
+        if isinstance(v, list):
+            return [int(x) for x in v if int(x or 0) > 0]
+        iv = int(v or 0)
+        return [iv] if iv > 0 else []
+
+    for r in books.get("char", []):
+        if any(cid in owned_chars for cid in _ints(r.get("CharId"))):
+            _add(1, int(r.get("Id") or 0))
+    for r in books.get("costume", []):
+        if any(cid in owned_costumes for cid in _ints(r.get("CostumeID"))):
+            _add(2, int(r.get("Id") or 0))
+    for r in books.get("equip", []):
+        if any(eid in owned_equips for eid in _ints(r.get("EquipmentId"))):
+            _add(3, int(r.get("Id") or 0))
+    for r in books.get("item", []):
+        if any(iid in owned_items for iid in _ints(r.get("ItemId"))):
+            _add(4, int(r.get("Id") or 0))
+    for r in books.get("special_skin", []):
+        if any(sid in owned_skins for sid in _ints(r.get("PrestigeSkin"))):
+            _add(8, int(r.get("Id") or 0))
+    return {"PictorialbookInfo": out}
+
+
+def statue_hit(account_id: int, hits: list[dict]) -> None:
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_STATUE_HITS)
+        for h in (hits or []):
+            if not isinstance(h, dict):
+                continue
+            sid = str(int(h.get("Id") or 1))
+            cur = dict(st.get(sid) or {"Id": int(sid), "Count": 0, "PersonalCount": 0})
+            cur["Count"] = int(cur.get("Count") or 0) + max(1, int(h.get("Count") or 1))
+            cur["PersonalCount"] = int(cur.get("PersonalCount") or 0) + max(1, int(h.get("PersonalCount") or 1))
+            st[sid] = cur
+        repo.save_section(account_id, SEC_STATUE_HITS, st)
+
+
+def statue_hit_info(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_STATUE_HITS)
+    return {"IdCount": [dict(v) for v in st.values() if isinstance(v, dict)]}
+
+
+def statue_object_reward(account_id: int, statue_id: int) -> dict:
+    sid = int(statue_id or 1)
+    with UnitOfWork(account_id):
+        if not economy_repo.grant_once(account_id, "statue_reward", sid):
+            return {"RewardInfoBundle": economy.empty_bundle()}
+        row = gamedata.statue_reward_row(sid) or {}
+        rt = int(row.get("RewardType") or 4)
+        rc = max(1, int(row.get("RewardCount") or 5000))
+        bundle = economy.grant_rewards(account_id, [{"Type": rt, "Id": 0, "Count": rc}], source=f"statue {sid}")
+        return {"RewardInfoBundle": bundle}
+
+
+def user_contents_info_option(account_id: int) -> dict:
+    prof = account_repo.get_profile(account_id)
+    return {
+        "IsAllPrivate": bool(prof.get("is_all_private")),
+        "Options": [int(x) for x in (prof.get("privacy_options") or [])],
+    }
+
+
+# ------------------------------------------------------------------ 4. 其他单机功能 (22)
+def dispatch_info(account_id: int) -> dict:
+    _ = account_id
+    now = _now_ms()
+    out = [{
+        "Id": int(r.get("Id") or idx),
+        "ServerNowTime": now,
+        "EndTime": now,
+    } for idx, r in enumerate(gamedata.dispatch_rows(), 1)]
+    return {"DispatchInfo": out}
+
+
+def eat_food_auto(account_id: int, food_uses: list[dict]) -> dict:
+    out: list[dict] = []
+    with UnitOfWork(account_id):
+        for entry in (food_uses or []):
+            if not isinstance(entry, dict):
+                continue
+            cinv = int(entry.get("InvenIndex") or 0)
+            items = list(entry.get("ItemInfo") or [])
+            if cinv <= 0 or not items:
+                continue
+            res = roster.eat_food(account_id, cinv, items)
+            if res:
+                ch = res[0]
+                out.append({"CharInvenIndex": int(ch.get("InvenIndex") or cinv), "Hp": int(ch.get("Hp") or 1000)})
+    return {"RecoveryCharInfo": out}
+
+
+def interaction_trigger(account_id: int, trigger_id: int) -> None:
+    tid = int(trigger_id or 0)
+    if tid <= 0:
+        return
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_INTERACTION_TRIG)
+        ids = [int(x) for x in (st.get("ids") or [])]
+        if tid not in ids:
+            ids.append(tid)
+            st["ids"] = ids
+            repo.save_section(account_id, SEC_INTERACTION_TRIG, st)
+
+
+def npc_quiz_info(account_id: int, event_uid: int = 0) -> dict:
+    st = _load_dict(account_id, SEC_NPC_QUIZ)
+    euid = int(event_uid or 0)
+    rows = [dict(x) for x in (st.get("cleared") or []) if isinstance(x, dict)]
+    if euid > 0:
+        rows = [x for x in rows if int(x.get("EventUid") or 0) == euid]
+    return {"Info": rows}
+
+
+def prestige_skin_set(account_id: int, skin_info: dict) -> dict:
+    info = dict(skin_info or {})
+    did = int(info.get("CostumeDesignId") or 0)
+    cid = int(info.get("CostumeId") or 0)
+    is_set = bool(info.get("IsSet", True))
+    if not cid and did:
+        row = gamedata.prestige_skin_row(did) or {}
+        cid = int(row.get("CostumeId") or 0)
+    with UnitOfWork(account_id):
+        skins = _load_dict(account_id, "prestige:skins")
+        for v in skins.values():
+            if isinstance(v, dict) and int(v.get("CostumeId") or 0) == cid and is_set:
+                v["IsSet"] = False
+        if did:
+            rec = dict(skins.get(str(did)) or {
+                "CostumeId": cid,
+                "CostumeDesignId": did,
+                "TimeValue": _now_ms(),
+            })
+            rec["IsSet"] = is_set
+            if cid:
+                rec["CostumeId"] = cid
+            skins[str(did)] = rec
+            repo.save_section(account_id, "prestige:skins", skins)
+        if is_set and cid:
+            account_dom.change_portrait(account_id, cid)
+    return {"PortraitCostumeId": cid, "PortraitCostumeDesignId": did}
+
+
+def root_sort_id_info(account_id: int) -> dict:
+    prof = account_repo.get_profile(account_id)
+    sids = [int(x) for x in (prof.get("sort_ids") or [])]
+    return {"RootSortInfo": [{"Type": idx, "Id": sid, "SortId": sid} for idx, sid in enumerate(sids, 1)]}
+
+
+def skyway_schedule_info(account_id: int) -> dict:
+    _ = account_id
+    gids = gamedata.skyway_group_ids() or [1, 2]
+    return {"ScheduleInfo": [{"GroupId": g, "Day": [0, 1, 2, 3, 4, 5, 6], "BonusRate": 100} for g in gids]}
+
+
+def skyway_info(account_id: int, pack_id: int = 1) -> dict:
+    pid = int(pack_id or 1)
+    st = _load_dict(account_id, SEC_SKYWAY)
+    saved = st.get(str(pid)) or {}
+    gids = gamedata.skyway_group_ids() or [1]
+    out: list[dict] = []
+    for gid in gids:
+        cur = saved.get(str(gid)) or {}
+        rows = gamedata.skyway_field_rows(gid)
+        first_id = int(rows[0].get("Id") or 10) if rows else 10
+        out.append({
+            "IsAuto": bool(cur.get("IsAuto", False)),
+            "GroupId": int(gid),
+            "CurrentId": int(cur.get("CurrentId") or first_id),
+            "MaxClearLevel": int(cur.get("MaxClearLevel") or 0),
+        })
+    return {"SkyWayInfo": out}
+
+
+def skyway_enter(account_id: int, pack_id: int, group_id: int, field_id: int, is_auto: bool = False) -> dict:
+    pid = int(pack_id or 1)
+    gid = int(group_id or 1)
+    fid = int(field_id or 10)
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_SKYWAY)
+        p_mp = dict(st.get(str(pid)) or {})
+        cur = dict(p_mp.get(str(gid)) or {})
+        cur["IsAuto"] = bool(is_auto)
+        cur["GroupId"] = gid
+        cur["CurrentId"] = fid
+        cur["MaxClearLevel"] = max(int(cur.get("MaxClearLevel") or 0), fid)
+        p_mp[str(gid)] = cur
+        st[str(pid)] = p_mp
+        repo.save_section(account_id, SEC_SKYWAY, st)
+
+    rows = gamedata.skyway_field_rows(gid)
+    hit = next((r for r in rows if int(r.get("Id") or 0) == fid), rows[0] if rows else {})
+    monsters: list[dict] = []
+    for mid in (hit.get("MonsterId") or [2001]):
+        if int(mid or 0) > 0:
+            monsters.append({
+                "MonsterId": int(mid),
+                "BattleDeck": 0,
+                "RespawnTime": 0,
+                "LifeEndTime": 0,
+                "GroupId": gid,
+                "ActiveFlag": True,
+            })
+    return {"MonsterInfo": monsters}
+
+
+def spine_record_info(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_SPINE_RECORDS)
+    recs = st.get("records") or {}
+    out = []
+    for k in sorted(recs, key=lambda x: int(x) if str(x).isdigit() else 0):
+        r = recs[k]
+        out.append({
+            "InvenIndex": int(r.get("InvenIndex") or 1),
+            "Id": int(r.get("Id") or 1),
+            "Name": str(r.get("Name") or "SpineRecord"),
+            "RecordDataS3Url": "",
+        })
+    return {"RecordInfo": out}
+
+
+def spine_record_save(account_id: int, spine_id: int, record_data_b64: str) -> dict:
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_SPINE_RECORDS)
+        seq = int(st.get("next_id") or 0) + 1
+        st["next_id"] = seq
+        recs = dict(st.get("records") or {})
+        name = f"Record_{seq}"
+        recs[str(seq)] = {
+            "InvenIndex": seq,
+            "Id": int(spine_id or 1),
+            "Name": name,
+            "RecordDataB64": str(record_data_b64 or ""),
+        }
+        st["records"] = recs
+        repo.save_section(account_id, SEC_SPINE_RECORDS, st)
+        return {"InvenIndex": seq, "Name": name, "RecordDataS3Url": ""}
+
+
+def spine_record_detail(account_id: int, inven_index: int) -> dict:
+    st = _load_dict(account_id, SEC_SPINE_RECORDS)
+    rec = (st.get("records") or {}).get(str(int(inven_index or 0))) or {}
+    return {"RecordDataB64": str(rec.get("RecordDataB64") or "")}
+
+
+def spine_record_data_update(account_id: int, inven_index: int, record_data_b64: str) -> dict:
+    key = str(int(inven_index or 0))
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_SPINE_RECORDS)
+        recs = dict(st.get("records") or {})
+        rec = dict(recs.get(key) or {"InvenIndex": int(inven_index or 0), "Id": 1, "Name": f"Record_{key}"})
+        rec["RecordDataB64"] = str(record_data_b64 or "")
+        recs[key] = rec
+        st["records"] = recs
+        repo.save_section(account_id, SEC_SPINE_RECORDS, st)
+    return {"RecordDataS3Url": ""}
+
+
+def spine_record_name_update(account_id: int, inven_index: int, name: str) -> None:
+    key = str(int(inven_index or 0))
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_SPINE_RECORDS)
+        recs = dict(st.get("records") or {})
+        if key in recs:
+            rec = dict(recs[key])
+            rec["Name"] = str(name or rec.get("Name") or "Record")
+            recs[key] = rec
+            st["records"] = recs
+            repo.save_section(account_id, SEC_SPINE_RECORDS, st)
+
+
+def spine_record_delete(account_id: int, inven_index: int) -> None:
+    key = str(int(inven_index or 0))
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_SPINE_RECORDS)
+        recs = dict(st.get("records") or {})
+        if key in recs:
+            recs.pop(key, None)
+            st["records"] = recs
+            repo.save_section(account_id, SEC_SPINE_RECORDS, st)
+
+
+def spine_reward_info(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_SPINE_REWARDS)
+    return {"SpineRewardInfo": list(st.get("claimed") or [])}
+
+
+def spine_reward_claim(account_id: int, info: dict) -> dict:
+    ig = int(info.get("InteractionGroupId") or 1)
+    gid = int(info.get("GroupId") or 1)
+    pid = int(info.get("Id") or 1)
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_SPINE_REWARDS)
+        claimed = [dict(x) for x in (st.get("claimed") or []) if isinstance(x, dict)]
+        exists = any(
+            int(x.get("InteractionGroupId") or 0) == ig
+            and int(x.get("GroupId") or 0) == gid
+            and int(x.get("Id") or 0) == pid
+            for x in claimed
+        )
+        if not exists:
+            claimed.append({"InteractionGroupId": ig, "GroupId": gid, "Id": pid})
+            st["claimed"] = claimed
+            repo.save_section(account_id, SEC_SPINE_REWARDS, st)
+            bundle = economy.grant_rewards(account_id, [{"Type": 3, "Id": 0, "Count": 50}], source=f"spine_rw {ig}/{gid}/{pid}")
+            return {"RewardInfoBundle": bundle}
+        return {"RewardInfoBundle": economy.empty_bundle()}
+
+
+def time_pause(account_id: int, action_type: int) -> dict:
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_TIME_PAUSE)
+        st["last_action"] = int(action_type or 0)
+        st["ts"] = _now_ms()
+        repo.save_section(account_id, SEC_TIME_PAUSE, st)
+    return {"AddSeconds": 0}
+
+
+def trap_damage(account_id: int) -> dict:
+    return {"CharInfo": roster_repo.list_chars(account_id)}
+
+
+def use_random_box(account_id: int, inven_index: int, use_count: int = 1, select_idx: int = 0) -> dict:
+    bundle = economy.use_resource_item(
+        account_id,
+        int(inven_index or 0),
+        use_count=max(1, int(use_count or 1)),
+        select_value=int(select_idx or 0),
+    )
+    return {"RewardInfoBundle": bundle}

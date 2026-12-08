@@ -19,24 +19,19 @@ EXPORT = r"D:\BD2SelfHost\analysis\export"
 
 
 def current_pack() -> int:
-    """玩家当前所在卡带。
-
-    以 progress.current_pack 为准（每次 PackInGameInfo 时更新）；
-    其次 user.LastPlayPackId。**不要**从单个 PackInGameInfo 分节里读——
-    现在卡带状态是按 packId 分槽存的（PackStates），没有"唯一当前分节"了。
-    """
-    from state.player import player
+    """玩家当前所在卡带（从当前上下文/激活账号的 last_play_pack 读取）。"""
+    import context
+    from store.repos import account_repo
     try:
-        prog = player.data.get("progress") or {}
-        pack = int(prog.get("current_pack") or 0)
-        if pack:
-            return pack
+        ctx = context.current_context()
+        aid = int(ctx.account_id) if (ctx and ctx.account_id) else account_repo.current_account_id()
+        if aid:
+            acct = account_repo.get_account_by_id(aid)
+            if acct and int(acct.get("last_play_pack") or 0):
+                return int(acct["last_play_pack"])
     except Exception:
         pass
-    try:
-        return int(player.user.get("LastPlayPackId") or 21)
-    except Exception:
-        return 21
+    return 21
 
 
 def table_path(pack: int, table: str) -> str:

@@ -122,7 +122,7 @@ def _is_default(ftype: str, v) -> bool:
     if ftype == "map":
         return not v
     if ftype.startswith("message:"):
-        return not isinstance(v, dict) or not v
+        return not isinstance(v, dict)
     if ftype in ("string", "bytes"):
         return v == "" or v == b""
     if ftype in ("float", "double"):
@@ -295,7 +295,8 @@ def fill_defaults(msg_name: str, depth: int = 0, max_depth: int = 4) -> dict:
         elif t == "map":
             out[name] = []
         elif t.startswith("message:"):
-            out[name] = fill_defaults(t[len("message:"):], depth + 1, max_depth)
+            # proto3 子消息默认缺省（None），避免把空对象 {} 自动写入所有响应字段
+            continue
         elif t == "string":
             out[name] = ""
         elif t == "bytes":

@@ -1,0 +1,676 @@
+{
+  "version": 1,
+  "gacha": {
+    "enabled": true,
+    "mode": "table",
+    "free": true,
+    "fixed_char_id": 6090,
+    "rate_multiplier": 1.0,
+    "schedules": [
+      {
+        "GroupId": 9,
+        "StartTime": 1794960000000,
+        "EndTime": 1797465599000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 41,
+        "StartTime": 1795392000000,
+        "EndTime": 1798675199000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 43,
+        "StartTime": 1795478400000,
+        "EndTime": 1798675199000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 96,
+        "StartTime": 1796256000000,
+        "EndTime": 1797465599000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 97,
+        "StartTime": 1796256000000,
+        "EndTime": 1798675199000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 120,
+        "StartTime": 1796256000000,
+        "EndTime": 1798675199000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 119,
+        "StartTime": 1796256000000,
+        "EndTime": 1798675199000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 162,
+        "StartTime": 1795046400000,
+        "EndTime": 1797465599000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 59,
+        "StartTime": 1796860800000,
+        "EndTime": 1797465599000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 57,
+        "StartTime": 1796860800000,
+        "EndTime": 1797465599000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 58,
+        "StartTime": 1796256000000,
+        "EndTime": 1796860799000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 56,
+        "StartTime": 1796256000000,
+        "EndTime": 1796860799000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 167,
+        "StartTime": 1795046400000,
+        "EndTime": 1797465599000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 168,
+        "StartTime": 1795046400000,
+        "EndTime": 1797465599000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 185,
+        "StartTime": 1796256000000,
+        "EndTime": 1797465599000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 62,
+        "StartTime": 1796256000000,
+        "EndTime": 1798675199000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 51,
+        "StartTime": 1796256000000,
+        "EndTime": 1798675199000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 153,
+        "StartTime": 1796256000000,
+        "EndTime": 1798675199000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 181,
+        "StartTime": 1796256000000,
+        "EndTime": 1798675199000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 10006,
+        "StartTime": 1796256000000,
+        "EndTime": 1801094399000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 1021,
+        "StartTime": 1796256000000,
+        "EndTime": 1801094399000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 30013,
+        "StartTime": 1796256000000,
+        "EndTime": 1801094399000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 30012,
+        "StartTime": 1796256000000,
+        "EndTime": 1801094399000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 214,
+        "StartTime": 1796256000000,
+        "EndTime": 1798675199000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 215,
+        "StartTime": 1796256000000,
+        "EndTime": 1797465599000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      },
+      {
+        "GroupId": 1009,
+        "StartTime": 1796256000000,
+        "EndTime": 1797465600000,
+        "IsActive": true,
+        "IsGachaFreeCountBonus": false,
+        "IsGachaCashCountBonus": false
+      }
+    ]
+  },
+  "events": {
+    "schedules": [
+      {
+        "Id": 1,
+        "EventType": 0,
+        "EventId": 1,
+        "EventSubId": 0,
+        "StartDate": -32400000,
+        "EndDate": 253370732400000,
+        "IsActive": true
+      },
+      {
+        "Id": 1797,
+        "EventType": 0,
+        "EventId": 118,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1801094399000,
+        "IsActive": true
+      },
+      {
+        "Id": 1798,
+        "EventType": 0,
+        "EventId": 117,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 601,
+        "EventType": 3,
+        "EventId": 6,
+        "EventSubId": 3003,
+        "StartDate": -32400000,
+        "EndDate": 253370732400000,
+        "IsActive": true
+      },
+      {
+        "Id": 70,
+        "EventType": 4,
+        "EventId": 1021,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1798675199000,
+        "IsActive": true
+      },
+      {
+        "Id": 119,
+        "EventType": 4,
+        "EventId": 1028,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1796860799000,
+        "IsActive": true
+      },
+      {
+        "Id": 142,
+        "EventType": 4,
+        "EventId": 1029,
+        "EventSubId": 0,
+        "StartDate": 1796860800000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 156,
+        "EventType": 4,
+        "EventId": 1032,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1798675199000,
+        "IsActive": true
+      },
+      {
+        "Id": 433,
+        "EventType": 4,
+        "EventId": 1056,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 623,
+        "EventType": 4,
+        "EventId": 1076,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1798675199000,
+        "IsActive": true
+      },
+      {
+        "Id": 713,
+        "EventType": 4,
+        "EventId": 6001,
+        "EventSubId": 0,
+        "StartDate": 1795046400000,
+        "EndDate": 1893715199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1270,
+        "EventType": 4,
+        "EventId": 1114,
+        "EventSubId": 0,
+        "StartDate": 1795046400000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1271,
+        "EventType": 4,
+        "EventId": 1113,
+        "EventSubId": 0,
+        "StartDate": 1795046400000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1385,
+        "EventType": 4,
+        "EventId": 1124,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1798675199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1788,
+        "EventType": 4,
+        "EventId": 3110,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1798675199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1789,
+        "EventType": 4,
+        "EventId": 11082,
+        "EventSubId": 0,
+        "StartDate": 1796860800000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1790,
+        "EventType": 4,
+        "EventId": 2080,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1798675199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1791,
+        "EventType": 4,
+        "EventId": 2082,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1798675199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1792,
+        "EventType": 4,
+        "EventId": 30032,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1798675199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1794,
+        "EventType": 4,
+        "EventId": 2081,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1795,
+        "EventType": 4,
+        "EventId": 1150,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1796,
+        "EventType": 4,
+        "EventId": 1149,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1798675199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1829,
+        "EventType": 4,
+        "EventId": 3109,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1800,
+        "EventType": 5,
+        "EventId": 150,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1798675199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1801,
+        "EventType": 5,
+        "EventId": 149,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1802,
+        "EventType": 5,
+        "EventId": 148,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1798675199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1279,
+        "EventType": 7,
+        "EventId": 18,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1799279999000,
+        "IsActive": true
+      },
+      {
+        "Id": 1610,
+        "EventType": 7,
+        "EventId": 25,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1799279999000,
+        "IsActive": true
+      },
+      {
+        "Id": 1805,
+        "EventType": 7,
+        "EventId": 31,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1799280000000,
+        "IsActive": true
+      },
+      {
+        "Id": 1806,
+        "EventType": 7,
+        "EventId": 30,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1798675199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1837,
+        "EventType": 9,
+        "EventId": 1,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1838,
+        "EventType": 9,
+        "EventId": 2,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 705,
+        "EventType": 11,
+        "EventId": 20,
+        "EventSubId": 0,
+        "StartDate": 1743033600000,
+        "EndDate": 1893715199000,
+        "IsActive": true
+      },
+      {
+        "Id": 788,
+        "EventType": 11,
+        "EventId": 18,
+        "EventSubId": 0,
+        "StartDate": 1743033600000,
+        "EndDate": 1893715199000,
+        "IsActive": true
+      },
+      {
+        "Id": 870,
+        "EventType": 11,
+        "EventId": 21,
+        "EventSubId": 0,
+        "StartDate": 1750291200000,
+        "EndDate": 1893715199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1007,
+        "EventType": 11,
+        "EventId": 22,
+        "EventSubId": 0,
+        "StartDate": 1750291200000,
+        "EndDate": 1893715199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1103,
+        "EventType": 11,
+        "EventId": 23,
+        "EventSubId": 0,
+        "StartDate": 1761177600000,
+        "EndDate": 1893715199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1434,
+        "EventType": 11,
+        "EventId": 25,
+        "EventSubId": 0,
+        "StartDate": 1780527600000,
+        "EndDate": 1893715199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1780,
+        "EventType": 15,
+        "EventId": 75,
+        "EventSubId": 0,
+        "StartDate": 1795046400000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1828,
+        "EventType": 15,
+        "EventId": 76,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1798675199000,
+        "IsActive": true
+      },
+      {
+        "Id": 1776,
+        "EventType": 20,
+        "EventId": 10,
+        "EventSubId": 0,
+        "StartDate": 1795046400000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1825,
+        "EventType": 23,
+        "EventId": 7,
+        "EventSubId": 0,
+        "StartDate": 1796256000000,
+        "EndDate": 1801007999000,
+        "IsActive": true
+      },
+      {
+        "Id": 1830,
+        "EventType": 24,
+        "EventId": 3502,
+        "EventSubId": 1,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1831,
+        "EventType": 24,
+        "EventId": 3502,
+        "EventSubId": 2,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1832,
+        "EventType": 24,
+        "EventId": 3502,
+        "EventSubId": 3,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1833,
+        "EventType": 24,
+        "EventId": 3502,
+        "EventSubId": 4,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1834,
+        "EventType": 24,
+        "EventId": 3502,
+        "EventSubId": 5,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      },
+      {
+        "Id": 1835,
+        "EventType": 24,
+        "EventId": 3502,
+        "EventSubId": 6,
+        "StartDate": 1796256000000,
+        "EndDate": 1797465599000,
+        "IsActive": true
+      }
+    ]
+  },
+  "passes": {
+    "active_ids": [],
+    "free_premium": true
+  },
+  "notices": {
+    "mode": "template",
+    "items": [
+      {
+        "Id": 14190,
+        "Title": "黄金竞技场赛季 53 错误赛季转换公告",
+        "Thumbnail": "https://dl.bd2.pmang.cloud/notice/live/news_thum_banner_90.png",
+        "StartTime": 1796373059000,
+        "EndTime": 1796828399000
+      }
+    ]
+  },
+  "overrides": {
+    "unlock_all": null,
+    "shop_free": false
+  }
+}

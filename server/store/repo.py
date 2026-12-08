@@ -11,6 +11,9 @@ import json
 import time
 
 from . import get_conn
+from .uow import tx
+from .repos import account_repo as _acct
+from .repos import economy_repo as _econ
 
 
 def now() -> int:
@@ -41,67 +44,28 @@ def get_account_by_id(account_id: int) -> dict | None:
 
 def create_account(owner_index: int, user_id: str, user_key: str,
                    last_play_pack: int = 21) -> dict:
-    """建账号记录。
-
-    **单机模式只允许一个存档**：库里已经有账号就直接返回那一个，绝不新建。
-    这是硬性约束（见 app.py 启动自检），防止任何代码路径意外孵化出第二个档
-    导致进度分裂、或被人利用来做多号。
-    """
-    existing = list_accounts()
-    if existing:
-        acct = existing[0]
-        if int(acct["owner_index"]) != int(owner_index):
-            raise RuntimeError(
-                f"单机模式只允许一个存档，但已存在 owner_index={acct['owner_index']} 的账号，"
-                f"拒绝再创建 owner_index={owner_index}")
-        return acct
-
-    conn = get_conn()
-    ts = now()
-    with conn:
-        cur = conn.execute(
-            "INSERT INTO account(owner_index,user_id,user_key,created_at,last_login,"
-            "last_play_pack,position_json,schema_version) VALUES(?,?,?,?,?,?,'',1)",
-            (int(owner_index), user_id, user_key, ts, ts, int(last_play_pack)))
-        account_id = cur.lastrowid
-    return get_account_by_id(account_id)
+    """登录兜底：若库里已有账号直接返回既有账号，防止协议路径隐式新建第二个号。"""
+    return _acct.create_account(owner_index, user_id, user_key, last_play_pack)
 
 
 def touch_login(account_id: int) -> None:
-    conn = get_conn()
-    with conn:
-        conn.execute("UPDATE account SET last_login=? WHERE id=?", (now(), int(account_id)))
+    _acct.touch_login(account_id)
 
 
 def set_last_play_pack(account_id: int, pack_id: int) -> None:
-    conn = get_conn()
-    with conn:
-        conn.execute("UPDATE account SET last_play_pack=? WHERE id=?",
-                     (int(pack_id), int(account_id)))
+    _acct.set_last_play_pack(account_id, pack_id)
 
 
 def set_position(account_id: int, position_json: str) -> None:
-    conn = get_conn()
-    with conn:
-        conn.execute("UPDATE account SET position_json=? WHERE id=?",
-                     (position_json, int(account_id)))
+    _acct.set_position(account_id, position_json)
 
 
 def current_account_id() -> int:
-    """当前活动账号（存 meta），没有就取第一个。"""
-    row = get_conn().execute("SELECT value FROM meta WHERE key='current_account'").fetchone()
-    if row:
-        return int(row["value"])
-    row = get_conn().execute("SELECT id FROM account ORDER BY id LIMIT 1").fetchone()
-    return int(row["id"]) if row else 0
+    return _acct.current_account_id()
 
 
 def set_current_account(account_id: int) -> None:
-    conn = get_conn()
-    with conn:
-        conn.execute("INSERT INTO meta(key,value) VALUES('current_account',?) "
-                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                     (str(int(account_id)),))
+    _acct.set_current_account(account_id)
 
 
 # ------------------------------------------------------------------ section
@@ -129,8 +93,7 @@ def all_sections(account_id: int) -> dict[str, dict]:
 
 
 def save_section(account_id: int, name: str, payload: dict) -> None:
-    conn = get_conn()
-    with conn:
+    with tx() as conn:
         conn.execute(
             "INSERT INTO section(account_id,name,payload,updated_at) VALUES(?,?,?,?) "
             "ON CONFLICT(account_id,name) DO UPDATE SET payload=excluded.payload,"
@@ -139,9 +102,8 @@ def save_section(account_id: int, name: str, payload: dict) -> None:
 
 
 def save_sections(account_id: int, sections: dict[str, dict]) -> None:
-    conn = get_conn()
     ts = now()
-    with conn:
+    with tx() as conn:
         for name, payload in sections.items():
             conn.execute(
                 "INSERT INTO section(account_id,name,payload,updated_at) VALUES(?,?,?,?) "
@@ -155,18 +117,10 @@ def save_sections_atomic(account_id: int, sections: dict[str, dict],
                          reward_kind: str | None = None,
                          reward_ref: int | None = None, *,
                          reset_pack: int | None = None) -> bool:
-    """一个事务里完成：占发奖记录 + 写全部分节 + 写 _dirty 标记。
-
-    **为什么需要**：任务进度和奖励分两次提交时，中间崩溃会留下
-    "任务已清但奖励没发"的坏档（用户最怕的情况）。放进同一个事务后，
-    要么全成功、要么全失败。
-
-    返回 reward_log 是否**本次首次占用**（True = 调用方应发奖）。
-    """
-    conn = get_conn()
+    """一个事务里完成：占发奖记录 + 写全部分节 + 写 _dirty 标记。"""
     ts = now()
     newly = False
-    with conn:
+    with tx() as conn:
         if reset_pack is not None:
             _delete_account_data(conn, account_id)
             conn.execute("UPDATE account SET last_play_pack=?, position_json='' WHERE id=?",
@@ -193,26 +147,17 @@ def save_sections_atomic(account_id: int, sections: dict[str, dict],
 
 
 def delete_sections(account_id: int) -> None:
-    conn = get_conn()
-    with conn:
+    with tx() as conn:
         conn.execute("DELETE FROM section WHERE account_id=?", (int(account_id),))
 
 
 # ------------------------------------------------------------------ user_flag
 def get_flag(account_id: int, key: str, default: str | None = None) -> str | None:
-    row = get_conn().execute("SELECT value FROM user_flag WHERE account_id=? AND key=?",
-                             (int(account_id), key)).fetchone()
-    return row["value"] if row else default
+    return _acct.get_flag(account_id, key, default)
 
 
 def set_flag(account_id: int, key: str, value: str = "1") -> None:
-    conn = get_conn()
-    with conn:
-        conn.execute(
-            "INSERT INTO user_flag(account_id,key,value,updated_at) VALUES(?,?,?,?) "
-            "ON CONFLICT(account_id,key) DO UPDATE SET value=excluded.value,"
-            "updated_at=excluded.updated_at",
-            (int(account_id), key, str(value), now()))
+    _acct.set_flag(account_id, key, value)
 
 
 def all_flags(account_id: int) -> dict[str, str]:
@@ -223,27 +168,15 @@ def all_flags(account_id: int) -> dict[str, str]:
 
 # ------------------------------------------------------------------ reward_log
 def grant_once(account_id: int, kind: str, ref_id: int) -> bool:
-    """幂等发奖：已经发过返回 False，本次首次发放返回 True。"""
-    conn = get_conn()
-    with conn:
-        cur = conn.execute(
-            "INSERT OR IGNORE INTO reward_log(account_id,kind,ref_id,granted_at) "
-            "VALUES(?,?,?,?)", (int(account_id), kind, int(ref_id), now()))
-        return cur.rowcount > 0
+    return _econ.grant_once(account_id, kind, ref_id)
 
 
 def granted(account_id: int, kind: str, ref_id: int) -> bool:
-    row = get_conn().execute(
-        "SELECT 1 FROM reward_log WHERE account_id=? AND kind=? AND ref_id=?",
-        (int(account_id), kind, int(ref_id))).fetchone()
-    return row is not None
+    return _econ.granted(account_id, kind, ref_id)
 
 
 def list_rewards(account_id: int) -> list[dict]:
-    rows = get_conn().execute(
-        "SELECT kind,ref_id,granted_at FROM reward_log WHERE account_id=? ORDER BY granted_at",
-        (int(account_id),)).fetchall()
-    return [dict(r) for r in rows]
+    return _econ.list_rewards(account_id)
 
 
 # ------------------------------------------------------------------ quest
@@ -355,25 +288,13 @@ def save_battle(account_id: int, battle_id: int, phase: int, payload: dict) -> N
              json.dumps(payload, ensure_ascii=False)))
 
 def _delete_account_data(conn, account_id: int) -> None:
-    for table in ("section", "quest", "pack_progress", "map_active",
-                  "battle_state", "reward_log", "user_flag"):
-        conn.execute(f"DELETE FROM {table} WHERE account_id=?", (int(account_id),))
+    _acct.clear_account_data_in_conn(conn, account_id)
 
 
 def delete_account_data(account_id: int) -> None:
     """清空账号衍生数据（fresh 重开用）。"""
-    conn = get_conn()
-    with conn:
-        _delete_account_data(conn, account_id)
+    _acct.clear_account_data(account_id)
 
 
 def reset_account_row(account_id: int, last_play_pack: int = 21) -> None:
-    """把 account 行的进度字段重置回初始值。
-
-    delete_account_data 只清衍生表，account 行里的 last_play_pack / position_json
-    会保留上一次游玩的位置——重建新号时这属于"旧内容"，必须一起清。
-    """
-    conn = get_conn()
-    with conn:
-        conn.execute("UPDATE account SET last_play_pack=?, position_json='' WHERE id=?",
-                     (int(last_play_pack), int(account_id)))
+    _acct.reset_account_row(account_id, last_play_pack)

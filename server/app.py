@@ -24,13 +24,17 @@ from urllib.parse import parse_qs, urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import context  # noqa: E402
 import dispatch  # noqa: E402
+import gamedata  # noqa: E402
 import protocol  # noqa: E402
 from config import config  # noqa: E402
-from protocol import build_envelope  # noqa: E402
+from domain import slots  # noqa: E402
+from protocol import build_envelope, now_ms  # noqa: E402
 from routes import Request, Response, load_routes  # noqa: E402
 from state.player import player  # noqa: E402
 from state.store import store  # noqa: E402
+from store.uow import UnitOfWork  # noqa: E402
 from templates import templates  # noqa: E402
 
 BATCH_ENDPOINTS = {"Batch", "BatchRequest"}
@@ -104,9 +108,21 @@ class Handler(BaseHTTPRequestHandler):
         endpoint = self._endpoint(path)
         token = _cookie_token(self.headers)
         user = store.user_by_session(token)
+        active = slots.get_active_slot()
+        req_key = str((user or {}).get("UserKey") or active["user_key"])
+        req_owner = int((user or {}).get("OwnerIndex") or active["owner_index"])
+        req_ctx = context.RequestContext(
+            account_id=int(active["id"]),
+            owner_index=req_owner,
+            user_key=req_key,
+            uow=UnitOfWork(int(active["id"])),
+            now_ms=now_ms(),
+            endpoint=endpoint,
+            is_batch=(endpoint in BATCH_ENDPOINTS),
+        )
         req = Request(method=method, path=path, endpoint=endpoint,
                       headers=dict(self.headers), body=body,
-                      session_token=token, user=user)
+                      session_token=token, user=user, ctx=req_ctx)
 
         if REC is not None:
             rec = {"method": method, "path": path, "endpoint": endpoint,
@@ -118,11 +134,12 @@ class Handler(BaseHTTPRequestHandler):
         t0 = time.time()
         try:
             with player.lock:
-                if endpoint in BATCH_ENDPOINTS:
-                    from routes.batch import batch_request
-                    resp = batch_request(req)
-                else:
-                    resp = dispatch.handle(endpoint, req)
+                with context.use_context(req_ctx):
+                    if endpoint in BATCH_ENDPOINTS:
+                        from routes.batch import batch_request
+                        resp = batch_request(req)
+                    else:
+                        resp = dispatch.handle(endpoint, req)
         except Exception:
             traceback.print_exc()
             resp = Response(build_envelope(endpoint, obj={}, error_type=-1,
@@ -250,25 +267,22 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def _assert_single_account() -> None:
-    """单机模式硬性自检：本地只允许一个存档。
-
-    多个账号会让进度分裂、也等于给了"多号"的口子，所以启动时大声报出来。
-    只告警不自动清理——删数据太危险，交给人确认。
-    """
+def _log_save_slots() -> None:
+    """启动时展示多存档槽位概览与当前激活存档。"""
     try:
-        from store import repo
-        n = repo.count_accounts()
-        if n > 1:
-            print("  [!!!] 检测到多个存档，单机模式应当只有 1 个：")
-            for a in repo.list_accounts():
-                print(f"        id={a['id']} owner_index={a['owner_index']} "
-                      f"user_id={a['user_id']} last_play_pack={a['last_play_pack']}")
-            print("        请手工确认并清理，只保留要玩的那一份。")
-        else:
-            print(f"  存档数量: {n}（单机模式应恒为 1）")
+        items = slots.list_slots()
+        print(f"  存档槽位总数: {len(items)}")
+        for s in items:
+            mark = "*" if s["is_active"] else " "
+            lock = "[受保护]" if s["is_protected"] else "       "
+            c = s["counts"]
+            print(
+                f"    {mark} slot#{s['id']} {lock} {s['slot_name']} ({s['slot_tag']}) | "
+                f"owner={s['owner_index']} pack={s['last_play_pack']} | "
+                f"角色={c['characters']} 服装={c['costumes']} 道具={c['items']}"
+            )
     except Exception as e:
-        print(f"  [!] 单存档自检失败: {type(e).__name__}: {e}")
+        print(f"  [!] 存档槽位检查失败: {type(e).__name__}: {e}")
 
 
 def _backup_on_boot() -> None:
@@ -331,24 +345,20 @@ def main() -> None:
     use_tls = bool(args.tls or config.get("server.tls", False))
 
     load_routes()
-    import starter
-    starter.validate_starter()
+    gd_stats = gamedata.validate_startup()
     REC = Recorder()
-    user = store.ensure_user(config)
+    active = slots.get_active_slot()
+    user = store.user_for_account(active)
     player.seed(templates.obj("LoginUser"))
 
     print("=" * 74)
     print(f"BD2 自建服务器  {'https' if use_tls else 'http'}://{host}:{port}/")
     print(f"  游戏服地址(ServerInfo): {config.get('public.base_url')}")
-    print(f"  账号: OwnerIndex={user['OwnerIndex']} UserId={user['UserId']} "
-          f"UserKey={user['UserKey']}")
-    print(f"  模板: profile={len(templates.objects)}  raw={len(templates.raw)}  "
-          f"已注册路由={len(load_routes())}")
-    print(f"  状态: {len(player.characters)} 角色 / "
-          f"{len((player.section('ItemInfo') or {}).get('ItemInfo') or [])} 道具 / "
-          f"{len((player.section('CostumeInfo') or {}).get('CostumeInfo') or [])} 服装")
+    print(f"  当前存档槽位: #{active['id']} 「{active.get('slot_name')}」 "
+          f"OwnerIndex={user['OwnerIndex']} UserId={user['UserId']}")
+    print(f"  GameData: {gd_stats} | 模板={len(templates.objects)}  已注册路由={len(load_routes())}")
     print(f"  日志: {REC.path}")
-    _assert_single_account()
+    _log_save_slots()
     _backup_on_boot()
     print("=" * 74)
 

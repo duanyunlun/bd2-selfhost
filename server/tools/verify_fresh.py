@@ -1,48 +1,47 @@
 # -*- coding: utf-8 -*-
-"""校验新号存档里没有混入旧进度（每次建新号后跑一遍）。"""
+"""校验新号存档里没有混入旧进度（Schema v2 正规表 + 边缘分节）。"""
 import json
 import os
 import sqlite3
 import sys
 
-DB = r"D:\BD2SelfHost\server\state\bd2.sqlite3"
-
-BAD_EXPECT = {
-    "AchievementInfo": 0,       # 成就条目应为 0
-    "TutorialInfo": 0,          # 已过教程应为 0
-    "QuestMaxClearInfo": 0,
-    "EquipInfo": 0,
-    "MailInfo": 0,
-    "PassInfo": 0,
-    "GachaUserInfo": 0,
-    "CostTimeInfo": 0,
-    "AttendanceTime": 0,
-    "AttendanceAlwaysInfo": 0,
-    "MissionInfo": 0,
-    "CharInfo": 5,
-    "ItemInfo": 6,
-    "CostumeInfo": 5,
-}
+DB = os.environ.get("BD2_STATE_DB") or r"D:\BD2SelfHost\server\state\bd2.sqlite3"
 
 c = sqlite3.connect(DB)
 c.row_factory = sqlite3.Row
 
+acct = c.execute(
+    "SELECT * FROM account WHERE id=(SELECT CAST(value AS INTEGER) FROM meta WHERE key='current_account')"
+).fetchone() or c.execute("SELECT * FROM account ORDER BY id LIMIT 1").fetchone()
+if acct is None:
+    print("!! 无激活账号")
+    sys.exit(1)
+aid = int(acct["id"])
 
-def get(name):
-    r = c.execute("SELECT payload FROM section WHERE name=?", (name,)).fetchone()
-    return json.loads(r["payload"]) if r else None
 
+def get_sec(name):
+    r = c.execute("SELECT payload FROM section WHERE account_id=? AND name=?", (aid, name)).fetchone()
+    return json.loads(r["payload"]) if r else {}
 
-rows = {r["name"]: True for r in c.execute("SELECT name FROM section")}
-print(f"分节总数: {len(rows)}")
 
 problems = []
+for tbl, expect in [
+    ("account_tutorial", 0),
+    ("player_equip", 0),
+    ("player_mail", 0),
+    ("player_mission", 0),
+    ("player_char", 5),
+    ("player_item", 6),
+    ("player_costume", 5),
+]:
+    n = int(c.execute(f"SELECT COUNT(*) FROM {tbl} WHERE account_id=?", (aid,)).fetchone()[0])
+    flag = "OK " if n == expect else "!! "
+    if n != expect:
+        problems.append(f"{tbl} = {n}（期望 {expect}）")
+    print(f"  {flag}{tbl} = {n}")
+
 for sec, field, expect in [
     ("AchievementInfo", "AchievementInfo", 0),
-    ("TutorialInfo", "TutorialClearId", 0),
-    ("QuestMaxClearInfo", "MaxClearInfo", 0),
-    ("EquipInfo", "EquipInfo", 0),
-    ("MailInfo", "MailInfo", 0),
     ("PassInfo", "PassInfo", 0),
     ("PassInfo", "PassRewardInfo", 0),
     ("GachaInfo", "GachaUserInfo", 0),
@@ -51,34 +50,25 @@ for sec, field, expect in [
     ("AttendanceInfo", "AttendanceTime", 0),
     ("Attendance", "AttendanceAlwaysInfo", 0),
     ("Attendance", "LoginPassPackageInfo", 0),
-    ("MissionInfo", "MissionInfo", 0),
-    ("CharInfo", "CharInfo", 5),
-    ("ItemInfo", "ItemInfo", 6),
-    ("CostumeInfo", "CostumeInfo", 5),
 ]:
-    obj = get(sec)
-    if obj is None:
-        problems.append(f"{sec} 分节缺失")
-        continue
+    obj = get_sec(sec)
     n = len(obj.get(field) or [])
     flag = "OK " if n == expect else "!! "
     if n != expect:
         problems.append(f"{sec}.{field} = {n}（期望 {expect}）")
     print(f"  {flag}{sec}.{field} = {n}")
 
-u = get("user") or {}
-print(f"  货币 Gold={u.get('Gold')} FreeJewelry={u.get('FreeJewelry')} LevelReward={u.get('LevelReward')}")
-if u.get("Gold") not in (0, None) or u.get("FreeJewelry") not in (0, None):
-    problems.append(f"货币未清零: Gold={u.get('Gold')} FreeJewelry={u.get('FreeJewelry')}")
-
-uci = get("UserContentsInfo") or {}
-print(f"  UserContentsInfo.OwnerIndex={uci.get('OwnerIndex')} UserId={uci.get('UserId')} "
-      f"TotalBattlePower={uci.get('TotalBattlePower')}")
-if uci.get("OwnerIndex") != 32000001:
-    problems.append(f"UserContentsInfo.OwnerIndex={uci.get('OwnerIndex')}（应为本机 32000001）")
-
-mt = get("MasterTitleInfo")
-print(f"  MasterTitleInfo = {mt}")
+prof = c.execute("SELECT * FROM account_profile WHERE account_id=?", (aid,)).fetchone()
+if prof is None:
+    problems.append("account_profile 缺失")
+else:
+    print(f"  货币 Gold={prof['gold']} FreeJewelry={prof['free_jewelry']} LevelReward={prof['level_reward']}")
+    if prof["gold"] != 0 or prof["free_jewelry"] != 0:
+        problems.append(f"货币未清零: Gold={prof['gold']} FreeJewelry={prof['free_jewelry']}")
+    print(f"  MasterTitle = {prof['master_title_name']!r}")
+    if prof["master_title_name"]:
+        problems.append(f"MasterTitle 非空: {prof['master_title_name']!r}")
+    print(f"  TotalBattlePower = {prof['total_battle_power']}")
 
 print()
 if problems:

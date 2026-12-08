@@ -1,32 +1,13 @@
 # -*- coding: utf-8 -*-
-"""战斗链路（简化版）：BattleEnter / BattleStart / BattleEnd（战后血量持久化）。
-
-用户明确要求：登录、支付、抽卡、战斗这些**不照搬官方逻辑**，只回"让客户端继续"的最小内容。
-所以这里不做任何战斗数值校验、不做服务端复算、不开反作弊：
-
-* `BattleEnter` —— 用官方样本当最小合法战斗上下文（怪/卡组 id 保持合法），Boss 的 BuffStatInfo 等照抄；
-* `BattleStart` —— 只回一个固定 seed（客户端拿它播种 RNG，战斗过程全在客户端算）；
-* `BattleEnd`   —— **永远成功**：回显客户端上报的胜负与战后角色状态，并将角色 Hp 持久化到 CharInfo。
-
-`IsBattleVerifyOn` 一律 false（不开启服务端复算分支）。
-"""
+"""战斗链路：BattleEnter / BattleStart / BattleEnd（薄路由适配层）。"""
 from __future__ import annotations
 
-import copy
-
-from config import config
 import packdata
+from domain import mission_battle as mb_dom
 from protocol import parse_request
 from routes import Request, Response, route
-from state.player import player
-from templates import templates
 
-from ._util import key_of, reply
-
-
-def _base(endpoint: str) -> dict:
-    obj = templates.obj(endpoint)
-    return copy.deepcopy(obj) if isinstance(obj, dict) else {}
+from ._util import account_id_of, key_of, reply
 
 
 def _req(endpoint: str, req: Request) -> dict:
@@ -38,39 +19,33 @@ def _req(endpoint: str, req: Request) -> dict:
 
 @route("BattleEnter")
 def battle_enter(req: Request) -> Response:
-    obj = _base("BattleEnter")
-    r = _req("BattleEnter", req)
-    if r.get("BattleDeck"):
-        obj["BattleDeck"] = int(r["BattleDeck"])
-    obj.setdefault("EngineType", 1)
-    return reply(req, "BattleEnter", obj)
+    res = mb_dom.battle_enter(account_id_of(req), _req("BattleEnter", req))
+    res.setdefault("EventScheduleInfo", {})
+    return reply(req, "BattleEnter", res)
 
 
 @route("BattleStart")
 def battle_start(req: Request) -> Response:
-    seed = int(config.get("battle.random_seed", 123456789))
-    return reply(req, "BattleStart", {"BattleRandomSeed": seed})
+    return reply(req, "BattleStart", mb_dom.battle_start(account_id_of(req)))
 
 
 @route("BattleEnd")
 def battle_end(req: Request) -> Response:
-    obj = _base("BattleEnd")
+    from domain import economy as economy_dom
     r = _req("BattleEnd", req)
-    _pack_id = int(r.get("PackId") or 0) or packdata.current_pack()
-    if "BattleResult" in r:
-        obj["BattleResult"] = int(r["BattleResult"])
-    chars = r.get("CharInfo")
-    if isinstance(chars, list) and chars:
-        obj["CharInfo"] = chars
-        stored = player.data["sections"].setdefault("CharInfo", {}).setdefault("CharInfo", [])
-        by_inven = {int(c.get("InvenIndex") or 0): c for c in stored}
-        changed = False
-        for ch in chars:
-            inven = int(ch.get("InvenIndex") or 0)
-            target = by_inven.get(inven)
-            if target is not None and "Hp" in ch:
-                target["Hp"] = max(0, int(ch.get("Hp") or 0))
-                changed = True
-        if changed:
-            player.mark_dirty("CharInfo")
-    return reply(req, "BattleEnd", obj)
+    if "PackId" in r:
+        r["PackId"] = int(r.get("PackId") or 0) or packdata.current_pack()
+    res = mb_dom.battle_end(account_id_of(req), r)
+    res.setdefault("RewardBundle", economy_dom.empty_bundle())
+    res.setdefault("BonusRewardBundle", economy_dom.empty_bundle())
+    res.setdefault("MonsterHuntRewardBundle", economy_dom.empty_bundle())
+    res.setdefault("MonsterHuntDailyRewardBundle", economy_dom.empty_bundle())
+    return reply(req, "BattleEnd", res)
+
+
+@route("QuickBattle")
+def quick_battle(req: Request) -> Response:
+    from domain import economy as economy_dom
+    res = mb_dom.quick_battle(account_id_of(req), _req("QuickBattle", req))
+    res.setdefault("RewardBundle", economy_dom.empty_bundle())
+    return reply(req, "QuickBattle", res)

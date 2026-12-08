@@ -1,4 +1,4 @@
-# 切换到「官服」状态
+﻿# 切换到「官服」状态
 #
 #   pwsh client\switch_official.ps1
 #
@@ -32,7 +32,7 @@ if ($crossing) {
   Write-Host '=== 1) 已经是官服，跳过保存（不覆盖自建服档）==='
 }
 
-Write-Host '=== 1.5) 完整性: 还原为发行方默认 Low（防止官服被检测到抬高）==='
+Write-Host '=== 1.5) 完整性: 确保 D:\Neowiz 为 Medium（避免低完整性写不进 D:\Gamfs_BrownDust II 缓存卡黑屏）==='
 & pwsh -NoProfile -File (Join-Path $Root 'client\fix_integrity.ps1') -Mode official 2>&1 |
   ForEach-Object { "  $_" }
 

@@ -1,14 +1,8 @@
 # -*- coding: utf-8 -*-
-"""玩家状态门面（SQLite 后端）。
+"""玩家状态门面（v2 兼容层）。
 
-对外保持原来的 API（`.data` / `.user` / `.section()` / `.mark_dirty()` / `.save()`），
-但**所有持久化都走 `store.repo`**（SQLite），不再读写 `player.json`。
-
-数据布局：
-* `account`      —— 账号主记录（owner_index/user_key/last_play_pack/position）
-* `section`      —— 大型嵌套结构（CharInfo/CostumeInfo/ItemInfo/... 分节 JSON）
-* `quest` / `pack_progress` / `map_active` —— 语义化表（任务/卡带/地图激活）
-* `user_flag` / `reward_log` —— 一次性标记 / 幂等发奖
+核心实体（角色/服装/道具/装备/队伍/预设/卡带/任务/邮件/引导/档案）已迁入 SQLite v2 正规表；
+本模块保留 `player` 并发锁、`next_inven_index`、`section`/`raw_if_clean`（供边缘模板路由与旧工具兼容）。
 """
 from __future__ import annotations
 
@@ -16,10 +10,13 @@ import copy
 import os
 import threading
 
+import context
 import protocol
 from config import config
-from store import get_conn, init_db
+import store
+from store import init_db
 from store import repo
+from store.repos import account_repo, roster_repo
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATES = os.path.join(HERE, "data", "templates")
@@ -53,95 +50,96 @@ SECTIONS = {
 
 class PlayerState:
     def __init__(self, path: str | None = None):
-        self.path = path or os.path.join(HERE, "state", "bd2.sqlite3")
+        self._explicit_path = path is not None
+        self.path = path or store.DB_PATH
         self.lock = threading.RLock()
         self.account: dict = {}
-        self.data = {"meta": {"version": 2, "seeded": False, "dirty": []},
-                     "user": {}, "sections": {}, "progress": {},
-                     "counters": {"next_inven_index": 0}}
+        self.data = {
+            "meta": {"version": 2, "seeded": False, "dirty": []},
+            "user": {},
+            "sections": {},
+            "progress": {},
+            "counters": {"next_inven_index": 552133984},
+        }
         self.load()
 
-    # ---------------------------------------------------------------- 账号
     def _account(self) -> dict:
+        ctx = context.current_context()
+        if ctx is not None and ctx.account_id:
+            acct = account_repo.get_account_by_id(ctx.account_id)
+            if acct is not None:
+                self.account = acct
+                return acct
         if self.account:
-            return self.account
-        init_db(self.path if self.path.endswith(".sqlite3") else None)
-        aid = repo.current_account_id()
-        acct = repo.get_account_by_id(aid) if aid else None
+            fresh = account_repo.get_account_by_id(int(self.account["id"]))
+            if fresh is not None:
+                self.account = fresh
+                return fresh
+        init_db(self.path if (self._explicit_path and self.path.endswith(".sqlite3")) else None)
+        self.path = store.DB_PATH
+        aid = account_repo.current_account_id()
+        acct = account_repo.get_account_by_id(aid) if aid else None
         if acct is None:
-            # 有旧 player.json 且库里没账号 -> 先迁移，别急着建新号
             from store.migrate import LEGACY, migrate
-            if os.path.exists(LEGACY) and not repo.list_accounts():
+            if os.path.exists(LEGACY) and not account_repo.list_accounts():
                 migrate()
-                aid = repo.current_account_id()
-                acct = repo.get_account_by_id(aid) if aid else None
-                if acct is not None:
-                    self.account = acct
-                    return acct
+                aid = account_repo.current_account_id()
+                acct = account_repo.get_account_by_id(aid) if aid else None
         if acct is None:
             owner = int(config.get("auth.owner_index", 32000001))
             key = str(config.get("auth.user_key") or "0123456789abcdef0123456789abcdef")
-            acct = repo.get_account(owner) or repo.create_account(
-                owner, f"Guest_{owner}", key, int(config.get("state.fresh", {}).get("level", 1) and 21))
-            repo.set_current_account(acct["id"])
+            acct = account_repo.create_account(
+                owner, f"Guest_{owner}", key, 21,
+                slot_name="主力存档", slot_tag="main", is_protected=1,
+            )
+            account_repo.set_current_account(int(acct["id"]))
         self.account = acct
         return acct
 
-    # ---------------------------------------------------------------- io
     def load(self) -> None:
         acct = self._account()
-        sections = repo.all_sections(acct["id"])
-        self.data["sections"] = {k: v for k, v in sections.items()
-                                 if k not in ("user", "progress", "counters")}
+        aid = int(acct["id"])
+        sections = repo.all_sections(aid)
+        self.data["sections"] = {k: v for k, v in sections.items() if k not in ("user", "progress", "counters")}
         self.data["user"] = sections.get("user") or {}
         self.data["progress"] = sections.get("progress") or {}
-        self.data["counters"] = sections.get("counters") or {"next_inven_index": 0}
-        self.data["meta"]["fresh"] = bool(self.data["progress"].get("_fresh"))
-        self.data["meta"]["dirty"] = list(
-            (repo.get_flag(acct["id"], "_dirty") or "").split(",")) if repo.get_flag(
-                acct["id"], "_dirty") else []
+        self.data["counters"] = {"next_inven_index": int(acct.get("next_inven_index") or 552133984)}
+        self.data["meta"]["fresh"] = bool(acct.get("is_fresh", 1))
+        dirty_raw = account_repo.get_flag(aid, "_dirty") or ""
+        self.data["meta"]["dirty"] = dirty_raw.split(",") if dirty_raw else []
 
     def save(self) -> None:
         with self.lock:
             acct = self._account()
-            payload = dict(self.data["sections"])
-            payload["user"] = self.data["user"]
-            payload["progress"] = self.data["progress"]
-            payload["counters"] = self.data["counters"]
-            repo.save_sections(acct["id"], payload)
+            aid = int(acct["id"])
+            if self.data["sections"]:
+                repo.save_sections(aid, dict(self.data["sections"]))
             dirty = self.data["meta"].get("dirty") or []
-            repo.set_flag(acct["id"], "_dirty", ",".join(dirty))
+            account_repo.set_flag(aid, "_dirty", ",".join(dirty))
 
-    def save_atomic(self, *, reward_kind: str | None = None,
-                    reward_ref: int | None = None) -> bool:
-        """一次事务保存全部状态；可选同时占用一条发奖记录。
-
-        返回 reward_log 是否本次首次占用。用于「进度 + 奖励」必须同生共死的场景
-        （任务通关、卡带首入），避免出现"任务已清但奖励没发"的坏档。
-        """
+    def save_atomic(self, *, reward_kind: str | None = None, reward_ref: int | None = None) -> bool:
         with self.lock:
             acct = self._account()
-            payload = dict(self.data["sections"])
-            payload["user"] = self.data["user"]
-            payload["progress"] = self.data["progress"]
-            payload["counters"] = self.data["counters"]
             dirty = self.data["meta"].get("dirty") or []
-            return repo.save_sections_atomic(acct["id"], payload, ",".join(dirty),
-                                             reward_kind, reward_ref)
+            return repo.save_sections_atomic(
+                int(acct["id"]), dict(self.data["sections"]), ",".join(dirty), reward_kind, reward_ref
+            )
 
     def reset_data(self) -> None:
-        """清空当前账号的全部衍生数据（fresh 重开）。"""
         with self.lock:
-            repo.delete_account_data(self.account_id)
-            self.data = {"meta": {"version": 2, "seeded": False, "dirty": []},
-                         "user": {}, "sections": {}, "progress": {},
-                         "counters": {"next_inven_index": 0}}
+            account_repo.clear_account_data(self.account_id)
+            self.data = {
+                "meta": {"version": 2, "seeded": False, "dirty": []},
+                "user": {},
+                "sections": {},
+                "progress": {},
+                "counters": {"next_inven_index": 552133984},
+            }
 
     def reload(self) -> None:
         self.account = {}
         self.load()
 
-    # ---------------------------------------------------------------- 播种
     def _template_obj(self, endpoint: str, msg: str) -> dict | None:
         path = os.path.join(TEMPLATES, endpoint + ".bin")
         if not os.path.exists(path):
@@ -158,32 +156,26 @@ class PlayerState:
 
     def seed(self, login_obj: dict | None = None) -> None:
         with self.lock:
-            acct = self._account()
+            self._account()
             changed = False
             for ep, msg in SECTIONS.items():
+                if ep in (
+                    "CharInfo", "CostumeInfo", "ItemInfo", "EquipInfo", "DeckInfo",
+                    "FieldDeckInfo", "PackInfo", "QuestMaxClearInfo", "PackInGameInfo",
+                    "TutorialInfo", "UserContentsInfo", "MailInfo", "MissionInfo",
+                ):
+                    continue
                 if ep in self.data["sections"]:
                     continue
                 obj = self._template_obj(ep, msg)
                 if obj is not None:
                     self.data["sections"][ep] = obj
                     changed = True
-            if not self.data["user"]:
-                info = ((login_obj or {}).get("UserInfo") or {})
-                self.data["user"] = {k: v for k, v in info.items()
-                                     if k not in ("OwnerIndex", "UserId", "UserKey",
-                                                  "LoginDate", "JoinTime")}
-                changed = True
-            if not self.data["counters"].get("next_inven_index"):
-                chars = (self.data["sections"].get("CharInfo") or {}).get("CharInfo") or []
-                max_idx = max([int(c.get("InvenIndex", 0)) for c in chars] or [0])
-                self.data["counters"]["next_inven_index"] = max_idx + 1
-                changed = True
             self.data["meta"]["seeded"] = True
             self.data["meta"].setdefault("dirty", [])
             if changed:
                 self.save()
 
-    # ---------------------------------------------------------------- 访问
     def section(self, endpoint: str, deep: bool = True) -> dict:
         obj = self.data["sections"].get(endpoint) or {}
         if not obj:
@@ -206,7 +198,6 @@ class PlayerState:
             return None
 
     def mark_dirty(self, *endpoints: str, save: bool = True) -> None:
-        """标记这些分节已被定制。save=False 时只改内存，由调用方统一落库。"""
         with self.lock:
             dirty = set(self.data["meta"].get("dirty") or [])
             dirty.update(endpoints)
@@ -228,24 +219,20 @@ class PlayerState:
 
     @property
     def characters(self) -> list:
-        return (self.data["sections"].get("CharInfo") or {}).get("CharInfo") or []
+        return roster_repo.list_chars(self.account_id)
 
     def next_inven_index(self) -> int:
-        with self.lock:
-            n = int(self.data["counters"].get("next_inven_index") or 1)
-            self.data["counters"]["next_inven_index"] = n + 1
-            self.save()
-            return n
+        return account_repo.next_inven_index(self.account_id)
 
-    # ---------------------------------------------------------------- 语义化表
     def flag(self, key: str, default: str | None = None) -> str | None:
-        return repo.get_flag(self.account_id, key, default)
+        return account_repo.get_flag(self.account_id, key, default)
 
     def set_flag(self, key: str, value: str = "1") -> None:
-        repo.set_flag(self.account_id, key, value)
+        account_repo.set_flag(self.account_id, key, value)
 
     def grant_once(self, kind: str, ref_id: int) -> bool:
-        return repo.grant_once(self.account_id, kind, ref_id)
+        from store.repos import economy_repo
+        return economy_repo.grant_once(self.account_id, kind, ref_id)
 
 
 player = PlayerState()

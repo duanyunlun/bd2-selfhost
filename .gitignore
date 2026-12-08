@@ -14,7 +14,8 @@ server/state/*
 server/__pycache__/
 server/**/__pycache__/
 server/_snapshots/
-server/gamedata/
+server/gamedata/*
+!server/gamedata/__init__.py
 
 # ---- 客户端临时/产物 ----
 client/scratch/

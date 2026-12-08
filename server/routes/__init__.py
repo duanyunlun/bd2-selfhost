@@ -14,6 +14,7 @@ class Request:
     body: bytes
     session_token: str | None = None
     user: dict | None = None
+    ctx: object | None = None
 
     def header(self, name: str, default: str = "") -> str:
         for k, v in self.headers.items():
@@ -44,5 +45,6 @@ def load_routes() -> dict:
     from . import (auth, batch, char, costume, item, equip, deck, gacha, mail, mission,
                    attendance, user, preset, schedule, achievement, pack, shop,
                    passinfo, tutorial, partner, battle, fielddeck, packgame, packcontent,
-                   mastertitle)  # noqa: F401
+                   mastertitle, craft, events_daily, endgame, social_life, singleplayer_qol, side_fishing_ib, side_life, side_minigames, crud_declarative)  # noqa: F401
+    crud_declarative.register_declarative_routes()
     return ROUTES

@@ -42,36 +42,54 @@ def _stamp() -> str:
 
 # ------------------------------------------------------------------ 摘要
 def summarize(db_path: str) -> dict:
-    """读一份存档，返回可读摘要（也用于校验完整性）。"""
+    """读一份存档，返回可读摘要（同时兼容 v1 section 与 v2 正规表）。"""
     info = {"ok": False, "error": "", "account": None, "sections": 0,
-            "characters": 0, "items": 0, "costumes": 0, "pack": None}
+            "characters": 0, "items": 0, "costumes": 0, "pack": None,
+            "schema_version": 1, "slots": 0}
     if not os.path.exists(db_path):
         info["error"] = "文件不存在"
         return info
     try:
         conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
         conn.row_factory = sqlite3.Row
+        info["slots"] = int(conn.execute("SELECT COUNT(*) FROM account").fetchone()[0])
         row = conn.execute(
             "SELECT * FROM account WHERE id=(SELECT CAST(value AS INTEGER) FROM meta "
             "WHERE key='current_account')").fetchone()
         if row is None:
             row = conn.execute("SELECT * FROM account ORDER BY id LIMIT 1").fetchone()
+        aid = int(row["id"]) if row is not None else 0
+        sv = int(row["schema_version"]) if (row is not None and "schema_version" in row.keys()) else 1
+        info["schema_version"] = sv
         if row is not None:
-            info["account"] = {"owner_index": row["owner_index"],
-                               "user_id": row["user_id"],
-                               "last_play_pack": row["last_play_pack"]}
+            acct_d = {
+                "id": aid,
+                "owner_index": row["owner_index"],
+                "user_id": row["user_id"],
+                "last_play_pack": row["last_play_pack"],
+            }
+            for col in ("slot_name", "slot_tag", "is_protected"):
+                if col in row.keys():
+                    acct_d[col] = bool(row[col]) if col == "is_protected" else row[col]
+            info["account"] = acct_d
             info["pack"] = row["last_play_pack"]
-        info["sections"] = conn.execute("SELECT COUNT(*) FROM section").fetchone()[0]
-        for name, key in (("CharInfo", "characters"), ("ItemInfo", "items"),
-                          ("CostumeInfo", "costumes")):
-            r = conn.execute("SELECT payload FROM section WHERE name=?", (name,)).fetchone()
-            if r:
-                try:
-                    doc = json.loads(r["payload"])
-                    info[key] = len(doc.get(name) or [])
-                except Exception:
-                    pass
-        # 完整性：integrity_check 能发现损坏页
+        info["sections"] = conn.execute("SELECT COUNT(*) FROM section WHERE account_id=?", (aid,)).fetchone()[0] if aid else 0
+
+        tbls = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if sv >= 2 and aid and {"player_char", "player_item", "player_costume"}.issubset(tbls):
+            info["characters"] = int(conn.execute("SELECT COUNT(*) FROM player_char WHERE account_id=?", (aid,)).fetchone()[0])
+            info["items"] = int(conn.execute("SELECT COUNT(*) FROM player_item WHERE account_id=?", (aid,)).fetchone()[0])
+            info["costumes"] = int(conn.execute("SELECT COUNT(*) FROM player_costume WHERE account_id=?", (aid,)).fetchone()[0])
+        else:
+            for name, key in (("CharInfo", "characters"), ("ItemInfo", "items"),
+                              ("CostumeInfo", "costumes")):
+                r = conn.execute("SELECT payload FROM section WHERE account_id=? AND name=?", (aid, name)).fetchone()
+                if r:
+                    try:
+                        doc = json.loads(r["payload"])
+                        info[key] = len(doc.get(name) or [])
+                    except Exception:
+                        pass
         chk = conn.execute("PRAGMA integrity_check").fetchone()[0]
         info["ok"] = (chk == "ok")
         info["error"] = "" if chk == "ok" else chk
