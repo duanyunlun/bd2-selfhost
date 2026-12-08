@@ -15,15 +15,17 @@ param(
   [Parameter(Mandatory = $true)]
   [ValidateSet('private', 'official')]
   [string]$Mode,
-  [string]$GameDir = 'D:\Neowiz\Browndust2\BrownDust2_10000002',
+  [string]$GameDir = '',
   [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
 
-$Root = 'D:\BD2SelfHost'
-$src  = Join-Path $Root 'client\plugins'
-$dst  = Join-Path $GameDir 'BepInEx\plugins'
-$off  = Join-Path $Root "backups\plugins-off\$Mode-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+. (Join-Path $PSScriptRoot 'env_config.ps1')
+$Root    = Get-BD2Root
+$GameDir = Get-BD2GameDir -Explicit $GameDir
+$src     = Join-Path $Root 'client\plugins'
+$dst     = Join-Path $GameDir 'BepInEx\plugins'
+$off     = Join-Path $Root "backups\plugins-off\$Mode-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 
 # 每个模式允许存在的插件
 $sets = @{
@@ -81,6 +83,32 @@ foreach ($n in $want) {
     if (-not $DryRun) {
       New-Item -ItemType Directory -Force -Path (Split-Path $dllDst -Parent) | Out-Null
       Copy-Item $dllSrc $dllDst -Force
+    }
+  }
+}
+
+# ---------- 2.5) 确保自建服 CacheRedirect 指向当前根目录 ----------
+if (($Mode -eq 'private') -and (-not $DryRun)) {
+  $cfgDir = Join-Path $GameDir 'BepInEx\config'
+  $cfgFile = Join-Path $cfgDir 'bd2.cacheredirect.cfg'
+  $cacheTarget = Join-Path $Root 'client\state\private\BundleCache'
+  if (-not (Test-Path $cfgDir)) { New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null }
+  if (-not (Test-Path $cfgFile)) {
+    $cfgText = "[General]`r`nEnabled = true`r`nCacheDir = $cacheTarget`r`n"
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($cfgFile, $cfgText, $utf8NoBom)
+  } else {
+    $lines = @(Get-Content $cfgFile -Encoding UTF8)
+    $updated = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+      if ($lines[$i] -match '^\s*CacheDir\s*=') {
+        $lines[$i] = "CacheDir = $cacheTarget"
+        $updated = $true
+      }
+    }
+    if ($updated) {
+      $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+      [System.IO.File]::WriteAllText($cfgFile, ($lines -join "`r`n") + "`r`n", $utf8NoBom)
     }
   }
 }

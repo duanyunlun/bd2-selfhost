@@ -1,4 +1,4 @@
-# 一键还原到官方原版客户端
+﻿# 一键还原到官方原版客户端
 #
 #   pwsh client\restore_original.ps1            # 校验 + 还原
 #   pwsh client\restore_original.ps1 -Verify    # 只校验，不改动
@@ -14,16 +14,18 @@
 #   DLL 还原成原版不影响 BD2Trace：BepInEx 是进程级注入，插件在运行时 patch。
 param(
   [switch]$Verify,
-  [switch]$KeepTrace      # 保留 BepInEx 注入 + 仅 BD2Trace（官服抓包用）
+  [switch]$KeepTrace,      # 保留 BepInEx 注入 + 仅 BD2Trace（官服抓包用）
+  [string]$GameDir = ''
 )
 $ErrorActionPreference = 'Stop'
 
-$Root     = 'D:\BD2SelfHost'
-$Manifest = Join-Path $Root 'client\manifest.json'
-$m        = Get-Content $Manifest -Raw -Encoding UTF8 | ConvertFrom-Json
-$game     = $m.game_dir
-$backup   = $m.backup_dir
-$stamp    = Get-Date -Format 'yyyyMMdd-HHmmss'
+. (Join-Path $PSScriptRoot 'env_config.ps1')
+$Root       = Get-BD2Root
+$Manifest   = Join-Path $Root 'client\manifest.json'
+$m          = Get-Content $Manifest -Raw -Encoding UTF8 | ConvertFrom-Json
+$game       = Get-BD2GameDir -Explicit $GameDir
+$backup     = Join-Path $Root 'backups\original-managed'
+$stamp      = Get-Date -Format 'yyyyMMdd-HHmmss'
 $quarantine = Join-Path $Root "backups\quarantine-$stamp"
 
 function HashOf($p) { (Get-FileHash $p -Algorithm SHA256).Hash.ToUpper() }

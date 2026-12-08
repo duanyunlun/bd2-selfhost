@@ -65,10 +65,48 @@ PRIVATE_STATE = os.path.join(ROOT_DIR, "client", "state", "private")
 PRIVATE_PROFILE_REG = os.path.join(ROOT_DIR, "client", "profiles", "private", "playerprefs.reg")
 LL_GAME_DIR = os.path.join(os.path.expanduser("~"), "AppData", "LocalLow", "Gamfs", "BrownDust II")
 UNITY_PREFS_REG_PATH = r"Software\Gamfs\BrownDust II"
-GAME_DLL = r"D:\Neowiz\Browndust2\BrownDust2_10000002\BrownDust II_Data\Managed\Assembly-CSharp.dll"
-TRACE_ROOT = r"D:\Neowiz\Browndust2\BrownDust2_10000002\BepInEx\plugins\BD2Trace\traffic"
-OFFICIAL_BUNDLE_CACHE = r"D:\Gamfs_BrownDust II"
-CDN_ROOT = r"D:\BD2CDN"
+def _resolve_game_dir() -> str:
+    env_dir = (os.environ.get("BD2_GAME_DIR") or "").strip()
+    if env_dir and os.path.isdir(env_dir):
+        return env_dir
+    cfg_path = os.path.join(ROOT_DIR, "launcher", "config.json")
+    if os.path.isfile(cfg_path):
+        try:
+            with open(cfg_path, encoding="utf-8") as f:
+                gd = str((json.load(f) or {}).get("game_dir") or "").strip()
+            if gd and os.path.isdir(gd):
+                return gd
+        except Exception:
+            pass
+    if os.path.isfile(MANIFEST_JSON):
+        try:
+            with open(MANIFEST_JSON, encoding="utf-8") as f:
+                gd = str((json.load(f) or {}).get("game_dir") or "").strip()
+            if gd and os.path.isdir(gd):
+                return gd
+        except Exception:
+            pass
+    return r"D:\Neowiz\Browndust2\BrownDust2_10000002"
+
+
+def _resolve_cdn_root() -> str:
+    if os.path.isfile(SERVER_JSON):
+        try:
+            with open(SERVER_JSON, encoding="utf-8") as f:
+                rd = str(((json.load(f) or {}).get("cdn") or {}).get("root_dir") or "").strip()
+            if rd:
+                return rd
+        except Exception:
+            pass
+    return r"D:\BD2CDN"
+
+
+GAME_DIR = _resolve_game_dir()
+GAME_DLL = os.path.join(GAME_DIR, "BrownDust II_Data", "Managed", "Assembly-CSharp.dll")
+TRACE_ROOT = os.path.join(GAME_DIR, "BepInEx", "plugins", "BD2Trace", "traffic")
+_drive_cache = os.path.join(os.path.splitdrive(GAME_DIR)[0] + os.sep, "Gamfs_BrownDust II") if os.path.splitdrive(GAME_DIR)[0] else r"D:\Gamfs_BrownDust II"
+OFFICIAL_BUNDLE_CACHE = _drive_cache if os.path.isdir(_drive_cache) else r"D:\Gamfs_BrownDust II"
+CDN_ROOT = _resolve_cdn_root()
 PRIVATE_BUNDLE_CACHE = os.path.join(PRIVATE_STATE, "BundleCache")
 ANALYSIS_DB_DIR = os.path.join(ROOT_DIR, "analysis", "db")
 ANALYSIS_EXPORT_DIR = os.path.join(ROOT_DIR, "analysis", "export")
@@ -1005,9 +1043,10 @@ def _sync_private_client_state(
 def _restart_server_if_running() -> None:
     if not os.path.isfile(SERVER_CTRL_PS1):
         return
+    ps_exe = shutil.which("pwsh") or shutil.which("powershell") or "powershell"
     try:
         r = subprocess.run(
-            ["pwsh", "-NoProfile", "-File", SERVER_CTRL_PS1, "-Action", "status"],
+            [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", SERVER_CTRL_PS1, "-Action", "status"],
             capture_output=True, text=True, timeout=15,
         )
         if "端口 443 -> PID=" not in (r.stdout or ""):
@@ -1015,7 +1054,7 @@ def _restart_server_if_running() -> None:
             return
         print("[Sync] 检测到自建服务端正在运行，正在重启以加载新配置/数据表...")
         subprocess.run(
-            ["pwsh", "-NoProfile", "-File", SERVER_CTRL_PS1, "-Action", "restart"],
+            [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", SERVER_CTRL_PS1, "-Action", "restart"],
             check=True, timeout=45,
         )
     except Exception as e:

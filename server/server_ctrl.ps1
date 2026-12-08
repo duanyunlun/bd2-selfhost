@@ -19,6 +19,14 @@ $StdOut = Join-Path $LogDir 'stdout443.log'
 $StdErr = Join-Path $LogDir 'stderr443.log'
 
 function Get-PythonPath {
+  $envCfg = Join-Path (Split-Path -Parent $ServerDir) 'client\env_config.ps1'
+  if (Test-Path $envCfg) {
+    try {
+      . $envCfg
+      $resolved = Get-BD2PythonExe
+      if ($resolved) { return $resolved }
+    } catch { }
+  }
   $cand = Join-Path $env:USERPROFILE '.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
   if (Test-Path $cand) { return $cand }
   return 'python'
@@ -30,13 +38,30 @@ function Get-ServerProcs {
 }
 
 function Stop-Bd2Server {
-  $procs = Get-ServerProcs
-  if ($procs.Count -eq 0) {
+  $targetPids = @()
+  foreach ($p in (Get-ServerProcs)) {
+    $targetPids += [int]$p.ProcessId
+  }
+  foreach ($port in @(443, 8899)) {
+    $conns = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue
+    foreach ($c in $conns) {
+      $owner = [int]$c.OwningProcess
+      if ($owner -gt 0 -and ($targetPids -notcontains $owner)) {
+        $proc = Get-Process -Id $owner -ErrorAction SilentlyContinue
+        if ($proc -and $proc.ProcessName -like 'python*') {
+          $targetPids += $owner
+        }
+      }
+    }
+  }
+  $targetPids = @($targetPids | Sort-Object -Unique)
+
+  if ($targetPids.Count -eq 0) {
     Write-Host '当前没有运行中的 app.py 服务端进程。'
   } else {
-    foreach ($p in $procs) {
-      Write-Host ("正在停止服务端 PID={0}..." -f $p.ProcessId)
-      Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+    foreach ($tpid in $targetPids) {
+      Write-Host ("正在停止服务端 PID={0}..." -f $tpid)
+      Stop-Process -Id $tpid -Force -ErrorAction SilentlyContinue
     }
     for ($i = 0; $i -lt 20; $i++) {
       $l443 = Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue

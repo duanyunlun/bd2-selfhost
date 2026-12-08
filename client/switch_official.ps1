@@ -12,10 +12,13 @@
 #
 # 注意：完全不改系统代理设置（Hiddify 由你自己控制）
 param(
-  [string]$GameDir = 'D:\Neowiz\Browndust2\BrownDust2_10000002'
+  [string]$GameDir = ''
 )
 $ErrorActionPreference = 'Stop'
-$Root = 'D:\BD2SelfHost'
+. (Join-Path $PSScriptRoot 'env_config.ps1')
+$Root    = Get-BD2Root
+$PsExe   = Get-BD2PsExe
+$GameDir = Get-BD2GameDir -Explicit $GameDir
 . (Join-Path $Root 'client\profile_lib.ps1')
 
 Stop-Game
@@ -32,16 +35,16 @@ if ($crossing) {
   Write-Host '=== 1) 已经是官服，跳过保存（不覆盖自建服档）==='
 }
 
-Write-Host '=== 1.5) 完整性: 确保 D:\Neowiz 为 Medium（避免低完整性写不进 D:\Gamfs_BrownDust II 缓存卡黑屏）==='
-& pwsh -NoProfile -File (Join-Path $Root 'client\fix_integrity.ps1') -Mode official 2>&1 |
+Write-Host '=== 1.5) 完整性: 确保游戏目录为 Medium（避免低完整性写不进官服缓存卡黑屏）==='
+& $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\fix_integrity.ps1') -Mode official -GameDir $GameDir 2>&1 |
   ForEach-Object { "  $_" }
 
 Write-Host '=== 2) 还原官方原版客户端 ==='
-& pwsh -NoProfile -File (Join-Path $Root 'client\restore_original.ps1') -KeepTrace 2>&1 |
+& $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\restore_original.ps1') -KeepTrace -GameDir $GameDir 2>&1 |
   Select-Object -Last 8 | ForEach-Object { "  $_" }
 
 Write-Host '=== 2.5) 插件集合: 只留 BD2Trace（官服抓包，不劫持域名）==='
-& pwsh -NoProfile -File (Join-Path $Root 'client\deploy_plugins.ps1') -Mode official 2>&1 |
+& $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\deploy_plugins.ps1') -Mode official -GameDir $GameDir 2>&1 |
   ForEach-Object { "  $_" }
 
 if ($crossing) {

@@ -1,0 +1,1615 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+[assembly: AssemblyTitle("棕色尘埃2 启动器")]
+[assembly: AssemblyDescription("棕色尘埃2 官服 / 单机自建服 一键切换与管理启动器")]
+[assembly: AssemblyVersion("1.0.0.0")]
+
+namespace BD2Launcher
+{
+    internal static class Palette
+    {
+        public static readonly SolidColorBrush BgWindow    = Freeze(Color.FromRgb(11, 17, 32));
+        public static readonly SolidColorBrush BgHeader    = Freeze(Color.FromRgb(15, 23, 42));
+        public static readonly SolidColorBrush BgCard      = Freeze(Color.FromRgb(22, 32, 51));
+        public static readonly SolidColorBrush BgCardInner = Freeze(Color.FromRgb(30, 41, 59));
+        public static readonly SolidColorBrush BgLog       = Freeze(Color.FromRgb(9, 13, 24));
+        public static readonly SolidColorBrush BorderSub   = Freeze(Color.FromRgb(51, 65, 85));
+        public static readonly SolidColorBrush TextMain    = Freeze(Color.FromRgb(241, 245, 249));
+        public static readonly SolidColorBrush TextMuted   = Freeze(Color.FromRgb(148, 163, 184));
+        public static readonly SolidColorBrush TextDim     = Freeze(Color.FromRgb(100, 116, 139));
+
+        public static readonly SolidColorBrush Emerald     = Freeze(Color.FromRgb(16, 185, 129));
+        public static readonly SolidColorBrush EmeraldDark = Freeze(Color.FromRgb(6, 78, 59));
+        public static readonly SolidColorBrush Sky         = Freeze(Color.FromRgb(56, 189, 248));
+        public static readonly SolidColorBrush SkyDark     = Freeze(Color.FromRgb(12, 74, 110));
+        public static readonly SolidColorBrush Violet      = Freeze(Color.FromRgb(167, 139, 250));
+        public static readonly SolidColorBrush VioletDark  = Freeze(Color.FromRgb(76, 29, 149));
+        public static readonly SolidColorBrush Amber       = Freeze(Color.FromRgb(245, 158, 11));
+        public static readonly SolidColorBrush AmberDark   = Freeze(Color.FromRgb(120, 53, 15));
+        public static readonly SolidColorBrush Rose        = Freeze(Color.FromRgb(244, 63, 94));
+        public static readonly SolidColorBrush RoseDark    = Freeze(Color.FromRgb(136, 19, 55));
+        public static readonly SolidColorBrush SlateBtn    = Freeze(Color.FromRgb(30, 41, 59));
+
+        private static SolidColorBrush Freeze(Color c)
+        {
+            SolidColorBrush b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+    }
+
+    internal sealed class LauncherEnv
+    {
+        public string RootDir;
+        public string PsExe;
+        public string GameDir;
+        public string PythonExe;
+        public string Mode;
+        public bool AllReady;
+        public bool GameDirOk;
+        public bool OrigBackupExists;
+        public bool PythonOk;
+        public string PythonVersion;
+        public bool CertOk;
+        public bool StateJunctionOk;
+        public string StateTarget;
+        public bool IntegrityOk;
+        public string IntegrityLevel;
+        public bool HostsOk;
+        public bool ServerRunning;
+        public int ServerPid;
+        public bool GameRunning;
+        public bool SkipHotfixSync;
+        public string SummaryLine;
+    }
+
+    internal static class Backend
+    {
+        private static readonly JavaScriptSerializer JsonSer = new JavaScriptSerializer();
+
+        public static string ResolveRootDir()
+        {
+            string exeDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
+            if (File.Exists(Path.Combine(exeDir, "client", "launch.ps1")))
+            {
+                return exeDir;
+            }
+            string parent = Path.GetDirectoryName(exeDir);
+            if (!string.IsNullOrEmpty(parent) && File.Exists(Path.Combine(parent, "client", "launch.ps1")))
+            {
+                return parent;
+            }
+            if (Directory.Exists(@"D:\BD2SelfHost"))
+            {
+                return @"D:\BD2SelfHost";
+            }
+            return exeDir;
+        }
+
+        public static string ResolvePsExe()
+        {
+            string pfPwsh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PowerShell", "7", "pwsh.exe");
+            if (File.Exists(pfPwsh)) return pfPwsh;
+            string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+            string[] parts = pathEnv.Split(';');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string dir = parts[i].Trim();
+                if (dir.Length == 0) continue;
+                try
+                {
+                    string cand = Path.Combine(dir, "pwsh.exe");
+                    if (File.Exists(cand)) return cand;
+                }
+                catch { }
+            }
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
+        }
+
+        public static void LoadLocalConfig(string rootDir, out string gameDir, out string pythonExe, out bool skipSync)
+        {
+            gameDir = "";
+            pythonExe = "";
+            skipSync = false;
+            string cfgPath = Path.Combine(rootDir, "launcher", "config.json");
+            if (!File.Exists(cfgPath)) return;
+            try
+            {
+                string raw = File.ReadAllText(cfgPath, Encoding.UTF8);
+                Dictionary<string, object> d = JsonSer.DeserializeObject(raw) as Dictionary<string, object>;
+                if (d == null) return;
+                if (d.ContainsKey("game_dir") && d["game_dir"] != null) gameDir = Convert.ToString(d["game_dir"]);
+                if (d.ContainsKey("python_exe") && d["python_exe"] != null) pythonExe = Convert.ToString(d["python_exe"]);
+                if (d.ContainsKey("skip_hotfix_sync") && d["skip_hotfix_sync"] != null) skipSync = Convert.ToBoolean(d["skip_hotfix_sync"]);
+            }
+            catch { }
+        }
+
+        public static void SaveLocalConfig(string rootDir, string gameDir, string pythonExe, bool skipSync)
+        {
+            string dir = Path.Combine(rootDir, "launcher");
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            string cfgPath = Path.Combine(dir, "config.json");
+            Dictionary<string, object> d = new Dictionary<string, object>();
+            d["game_dir"] = gameDir ?? "";
+            d["python_exe"] = pythonExe ?? "";
+            d["skip_hotfix_sync"] = skipSync;
+            string json = JsonSer.Serialize(d);
+            File.WriteAllText(cfgPath, json, new UTF8Encoding(false));
+        }
+
+        public static bool IsPortOpen(string host, int port, int timeoutMs)
+        {
+            TcpClient client = null;
+            try
+            {
+                client = new TcpClient();
+                IAsyncResult ar = client.BeginConnect(host, port, null, null);
+                bool ok = ar.AsyncWaitHandle.WaitOne(timeoutMs, false);
+                if (!ok) return false;
+                client.EndConnect(ar);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (client != null) { try { client.Close(); } catch { } }
+            }
+        }
+
+        public static string FetchAdminSummaryLine()
+        {
+            if (!IsPortOpen("127.0.0.1", 8899, 250)) return "";
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:8899/admin/summary");
+                req.Timeout = 1200;
+                req.ReadWriteTimeout = 1200;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream st = resp.GetResponseStream())
+                using (StreamReader sr = new StreamReader(st, Encoding.UTF8))
+                {
+                    string json = sr.ReadToEnd();
+                    Dictionary<string, object> d = JsonSer.DeserializeObject(json) as Dictionary<string, object>;
+                    if (d == null) return "";
+                    Dictionary<string, object> slot = d.ContainsKey("slot") ? d["slot"] as Dictionary<string, object> : null;
+                    Dictionary<string, object> user = d.ContainsKey("user") ? d["user"] as Dictionary<string, object> : null;
+                    Dictionary<string, object> cnt  = d.ContainsKey("counts") ? d["counts"] as Dictionary<string, object> : null;
+                    string sNo = (slot != null && slot.ContainsKey("slot_no")) ? Convert.ToString(slot["slot_no"]) : "?";
+                    string sName = (slot != null && slot.ContainsKey("slot_name")) ? Convert.ToString(slot["slot_name"]) : "默认";
+                    long gold = (user != null && user.ContainsKey("Gold")) ? Convert.ToInt64(user["Gold"]) : 0;
+                    long dia  = (user != null && user.ContainsKey("FreeJewelry")) ? Convert.ToInt64(user["FreeJewelry"]) : 0;
+                    int chars = (cnt != null && cnt.ContainsKey("characters")) ? Convert.ToInt32(cnt["characters"]) : 0;
+                    int csts  = (cnt != null && cnt.ContainsKey("costumes")) ? Convert.ToInt32(cnt["costumes"]) : 0;
+                    return string.Format("当前存档：#{0}「{1}」  ·  金币 {2:N0}  ·  免费钻 {3:N0}  ·  角色 {4} / 服装 {5}", sNo, sName, gold, dia, chars, csts);
+                }
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        private static string EscapeWinArgv(string s)
+        {
+            StringBuilder sb = new StringBuilder("\"");
+            int bs = 0;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (c == '\\')
+                {
+                    bs++;
+                }
+                else if (c == '"')
+                {
+                    sb.Append('\\', bs * 2 + 1);
+                    sb.Append('"');
+                    bs = 0;
+                }
+                else
+                {
+                    if (bs > 0)
+                    {
+                        sb.Append('\\', bs);
+                        bs = 0;
+                    }
+                    sb.Append(c);
+                }
+            }
+            if (bs > 0) sb.Append('\\', bs * 2);
+            sb.Append('"');
+            return sb.ToString();
+        }
+
+        private static string BuildUtf8PsArgs(string scriptPath, string args)
+        {
+            string escapedScript = (scriptPath ?? "").Replace("'", "''");
+            string rawArgs = (args ?? "").Trim();
+            string psCmd =
+                "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; " +
+                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " +
+                "$OutputEncoding = [System.Text.Encoding]::UTF8; " +
+                "$global:LASTEXITCODE = 0; " +
+                "try { & '" + escapedScript + "'" + (rawArgs.Length > 0 ? (" " + rawArgs) : "") +
+                "; if (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 } }; " +
+                "if ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 0 } } " +
+                "catch { [Console]::Error.WriteLine($_.ToString()); exit 1 }";
+            return "-NoProfile -ExecutionPolicy Bypass -Command " + EscapeWinArgv(psCmd);
+        }
+
+        public static int RunPsCapture(string psExe, string scriptPath, string args, out string stdout, out string stderr)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = psExe;
+            psi.Arguments = BuildUtf8PsArgs(scriptPath, args);
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.StandardOutputEncoding = Encoding.UTF8;
+            psi.StandardErrorEncoding = Encoding.UTF8;
+            psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+            psi.EnvironmentVariables["PYTHONUTF8"] = "1";
+
+            StringBuilder outSb = new StringBuilder();
+            StringBuilder errSb = new StringBuilder();
+            using (Process proc = new Process())
+            {
+                proc.StartInfo = psi;
+                proc.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null) outSb.AppendLine(e.Data);
+                };
+                proc.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null) errSb.AppendLine(e.Data);
+                };
+                proc.Start();
+                proc.BeginOutputReadLine();
+                proc.BeginErrorReadLine();
+                proc.WaitForExit();
+                stdout = outSb.ToString();
+                stderr = errSb.ToString();
+                return proc.ExitCode;
+            }
+        }
+
+        public static int RunPsStreaming(string psExe, string scriptPath, string args, string workDir, Action<string> onLine)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = psExe;
+            psi.Arguments = BuildUtf8PsArgs(scriptPath, args);
+            psi.WorkingDirectory = workDir;
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.StandardOutputEncoding = Encoding.UTF8;
+            psi.StandardErrorEncoding = Encoding.UTF8;
+            psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+            psi.EnvironmentVariables["PYTHONUTF8"] = "1";
+
+            using (Process proc = new Process())
+            {
+                proc.StartInfo = psi;
+                proc.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null && onLine != null) onLine(e.Data);
+                };
+                proc.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null && onLine != null) onLine("[ERR] " + e.Data);
+                };
+                proc.Start();
+                proc.BeginOutputReadLine();
+                proc.BeginErrorReadLine();
+                proc.WaitForExit();
+                return proc.ExitCode;
+            }
+        }
+
+        public static LauncherEnv QueryEnv(string rootDir, string psExe)
+        {
+            LauncherEnv env = new LauncherEnv();
+            env.RootDir = rootDir;
+            env.PsExe = psExe;
+            string cfgGd, cfgPy;
+            bool skipSync;
+            LoadLocalConfig(rootDir, out cfgGd, out cfgPy, out skipSync);
+            env.SkipHotfixSync = skipSync;
+            env.GameDir = cfgGd;
+            env.PythonExe = cfgPy;
+
+            string setupScript = Path.Combine(rootDir, "launcher", "setup_env.ps1");
+            if (File.Exists(setupScript))
+            {
+                string extraArgs = "-Action check";
+                if (!string.IsNullOrEmpty(cfgGd)) extraArgs += string.Format(" -GameDir \"{0}\"", cfgGd);
+                if (!string.IsNullOrEmpty(cfgPy)) extraArgs += string.Format(" -PythonExe \"{0}\"", cfgPy);
+
+                string stdout, stderr;
+                int code = RunPsCapture(psExe, setupScript, extraArgs, out stdout, out stderr);
+                if (code == 0 && !string.IsNullOrEmpty(stdout))
+                {
+                    int braceIdx = stdout.IndexOf('{');
+                    string jsonText = braceIdx >= 0 ? stdout.Substring(braceIdx) : stdout;
+                    try
+                    {
+                        Dictionary<string, object> d = JsonSer.DeserializeObject(jsonText) as Dictionary<string, object>;
+                        if (d != null)
+                        {
+                            env.AllReady = d.ContainsKey("all_ready") && Convert.ToBoolean(d["all_ready"]);
+                            env.Mode = d.ContainsKey("mode") ? Convert.ToString(d["mode"]) : "unknown";
+
+                            Dictionary<string, object> gd = d.ContainsKey("game_dir") ? d["game_dir"] as Dictionary<string, object> : null;
+                            if (gd != null)
+                            {
+                                env.GameDir = Convert.ToString(gd["path"]);
+                                env.GameDirOk = Convert.ToBoolean(gd["ok"]);
+                                env.OrigBackupExists = gd.ContainsKey("orig_backup_exists") && Convert.ToBoolean(gd["orig_backup_exists"]);
+                            }
+                            Dictionary<string, object> py = d.ContainsKey("python") ? d["python"] as Dictionary<string, object> : null;
+                            if (py != null)
+                            {
+                                env.PythonExe = Convert.ToString(py["path"]);
+                                env.PythonOk = Convert.ToBoolean(py["ok"]);
+                                env.PythonVersion = py.ContainsKey("version") ? Convert.ToString(py["version"]) : "";
+                            }
+                            Dictionary<string, object> ct = d.ContainsKey("cert") ? d["cert"] as Dictionary<string, object> : null;
+                            if (ct != null) env.CertOk = Convert.ToBoolean(ct["ok"]);
+
+                            Dictionary<string, object> sj = d.ContainsKey("state_junction") ? d["state_junction"] as Dictionary<string, object> : null;
+                            if (sj != null)
+                            {
+                                env.StateJunctionOk = Convert.ToBoolean(sj["ok"]);
+                                env.StateTarget = sj.ContainsKey("target") ? Convert.ToString(sj["target"]) : "";
+                            }
+                            Dictionary<string, object> ig = d.ContainsKey("integrity") ? d["integrity"] as Dictionary<string, object> : null;
+                            if (ig != null)
+                            {
+                                env.IntegrityOk = Convert.ToBoolean(ig["ok"]);
+                                env.IntegrityLevel = ig.ContainsKey("level") ? Convert.ToString(ig["level"]) : "";
+                            }
+                            Dictionary<string, object> hs = d.ContainsKey("hosts") ? d["hosts"] as Dictionary<string, object> : null;
+                            if (hs != null) env.HostsOk = Convert.ToBoolean(hs["ok"]);
+
+                            Dictionary<string, object> sr = d.ContainsKey("server") ? d["server"] as Dictionary<string, object> : null;
+                            if (sr != null)
+                            {
+                                env.ServerRunning = Convert.ToBoolean(sr["running"]);
+                                env.ServerPid = sr.ContainsKey("pid") ? Convert.ToInt32(sr["pid"]) : 0;
+                            }
+                            Dictionary<string, object> gm = d.ContainsKey("game") ? d["game"] as Dictionary<string, object> : null;
+                            if (gm != null) env.GameRunning = Convert.ToBoolean(gm["running"]);
+                        }
+                    }
+                    catch { }
+                }
+            }
+            if (env.ServerRunning)
+            {
+                env.SummaryLine = FetchAdminSummaryLine();
+            }
+            return env;
+        }
+    }
+
+    internal sealed class SettingsWindow : Window
+    {
+        private readonly string _rootDir;
+        private readonly string _psExe;
+        private readonly Action<string> _appendLog;
+        private readonly Action _onRefreshParent;
+
+        private TextBox _txtGameDir;
+        private TextBox _txtPython;
+        private CheckBox _chkSync;
+        private StackPanel _checksPanel;
+        private Button _btnInit;
+        private Button _btnSave;
+        private TextBlock _lblStatus;
+
+        public SettingsWindow(Window owner, string rootDir, string psExe, LauncherEnv curEnv, Action<string> appendLog, Action onRefreshParent)
+        {
+            _rootDir = rootDir;
+            _psExe = psExe;
+            _appendLog = appendLog;
+            _onRefreshParent = onRefreshParent;
+
+            Title = "环境自检与路径设置";
+            Owner = owner;
+            Width = 650;
+            Height = 560;
+            ResizeMode = ResizeMode.NoResize;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = Palette.BgWindow;
+            FontFamily = new FontFamily("Microsoft YaHei UI");
+            Foreground = Palette.TextMain;
+
+            BuildUi(curEnv);
+            RenderChecks(curEnv);
+        }
+
+        private void BuildUi(LauncherEnv env)
+        {
+            Grid root = new Grid();
+            root.Margin = new Thickness(20);
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            // Header
+            StackPanel head = new StackPanel();
+            head.Margin = new Thickness(0, 0, 0, 14);
+            TextBlock h1 = new TextBlock { Text = "环境自检与目录配置", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = Palette.TextMain };
+            TextBlock h2 = new TextBlock { Text = "朋友首次运行只需要点「一键初始化 / 修复环境」，其余会自动检测。", FontSize = 12, Foreground = Palette.TextMuted, Margin = new Thickness(0, 4, 0, 0) };
+            head.Children.Add(h1);
+            head.Children.Add(h2);
+            Grid.SetRow(head, 0);
+            root.Children.Add(head);
+
+            // Paths Card
+            Border pathCard = new Border();
+            pathCard.Background = Palette.BgCard;
+            pathCard.BorderBrush = Palette.BorderSub;
+            pathCard.BorderThickness = new Thickness(1);
+            pathCard.CornerRadius = new CornerRadius(10);
+            pathCard.Padding = new Thickness(14);
+            pathCard.Margin = new Thickness(0, 0, 0, 14);
+
+            StackPanel pathStack = new StackPanel();
+            pathStack.Children.Add(MakeFieldLabel("游戏安装目录（含 BrownDust II.exe）"));
+            Grid gRow = new Grid();
+            gRow.Margin = new Thickness(0, 4, 0, 10);
+            gRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            gRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _txtGameDir = MakeTextBox(env != null ? env.GameDir : "");
+            Button btnBrowseGame = MakeSmallBtn("浏览...", Palette.SlateBtn);
+            btnBrowseGame.Margin = new Thickness(8, 0, 0, 0);
+            btnBrowseGame.Click += delegate
+            {
+                using (System.Windows.Forms.FolderBrowserDialog dlg = new System.Windows.Forms.FolderBrowserDialog())
+                {
+                    dlg.Description = "选择包含 BrownDust II.exe 的游戏目录";
+                    if (Directory.Exists(_txtGameDir.Text)) dlg.SelectedPath = _txtGameDir.Text;
+                    if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                    {
+                        _txtGameDir.Text = dlg.SelectedPath;
+                    }
+                }
+            };
+            Grid.SetColumn(_txtGameDir, 0);
+            Grid.SetColumn(btnBrowseGame, 1);
+            gRow.Children.Add(_txtGameDir);
+            gRow.Children.Add(btnBrowseGame);
+            pathStack.Children.Add(gRow);
+
+            pathStack.Children.Add(MakeFieldLabel("Python 3.10+ 运行时（留空自动查找）"));
+            Grid pRow = new Grid();
+            pRow.Margin = new Thickness(0, 4, 0, 10);
+            pRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            pRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _txtPython = MakeTextBox(env != null ? env.PythonExe : "");
+            Button btnBrowsePy = MakeSmallBtn("浏览...", Palette.SlateBtn);
+            btnBrowsePy.Margin = new Thickness(8, 0, 0, 0);
+            btnBrowsePy.Click += delegate
+            {
+                Microsoft.Win32.OpenFileDialog dlg = new Microsoft.Win32.OpenFileDialog();
+                dlg.Filter = "python.exe|python.exe|所有文件|*.*";
+                if (dlg.ShowDialog(this) == true)
+                {
+                    _txtPython.Text = dlg.FileName;
+                }
+            };
+            Grid.SetColumn(_txtPython, 0);
+            Grid.SetColumn(btnBrowsePy, 1);
+            pRow.Children.Add(_txtPython);
+            pRow.Children.Add(btnBrowsePy);
+            pathStack.Children.Add(pRow);
+
+            _chkSync = new CheckBox();
+            _chkSync.Content = "启动自建服前自动同步官服热更内容（推荐开启）";
+            _chkSync.IsChecked = env == null || !env.SkipHotfixSync;
+            _chkSync.Foreground = Palette.TextMain;
+            _chkSync.FontSize = 12;
+            pathStack.Children.Add(_chkSync);
+
+            pathCard.Child = pathStack;
+            Grid.SetRow(pathCard, 1);
+            root.Children.Add(pathCard);
+
+            // Checklist Card
+            Border chkCard = new Border();
+            chkCard.Background = Palette.BgCard;
+            chkCard.BorderBrush = Palette.BorderSub;
+            chkCard.BorderThickness = new Thickness(1);
+            chkCard.CornerRadius = new CornerRadius(10);
+            chkCard.Padding = new Thickness(14);
+            chkCard.Margin = new Thickness(0, 0, 0, 14);
+            ScrollViewer sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            _checksPanel = new StackPanel();
+            sv.Content = _checksPanel;
+            chkCard.Child = sv;
+            Grid.SetRow(chkCard, 2);
+            root.Children.Add(chkCard);
+
+            // Bottom Actions
+            Grid foot = new Grid();
+            foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            _lblStatus = new TextBlock { Text = "", Foreground = Palette.TextMuted, VerticalAlignment = VerticalAlignment.Center, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal };
+
+            Button btnRecheck = MakeSmallBtn("重新检测", Palette.SlateBtn);
+            btnRecheck.Margin = new Thickness(0, 0, 8, 0);
+            btnRecheck.Click += delegate { SaveAndRecheck(); };
+
+            _btnInit = MakeSmallBtn("一键初始化 / 修复环境", Palette.EmeraldDark);
+            _btnInit.BorderBrush = Palette.Emerald;
+            _btnInit.Margin = new Thickness(0, 0, 8, 0);
+            _btnInit.Click += delegate { RunInitAsync(); };
+
+            _btnSave = MakeSmallBtn("保存并关闭", Palette.SkyDark);
+            _btnSave.BorderBrush = Palette.Sky;
+            _btnSave.Click += delegate
+            {
+                SaveConfigOnly();
+                Close();
+            };
+
+            btns.Children.Add(btnRecheck);
+            btns.Children.Add(_btnInit);
+            btns.Children.Add(_btnSave);
+            Grid.SetColumn(_lblStatus, 0);
+            Grid.SetColumn(btns, 1);
+            foot.Children.Add(_lblStatus);
+            foot.Children.Add(btns);
+            Grid.SetRow(foot, 3);
+            root.Children.Add(foot);
+
+            Content = root;
+        }
+
+        private void SaveConfigOnly()
+        {
+            bool skipSync = _chkSync.IsChecked != true;
+            Backend.SaveLocalConfig(_rootDir, _txtGameDir.Text.Trim(), _txtPython.Text.Trim(), skipSync);
+            if (_onRefreshParent != null) _onRefreshParent();
+        }
+
+        private void SaveAndRecheck()
+        {
+            SaveConfigOnly();
+            _lblStatus.Text = "正在检测环境...";
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    RenderChecks(fresh);
+                    _lblStatus.Text = fresh.AllReady ? "所有检查项已就绪。" : "存在待修复项，可点击「一键初始化 / 修复环境」。";
+                    if (_onRefreshParent != null) _onRefreshParent();
+                }));
+            });
+        }
+
+        private void RunInitAsync()
+        {
+            SaveConfigOnly();
+            _btnInit.IsEnabled = false;
+            _btnSave.IsEnabled = false;
+            _lblStatus.Text = "正在初始化环境（如弹出 UAC 提示请点允许）...";
+
+            string gd = _txtGameDir.Text.Trim();
+            string py = _txtPython.Text.Trim();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string setupScript = Path.Combine(_rootDir, "launcher", "setup_env.ps1");
+                string args = string.Format("-Action init -GameDir \"{0}\"", gd);
+                if (!string.IsNullOrEmpty(py)) args += string.Format(" -PythonExe \"{0}\"", py);
+
+                int code = Backend.RunPsStreaming(_psExe, setupScript, args, _rootDir, delegate(string line)
+                {
+                    if (_appendLog != null) _appendLog(line);
+                });
+                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _btnInit.IsEnabled = true;
+                    _btnSave.IsEnabled = true;
+                    RenderChecks(fresh);
+                    if (code == 0 && fresh.AllReady)
+                    {
+                        _lblStatus.Text = "环境初始化完成，全部检查通过！";
+                    }
+                    else if (code == 0)
+                    {
+                        _lblStatus.Text = "初始化已执行，请确认游戏目录与 Python 项状态。";
+                    }
+                    else
+                    {
+                        _lblStatus.Text = "初始化失败（退出码 " + code + "），请查看主窗口运行日志。";
+                    }
+                    if (_onRefreshParent != null) _onRefreshParent();
+                }));
+            });
+        }
+
+        private void RenderChecks(LauncherEnv env)
+        {
+            _checksPanel.Children.Clear();
+            if (env == null) return;
+            AddCheckRow("1. 游戏客户端目录", env.GameDirOk, env.GameDirOk ? env.GameDir : "未找到 BrownDust II.exe");
+            AddCheckRow("2. Python 运行时", env.PythonOk, env.PythonOk ? ("Python " + env.PythonVersion + " (" + Path.GetFileName(env.PythonExe) + ")") : "未找到 Python 3.10+");
+            AddCheckRow("3. 本地 HTTPS 证书", env.CertOk, env.CertOk ? "已加入受信任的根证书" : "尚未导入（点击一键初始化自动安装）");
+            AddCheckRow("4. 双模式存档隔离", env.StateJunctionOk, env.StateJunctionOk ? ("已映射 -> " + env.StateTarget) : "尚未隔离 LocalLow 数据目录");
+            AddCheckRow("5. 游戏目录完整性权限", env.IntegrityOk, "当前级别：" + (string.IsNullOrEmpty(env.IntegrityLevel) ? "未知" : env.IntegrityLevel) + (env.IntegrityOk ? "（正常）" : "（需设为 Medium）"));
+            AddCheckRow("6. hosts 文件纯净度", env.HostsOk, env.HostsOk ? "干净（不劫持官服域名）" : "检测到 bd2.pmang.cloud 本地重定向残留");
+        }
+
+        private void AddCheckRow(string label, bool ok, string detail)
+        {
+            Border row = new Border();
+            row.Background = Palette.BgCardInner;
+            row.CornerRadius = new CornerRadius(6);
+            row.Padding = new Thickness(10, 7, 10, 7);
+            row.Margin = new Thickness(0, 0, 0, 6);
+
+            Grid g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(165) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            TextBlock icon = new TextBlock
+            {
+                Text = ok ? "✓" : "!",
+                Foreground = ok ? Palette.Emerald : Palette.Amber,
+                FontWeight = FontWeights.Bold,
+                FontSize = 14,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            TextBlock lbl = new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, FontSize = 12, Foreground = Palette.TextMain, VerticalAlignment = VerticalAlignment.Center };
+            TextBlock det = new TextBlock { Text = detail, FontSize = 11.5, Foreground = ok ? Palette.TextMuted : Palette.Amber, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            det.ToolTip = detail;
+
+            Grid.SetColumn(icon, 0);
+            Grid.SetColumn(lbl, 1);
+            Grid.SetColumn(det, 2);
+            g.Children.Add(icon);
+            g.Children.Add(lbl);
+            g.Children.Add(det);
+            row.Child = g;
+            _checksPanel.Children.Add(row);
+        }
+
+        private static TextBlock MakeFieldLabel(string text)
+        {
+            return new TextBlock { Text = text, FontSize = 12, Foreground = Palette.TextMuted };
+        }
+
+        private static TextBox MakeTextBox(string val)
+        {
+            TextBox tb = new TextBox();
+            tb.Text = val ?? "";
+            tb.Background = Palette.BgLog;
+            tb.Foreground = Palette.TextMain;
+            tb.BorderBrush = Palette.BorderSub;
+            tb.BorderThickness = new Thickness(1);
+            tb.Padding = new Thickness(8, 6, 8, 6);
+            tb.FontSize = 12;
+            return tb;
+        }
+
+        private static Button MakeSmallBtn(string text, SolidColorBrush bg)
+        {
+            Button b = new Button();
+            b.Content = text;
+            b.Background = bg;
+            b.Foreground = Palette.TextMain;
+            b.BorderBrush = Palette.BorderSub;
+            b.BorderThickness = new Thickness(1);
+            b.Padding = new Thickness(12, 6, 12, 6);
+            b.FontSize = 12;
+            b.Cursor = Cursors.Hand;
+            return b;
+        }
+    }
+
+    internal sealed class MainWindow : Window
+    {
+        private readonly string _rootDir;
+        private readonly string _psExe;
+        private LauncherEnv _env;
+        private bool _busy;
+        private bool _logOpen;
+        private bool _refreshInFlight;
+
+        private TextBlock _pillMode;
+        private Border _pillModeWrap;
+        private TextBlock _pillServer;
+        private Border _pillServerWrap;
+        private TextBlock _pillGame;
+        private Border _pillGameWrap;
+        private TextBlock _lblSummary;
+        private Border _summaryWrap;
+
+        private Button _btnPrivate;
+        private Button _btnOfficial;
+        private Button _btnAdmin;
+        private Button _btnSrvRestart;
+        private Button _btnSrvStop;
+        private Button _btnSettings;
+        private Button _btnShortcut;
+        private Button _btnToggleLog;
+
+        private TextBlock _lblEnvBadge;
+        private ProgressBar _progBar;
+        private TextBlock _lblStatus;
+        private Border _logDrawer;
+        private TextBox _txtLog;
+        private DispatcherTimer _pollTimer;
+
+        public MainWindow()
+        {
+            _rootDir = Backend.ResolveRootDir();
+            _psExe = Backend.ResolvePsExe();
+
+            Title = "棕色尘埃2 · 单机自建服启动器";
+            Width = 820;
+            MinWidth = 760;
+            Height = 470;
+            SizeToContent = SizeToContent.Height;
+            ResizeMode = ResizeMode.CanMinimize;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Background = Palette.BgWindow;
+            FontFamily = new FontFamily("Microsoft YaHei UI");
+            Foreground = Palette.TextMain;
+
+            string icoPath = Path.Combine(_rootDir, "client", "assets", "private.ico");
+            if (File.Exists(icoPath))
+            {
+                try { Icon = BitmapFrame.Create(new Uri(icoPath, UriKind.Absolute)); } catch { }
+            }
+
+            BuildUi();
+
+            Loaded += delegate
+            {
+                AppendLog("启动器已就绪 · 根目录: " + _rootDir);
+                RefreshStatusAsync();
+                _pollTimer = new DispatcherTimer();
+                _pollTimer.Interval = TimeSpan.FromSeconds(3.0);
+                _pollTimer.Tick += delegate
+                {
+                    if (!_busy) RefreshStatusAsync();
+                };
+                _pollTimer.Start();
+            };
+        }
+
+        private void BuildUi()
+        {
+            StackPanel outer = new StackPanel();
+            outer.Margin = new Thickness(24, 20, 24, 18);
+
+            // 1. Header Bar
+            Grid header = new Grid();
+            header.Margin = new Thickness(0, 0, 0, 14);
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            StackPanel brand = new StackPanel();
+            TextBlock title = new TextBlock
+            {
+                Text = "棕色尘埃2 · 启动器",
+                FontSize = 22,
+                FontWeight = FontWeights.Bold,
+                Foreground = Palette.TextMain
+            };
+            TextBlock sub = new TextBlock
+            {
+                Text = "官服 / 单机自建服一键无损切换 · 存档完全隔离",
+                FontSize = 12,
+                Foreground = Palette.TextMuted,
+                Margin = new Thickness(0, 3, 0, 0)
+            };
+            brand.Children.Add(title);
+            brand.Children.Add(sub);
+            Grid.SetColumn(brand, 0);
+            header.Children.Add(brand);
+
+            StackPanel pills = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            _pillModeWrap   = MakePill("模式：检测中...", Palette.BgCardInner, Palette.TextMuted, out _pillMode);
+            _pillServerWrap = MakePill("服务端：检测中...", Palette.BgCardInner, Palette.TextMuted, out _pillServer);
+            _pillGameWrap   = MakePill("游戏：检测中...", Palette.BgCardInner, Palette.TextMuted, out _pillGame);
+            _pillModeWrap.Margin = new Thickness(0, 0, 8, 0);
+            _pillServerWrap.Margin = new Thickness(0, 0, 8, 0);
+            pills.Children.Add(_pillModeWrap);
+            pills.Children.Add(_pillServerWrap);
+            pills.Children.Add(_pillGameWrap);
+            Grid.SetColumn(pills, 1);
+            header.Children.Add(pills);
+            outer.Children.Add(header);
+
+            // 2. Active Save Banner
+            _summaryWrap = new Border();
+            _summaryWrap.Background = Palette.BgCard;
+            _summaryWrap.BorderBrush = Palette.BorderSub;
+            _summaryWrap.BorderThickness = new Thickness(1);
+            _summaryWrap.CornerRadius = new CornerRadius(10);
+            _summaryWrap.Padding = new Thickness(14, 10, 14, 10);
+            _summaryWrap.Margin = new Thickness(0, 0, 0, 16);
+            _lblSummary = new TextBlock
+            {
+                Text = "正在读取本地环境与服务端状态...",
+                FontSize = 12.5,
+                Foreground = Palette.TextMuted,
+                TextWrapping = TextWrapping.Wrap
+            };
+            _summaryWrap.Child = _lblSummary;
+            outer.Children.Add(_summaryWrap);
+
+            // 3. Primary 3 Feature Cards
+            UniformGrid cards = new UniformGrid();
+            cards.Columns = 3;
+            cards.Margin = new Thickness(0, 0, 0, 16);
+
+            _btnPrivate = MakeActionCard(
+                "BtnLaunchPrivate",
+                "自建服单机",
+                "打开自建服客户端",
+                "自动同步热更并启动本地服务端 443，全角色/全卡带/离线畅玩。",
+                "点击启动自建服",
+                Palette.Emerald,
+                Palette.EmeraldDark,
+                new Thickness(0, 0, 7, 0));
+            _btnPrivate.Click += delegate { OnLaunchPrivate(); };
+
+            _btnOfficial = MakeActionCard(
+                "BtnLaunchOfficial",
+                "官方服务器",
+                "打开官服客户端",
+                "自动还原官方原版 DLL 并切回官服存档，安全登录与更新。",
+                "点击启动官服",
+                Palette.Sky,
+                Palette.SkyDark,
+                new Thickness(5, 0, 5, 0));
+            _btnOfficial.Click += delegate { OnLaunchOfficial(); };
+
+            _btnAdmin = MakeActionCard(
+                "BtnOpenAdmin",
+                "Web 管理后台",
+                "服务端管理后台",
+                "未启动服务端时自动拉起并在浏览器打开（存档 / 邮件 / 抽卡 / 活动）。",
+                "打开管理控制台",
+                Palette.Violet,
+                Palette.VioletDark,
+                new Thickness(7, 0, 0, 0));
+            _btnAdmin.Click += delegate { OnOpenAdmin(); };
+
+            cards.Children.Add(_btnPrivate);
+            cards.Children.Add(_btnOfficial);
+            cards.Children.Add(_btnAdmin);
+            outer.Children.Add(cards);
+
+            // 4. Secondary Utility Bar
+            Border utilBar = new Border();
+            utilBar.Background = Palette.BgCard;
+            utilBar.BorderBrush = Palette.BorderSub;
+            utilBar.BorderThickness = new Thickness(1);
+            utilBar.CornerRadius = new CornerRadius(10);
+            utilBar.Padding = new Thickness(10, 8, 10, 8);
+            utilBar.Margin = new Thickness(0, 0, 0, 12);
+
+            Grid utilGrid = new Grid();
+            utilGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            utilGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            StackPanel leftBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            _btnSrvRestart = MakeToolBtn("BtnRestartServer", "启动 / 重启服务端", new Thickness(0, 0, 8, 0));
+            _btnSrvRestart.Click += delegate { OnRestartServer(); };
+
+            _btnSrvStop = MakeToolBtn("BtnStopServer", "停止服务端", new Thickness(0, 0, 8, 0));
+            _btnSrvStop.Click += delegate { OnStopServer(); };
+
+            _btnSettings = MakeToolBtn("BtnSettings", "环境自检与设置", new Thickness(0, 0, 8, 0));
+            _btnSettings.Click += delegate { OnOpenSettings(); };
+
+            _btnShortcut = MakeToolBtn("BtnShortcut", "创建桌面快捷方式", new Thickness(0, 0, 8, 0));
+            _btnShortcut.Click += delegate { OnCreateShortcut(); };
+
+            leftBtns.Children.Add(_btnSrvRestart);
+            leftBtns.Children.Add(_btnSrvStop);
+            leftBtns.Children.Add(_btnSettings);
+            leftBtns.Children.Add(_btnShortcut);
+
+            StackPanel rightSide = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            _lblEnvBadge = new TextBlock { Text = "", FontSize = 11.5, Foreground = Palette.Emerald, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+            _btnToggleLog = MakeToolBtn("BtnToggleLog", "运行日志 ▾", new Thickness(0));
+            _btnToggleLog.Click += delegate { ToggleLogDrawer(!_logOpen); };
+            rightSide.Children.Add(_lblEnvBadge);
+            rightSide.Children.Add(_btnToggleLog);
+
+            Grid.SetColumn(leftBtns, 0);
+            Grid.SetColumn(rightSide, 1);
+            utilGrid.Children.Add(leftBtns);
+            utilGrid.Children.Add(rightSide);
+            utilBar.Child = utilGrid;
+            outer.Children.Add(utilBar);
+
+            // 5. Status & Progress Footer
+            Grid statusRow = new Grid();
+            statusRow.Margin = new Thickness(2, 0, 2, 4);
+            statusRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            statusRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+
+            _lblStatus = new TextBlock { Text = "就绪", FontSize = 12, Foreground = Palette.TextMuted, VerticalAlignment = VerticalAlignment.Center };
+            _progBar = new ProgressBar { Height = 6, Minimum = 0, Maximum = 100, Value = 0, Background = Palette.BgCardInner, Foreground = Palette.Emerald, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(_lblStatus, 0);
+            Grid.SetColumn(_progBar, 1);
+            statusRow.Children.Add(_lblStatus);
+            statusRow.Children.Add(_progBar);
+            outer.Children.Add(statusRow);
+
+            // 6. Collapsible Log Drawer
+            _logDrawer = new Border();
+            _logDrawer.Background = Palette.BgLog;
+            _logDrawer.BorderBrush = Palette.BorderSub;
+            _logDrawer.BorderThickness = new Thickness(1);
+            _logDrawer.CornerRadius = new CornerRadius(8);
+            _logDrawer.Padding = new Thickness(8);
+            _logDrawer.Margin = new Thickness(0, 8, 0, 0);
+            _logDrawer.Visibility = Visibility.Collapsed;
+
+            _txtLog = new TextBox
+            {
+                Height = 165,
+                IsReadOnly = true,
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Background = Brushes.Transparent,
+                Foreground = Palette.TextMuted,
+                BorderThickness = new Thickness(0),
+                FontFamily = new FontFamily("Consolas, Microsoft YaHei UI"),
+                FontSize = 11.5
+            };
+            _logDrawer.Child = _txtLog;
+            outer.Children.Add(_logDrawer);
+
+            Content = outer;
+        }
+
+        private Border MakePill(string initText, SolidColorBrush bg, SolidColorBrush fg, out TextBlock lbl)
+        {
+            Border b = new Border();
+            b.Background = bg;
+            b.BorderBrush = Palette.BorderSub;
+            b.BorderThickness = new Thickness(1);
+            b.CornerRadius = new CornerRadius(12);
+            b.Padding = new Thickness(10, 4, 10, 4);
+            lbl = new TextBlock { Text = initText, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = fg };
+            b.Child = lbl;
+            return b;
+        }
+
+        private Button MakeActionCard(string autoId, string tag, string titleText, string descText, string ctaText, SolidColorBrush accent, SolidColorBrush btnBg, Thickness margin)
+        {
+            Button btn = new Button();
+            AutomationProperties.SetAutomationId(btn, autoId);
+            btn.Margin = margin;
+            btn.Padding = new Thickness(0);
+            btn.Background = Palette.BgCard;
+            btn.BorderBrush = Palette.BorderSub;
+            btn.BorderThickness = new Thickness(1);
+            btn.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            btn.VerticalContentAlignment = VerticalAlignment.Stretch;
+            btn.Cursor = Cursors.Hand;
+
+            // Flat clean template preserving rounded corners & hover glow
+            ControlTemplate tpl = new ControlTemplate(typeof(Button));
+            FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "CardBorder");
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(12));
+            border.SetValue(Border.SnapsToDevicePixelsProperty, true);
+
+            FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Stretch);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Stretch);
+            border.AppendChild(cp);
+            tpl.VisualTree = border;
+
+            Trigger hover = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BorderBrushProperty, accent, "CardBorder"));
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, Palette.BgCardInner, "CardBorder"));
+            tpl.Triggers.Add(hover);
+
+            Trigger disabled = new Trigger { Property = Button.IsEnabledProperty, Value = false };
+            disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.55));
+            tpl.Triggers.Add(disabled);
+
+            btn.Template = tpl;
+
+            Grid inner = new Grid();
+            inner.Margin = new Thickness(16, 14, 16, 14);
+            inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            inner.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            // Top pill + accent stripe
+            StackPanel topRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+            Border stripe = new Border { Width = 4, Height = 16, CornerRadius = new CornerRadius(2), Background = accent, Margin = new Thickness(0, 0, 8, 0) };
+            TextBlock tagLbl = new TextBlock { Text = tag, FontSize = 11.5, FontWeight = FontWeights.Bold, Foreground = accent, VerticalAlignment = VerticalAlignment.Center };
+            topRow.Children.Add(stripe);
+            topRow.Children.Add(tagLbl);
+            Grid.SetRow(topRow, 0);
+            inner.Children.Add(topRow);
+
+            TextBlock h = new TextBlock
+            {
+                Text = titleText,
+                FontSize = 16.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = Palette.TextMain,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            Grid.SetRow(h, 1);
+            inner.Children.Add(h);
+
+            TextBlock d = new TextBlock
+            {
+                Text = descText,
+                FontSize = 12,
+                Foreground = Palette.TextMuted,
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 18,
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+            Grid.SetRow(d, 2);
+            inner.Children.Add(d);
+
+            Border ctaPill = new Border();
+            ctaPill.Background = btnBg;
+            ctaPill.BorderBrush = accent;
+            ctaPill.BorderThickness = new Thickness(1);
+            ctaPill.CornerRadius = new CornerRadius(7);
+            ctaPill.Padding = new Thickness(10, 7, 10, 7);
+            TextBlock ctaTxt = new TextBlock
+            {
+                Text = ctaText,
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Palette.TextMain,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            ctaPill.Child = ctaTxt;
+            Grid.SetRow(ctaPill, 3);
+            inner.Children.Add(ctaPill);
+
+            btn.Content = inner;
+            return btn;
+        }
+
+        private Button MakeToolBtn(string autoId, string text, Thickness margin)
+        {
+            Button btn = new Button();
+            AutomationProperties.SetAutomationId(btn, autoId);
+            btn.Content = text;
+            btn.Margin = margin;
+            btn.Background = Palette.SlateBtn;
+            btn.Foreground = Palette.TextMain;
+            btn.BorderBrush = Palette.BorderSub;
+            btn.BorderThickness = new Thickness(1);
+            btn.Padding = new Thickness(11, 6, 11, 6);
+            btn.FontSize = 12;
+            btn.Cursor = Cursors.Hand;
+
+            ControlTemplate tpl = new ControlTemplate(typeof(Button));
+            FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "ToolBorder");
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.MarginProperty, new TemplateBindingExtension(Button.PaddingProperty));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(cp);
+            tpl.VisualTree = border;
+
+            Trigger hover = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BorderBrushProperty, Palette.Sky, "ToolBorder"));
+            tpl.Triggers.Add(hover);
+
+            Trigger disabled = new Trigger { Property = Button.IsEnabledProperty, Value = false };
+            disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.5));
+            tpl.Triggers.Add(disabled);
+
+            btn.Template = tpl;
+            return btn;
+        }
+
+        private void ToggleLogDrawer(bool open)
+        {
+            _logOpen = open;
+            _logDrawer.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            _btnToggleLog.Content = open ? "运行日志 ▴" : "运行日志 ▾";
+        }
+
+        private void AppendLog(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return;
+            Dispatcher.BeginInvoke(new Action(delegate
+            {
+                string stamp = DateTime.Now.ToString("HH:mm:ss");
+                _txtLog.AppendText(string.Format("[{0}] {1}\r\n", stamp, line));
+                _txtLog.ScrollToEnd();
+            }));
+        }
+
+        private void SetBusy(bool busy, string statusText)
+        {
+            Dispatcher.BeginInvoke(new Action(delegate
+            {
+                _busy = busy;
+                _btnPrivate.IsEnabled = !busy;
+                _btnOfficial.IsEnabled = !busy;
+                _btnAdmin.IsEnabled = !busy;
+                _btnSrvRestart.IsEnabled = !busy;
+                _btnSrvStop.IsEnabled = !busy;
+                _btnSettings.IsEnabled = !busy;
+                _btnShortcut.IsEnabled = !busy;
+                if (statusText != null) _lblStatus.Text = statusText;
+                _progBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+                _progBar.IsIndeterminate = busy;
+            }));
+        }
+
+        private void RefreshStatusAsync()
+        {
+            if (_refreshInFlight) return;
+            _refreshInFlight = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                LauncherEnv env = null;
+                try { env = Backend.QueryEnv(_rootDir, _psExe); }
+                catch { }
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _refreshInFlight = false;
+                    if (env != null)
+                    {
+                        _env = env;
+                        ApplyEnvToUi(env);
+                    }
+                }));
+            });
+        }
+
+        private void ApplyEnvToUi(LauncherEnv env)
+        {
+            if (env.Mode == "private")
+            {
+                _pillMode.Text = "模式：自建服";
+                _pillMode.Foreground = Palette.Emerald;
+                _pillModeWrap.Background = Palette.EmeraldDark;
+                _pillModeWrap.BorderBrush = Palette.Emerald;
+            }
+            else if (env.Mode == "official")
+            {
+                _pillMode.Text = "模式：官服";
+                _pillMode.Foreground = Palette.Sky;
+                _pillModeWrap.Background = Palette.SkyDark;
+                _pillModeWrap.BorderBrush = Palette.Sky;
+            }
+            else
+            {
+                _pillMode.Text = "模式：待确认";
+                _pillMode.Foreground = Palette.Amber;
+                _pillModeWrap.Background = Palette.AmberDark;
+                _pillModeWrap.BorderBrush = Palette.Amber;
+            }
+
+            if (env.ServerRunning)
+            {
+                _pillServer.Text = "服务端：运行中";
+                _pillServer.Foreground = Palette.Emerald;
+                _pillServerWrap.Background = Palette.EmeraldDark;
+                _pillServerWrap.BorderBrush = Palette.Emerald;
+            }
+            else
+            {
+                _pillServer.Text = "服务端：未启动";
+                _pillServer.Foreground = Palette.TextMuted;
+                _pillServerWrap.Background = Palette.BgCardInner;
+                _pillServerWrap.BorderBrush = Palette.BorderSub;
+            }
+
+            if (env.GameRunning)
+            {
+                _pillGame.Text = "游戏：运行中";
+                _pillGame.Foreground = Palette.Sky;
+                _pillGameWrap.Background = Palette.SkyDark;
+                _pillGameWrap.BorderBrush = Palette.Sky;
+            }
+            else
+            {
+                _pillGame.Text = "游戏：未运行";
+                _pillGame.Foreground = Palette.TextMuted;
+                _pillGameWrap.Background = Palette.BgCardInner;
+                _pillGameWrap.BorderBrush = Palette.BorderSub;
+            }
+
+            if (!env.GameDirOk)
+            {
+                _lblSummary.Text = "尚未检测到游戏目录 (BrownDust II.exe)，请点击「环境自检与设置」指定路径。";
+                _lblSummary.Foreground = Palette.Amber;
+            }
+            else if (env.ServerRunning && !string.IsNullOrEmpty(env.SummaryLine))
+            {
+                _lblSummary.Text = env.SummaryLine;
+                _lblSummary.Foreground = Palette.TextMain;
+            }
+            else if (env.ServerRunning)
+            {
+                _lblSummary.Text = "本地服务端正在运行（443 + 8899），点击「服务端管理后台」即可打开控制台。";
+                _lblSummary.Foreground = Palette.TextMain;
+            }
+            else
+            {
+                _lblSummary.Text = "本地服务端未启动 — 点击「打开自建服客户端」或「服务端管理后台」时将自动启动。";
+                _lblSummary.Foreground = Palette.TextMuted;
+            }
+
+            if (env.AllReady)
+            {
+                _lblEnvBadge.Text = "✓ 环境已就绪";
+                _lblEnvBadge.Foreground = Palette.Emerald;
+            }
+            else
+            {
+                _lblEnvBadge.Text = "! 建议先初始化环境";
+                _lblEnvBadge.Foreground = Palette.Amber;
+            }
+        }
+
+        // Returns: 0 = proceed directly, 1 = user wants auto-init, -1 = cancel
+        private int PromptEnvironmentBeforePrivateLaunch()
+        {
+            if (!_env.GameDirOk)
+            {
+                MessageBox.Show(this, "未找到 BrownDust II.exe！\n请在「环境自检与设置」中选择你的棕色尘埃2游戏安装目录。", "缺少游戏目录", MessageBoxButton.OK, MessageBoxImage.Warning);
+                OnOpenSettings();
+                return -1;
+            }
+            if (!_env.AllReady)
+            {
+                string issues = "";
+                if (!_env.PythonOk) issues += "\n· 未检测到 Python 3.10+ 运行时";
+                if (!_env.CertOk) issues += "\n· 本地 HTTPS 证书尚未信任";
+                if (!_env.StateJunctionOk) issues += "\n· 官服/自建服存档目录尚未隔离";
+                if (!_env.IntegrityOk) issues += "\n· 游戏目录完整性级别需设为 Medium";
+                if (!_env.HostsOk) issues += "\n· hosts 文件存在残留本机重定向";
+
+                MessageBoxResult r = MessageBox.Show(
+                    this,
+                    "检测到当前电脑尚未完成首次环境初始化：" + issues + "\n\n是否立即运行「一键初始化」（会按需请求管理员权限）？",
+                    "首次使用初始化提示",
+                    MessageBoxButton.YesNoCancel,
+                    MessageBoxImage.Question);
+                if (r == MessageBoxResult.Cancel) return -1;
+                if (r == MessageBoxResult.Yes) return 1;
+            }
+            return 0;
+        }
+
+        private void OnLaunchPrivate()
+        {
+            if (_busy) return;
+            SetBusy(true, "正在检测运行环境...");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                if (_env == null)
+                {
+                    LauncherEnv pre = Backend.QueryEnv(_rootDir, _psExe);
+                    Dispatcher.Invoke(new Action(delegate { _env = pre; ApplyEnvToUi(pre); }));
+                }
+
+                int promptChoice = 0;
+                Dispatcher.Invoke(new Action(delegate { promptChoice = PromptEnvironmentBeforePrivateLaunch(); }));
+                if (promptChoice < 0)
+                {
+                    SetBusy(false, "就绪");
+                    return;
+                }
+
+                if (promptChoice == 1)
+                {
+                    SetBusy(true, "正在执行环境初始化...");
+                    AppendLog("=== 首次使用：执行一键环境初始化 ===");
+                    string setupScript = Path.Combine(_rootDir, "launcher", "setup_env.ps1");
+                    string initArgs = string.Format("-Action init -GameDir \"{0}\"", _env.GameDir);
+                    if (!string.IsNullOrEmpty(_env.PythonExe)) initArgs += string.Format(" -PythonExe \"{0}\"", _env.PythonExe);
+                    int initCode = Backend.RunPsStreaming(_psExe, setupScript, initArgs, _rootDir, delegate(string l) { AppendLog(l); });
+                    LauncherEnv postInit = Backend.QueryEnv(_rootDir, _psExe);
+                    Dispatcher.Invoke(new Action(delegate { _env = postInit; ApplyEnvToUi(postInit); }));
+                    if (initCode != 0)
+                    {
+                        Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            SetBusy(false, "初始化未完全通过，请查看日志");
+                            ToggleLogDrawer(true);
+                            MessageBox.Show(this, "环境初始化返回错误（退出码 " + initCode + "），请查看下方运行日志。", "初始化失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }));
+                        return;
+                    }
+                }
+
+                SetBusy(true, "正在切换至自建服并启动客户端...");
+                AppendLog("=== 开始启动自建服客户端 ===");
+                string script = Path.Combine(_rootDir, "client", "launch.ps1");
+                string gd = (_env != null && !string.IsNullOrEmpty(_env.GameDir)) ? _env.GameDir : "";
+                string args = string.IsNullOrEmpty(gd) ? "-Mode private -NoPause" : string.Format("-Mode private -NoPause -GameDir \"{0}\"", gd);
+                int code = Backend.RunPsStreaming(_psExe, script, args, _rootDir, delegate(string l)
+                {
+                    AppendLog(l);
+                    string trimmed = l.Trim();
+                    if (trimmed.Length > 0 && trimmed.Length < 80)
+                    {
+                        Dispatcher.BeginInvoke(new Action(delegate { _lblStatus.Text = trimmed; }));
+                    }
+                });
+                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _env = fresh;
+                    ApplyEnvToUi(fresh);
+                    SetBusy(false, code == 0 ? "自建服客户端已启动！" : "启动自建服失败（退出码 " + code + "）");
+                    if (code != 0)
+                    {
+                        ToggleLogDrawer(true);
+                        MessageBox.Show(this, "启动自建服客户端失败（退出码 " + code + "），请查看下方运行日志。", "启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                }));
+            });
+        }
+
+        private void OnLaunchOfficial()
+        {
+            if (_busy) return;
+            if (_env != null && !_env.GameDirOk)
+            {
+                MessageBox.Show(this, "未找到 BrownDust II.exe，请先在「环境自检与设置」选择游戏目录。", "缺少游戏目录", MessageBoxButton.OK, MessageBoxImage.Warning);
+                OnOpenSettings();
+                return;
+            }
+            SetBusy(true, "正在还原官方原版并启动官服客户端...");
+            AppendLog("=== 开始启动官服客户端 ===");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string script = Path.Combine(_rootDir, "client", "launch.ps1");
+                string gd = (_env != null && !string.IsNullOrEmpty(_env.GameDir)) ? _env.GameDir : "";
+                string args = string.IsNullOrEmpty(gd) ? "-Mode official -NoPause" : string.Format("-Mode official -NoPause -GameDir \"{0}\"", gd);
+                int code = Backend.RunPsStreaming(_psExe, script, args, _rootDir, delegate(string l)
+                {
+                    AppendLog(l);
+                    string trimmed = l.Trim();
+                    if (trimmed.Length > 0 && trimmed.Length < 80)
+                    {
+                        Dispatcher.BeginInvoke(new Action(delegate { _lblStatus.Text = trimmed; }));
+                    }
+                });
+                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _env = fresh;
+                    ApplyEnvToUi(fresh);
+                    SetBusy(false, code == 0 ? "官服客户端已启动！" : "启动官服失败（退出码 " + code + "）");
+                    if (code != 0)
+                    {
+                        ToggleLogDrawer(true);
+                        MessageBox.Show(this, "启动官服客户端失败（退出码 " + code + "），请查看下方运行日志。", "启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                }));
+            });
+        }
+
+        private void OnOpenAdmin()
+        {
+            if (_busy) return;
+            SetBusy(true, "正在检查本地服务端与管理后台...");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                int code = 0;
+                if (!Backend.IsPortOpen("127.0.0.1", 8899, 250) || !Backend.IsPortOpen("127.0.0.1", 443, 250))
+                {
+                    AppendLog("=== 自动启动本地服务端（443 + 8899）===");
+                    string srvCtrl = Path.Combine(_rootDir, "server", "server_ctrl.ps1");
+                    code = Backend.RunPsStreaming(_psExe, srvCtrl, "-Action start", _rootDir, delegate(string l) { AppendLog(l); });
+                }
+
+                bool up = false;
+                if (code == 0)
+                {
+                    for (int i = 0; i < 20; i++)
+                    {
+                        if (Backend.IsPortOpen("127.0.0.1", 8899, 300)) { up = true; break; }
+                        Thread.Sleep(250);
+                    }
+                }
+                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _env = fresh;
+                    ApplyEnvToUi(fresh);
+                    if (up)
+                    {
+                        try
+                        {
+                            Process.Start(new ProcessStartInfo("http://127.0.0.1:8899/admin") { UseShellExecute = true });
+                            AppendLog("已在浏览器打开管理后台: http://127.0.0.1:8899/admin");
+                            SetBusy(false, "已打开服务端管理后台");
+                        }
+                        catch (Exception ex)
+                        {
+                            AppendLog("打开浏览器失败: " + ex.Message);
+                            SetBusy(false, "打开浏览器失败");
+                        }
+                    }
+                    else
+                    {
+                        SetBusy(false, "服务端启动失败，请查看日志");
+                        ToggleLogDrawer(true);
+                        MessageBox.Show(this, "本地服务端未能监听 8899 端口，请检查运行日志或 server\\logs\\stderr443.log。", "服务端启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                }));
+            });
+        }
+
+        private void OnRestartServer()
+        {
+            if (_busy) return;
+            SetBusy(true, "正在启动/重启服务端...");
+            AppendLog("=== 启动 / 重启服务端 ===");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string srvCtrl = Path.Combine(_rootDir, "server", "server_ctrl.ps1");
+                int code = Backend.RunPsStreaming(_psExe, srvCtrl, "-Action restart", _rootDir, delegate(string l) { AppendLog(l); });
+                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _env = fresh;
+                    ApplyEnvToUi(fresh);
+                    SetBusy(false, code == 0 ? "服务端已就绪 (443 + 8899)" : "服务端重启失败（退出码 " + code + "）");
+                    if (code != 0) ToggleLogDrawer(true);
+                }));
+            });
+        }
+
+        private void OnStopServer()
+        {
+            if (_busy) return;
+            SetBusy(true, "正在停止服务端...");
+            AppendLog("=== 停止服务端 ===");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string srvCtrl = Path.Combine(_rootDir, "server", "server_ctrl.ps1");
+                int code = Backend.RunPsStreaming(_psExe, srvCtrl, "-Action stop", _rootDir, delegate(string l) { AppendLog(l); });
+                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _env = fresh;
+                    ApplyEnvToUi(fresh);
+                    SetBusy(false, code == 0 ? "服务端已停止" : "停止服务端失败");
+                }));
+            });
+        }
+
+        private void OnCreateShortcut()
+        {
+            if (_busy) return;
+            SetBusy(true, "正在创建桌面快捷方式...");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string scScript = Path.Combine(_rootDir, "launcher", "create_launcher_shortcut.ps1");
+                string stdout, stderr;
+                int code = Backend.RunPsCapture(_psExe, scScript, "", out stdout, out stderr);
+                AppendLog(stdout);
+                if (!string.IsNullOrEmpty(stderr)) AppendLog("[ERR] " + stderr);
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    SetBusy(false, code == 0 ? "已创建桌面快捷方式「棕色尘埃2 启动器」" : "创建快捷方式失败");
+                    if (code == 0)
+                    {
+                        MessageBox.Show(this, "已在桌面创建快捷方式「棕色尘埃2 启动器」。\n以后只需双击这一个图标即可切换与启动！", "创建成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                    else
+                    {
+                        ToggleLogDrawer(true);
+                    }
+                }));
+            });
+        }
+
+        private void OnOpenSettings()
+        {
+            SettingsWindow dlg = new SettingsWindow(this, _rootDir, _psExe, _env, AppendLog, delegate { RefreshStatusAsync(); });
+            dlg.ShowDialog();
+        }
+    }
+
+    internal static class Program
+    {
+        [STAThread]
+        private static void Main()
+        {
+            AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e)
+            {
+                try
+                {
+                    string root = Backend.ResolveRootDir();
+                    File.WriteAllText(Path.Combine(root, "launcher", "crash.log"), Convert.ToString(e.ExceptionObject), Encoding.UTF8);
+                }
+                catch { }
+            };
+            Application app = new Application();
+            app.DispatcherUnhandledException += delegate(object s, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+            {
+                try
+                {
+                    string root = Backend.ResolveRootDir();
+                    File.WriteAllText(Path.Combine(root, "launcher", "crash.log"), e.Exception.ToString(), Encoding.UTF8);
+                }
+                catch { }
+                MessageBox.Show("启动器遇到异常：\n" + e.Exception.Message + "\n\n详情已写入 launcher\\crash.log", "BD2Launcher 错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                e.Handled = true;
+                app.Shutdown(1);
+            };
+            try
+            {
+                app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                MainWindow win = new MainWindow();
+                app.Run(win);
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    string root = Backend.ResolveRootDir();
+                    File.WriteAllText(Path.Combine(root, "launcher", "crash.log"), ex.ToString(), Encoding.UTF8);
+                }
+                catch { }
+                MessageBox.Show("启动器初始化失败：\n" + ex.ToString(), "BD2Launcher 错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+    }
+}

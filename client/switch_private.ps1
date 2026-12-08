@@ -14,10 +14,13 @@
 param(
   [switch]$NoServer,
   [switch]$SkipSync,
-  [string]$GameDir = 'D:\Neowiz\Browndust2\BrownDust2_10000002'
+  [string]$GameDir = ''
 )
 $ErrorActionPreference = 'Stop'
-$Root = 'D:\BD2SelfHost'
+. (Join-Path $PSScriptRoot 'env_config.ps1')
+$Root    = Get-BD2Root
+$PsExe   = Get-BD2PsExe
+$GameDir = Get-BD2GameDir -Explicit $GameDir
 . (Join-Path $Root 'client\profile_lib.ps1')
 
 Stop-Game
@@ -35,11 +38,11 @@ if ($crossing) {
 }
 
 Write-Host '=== 1.5) 完整性: 游戏目录提到 Medium（仅自建服需要）==='
-& pwsh -NoProfile -File (Join-Path $Root 'client\fix_integrity.ps1') -Mode private 2>&1 |
+& $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\fix_integrity.ps1') -Mode private -GameDir $GameDir 2>&1 |
   ForEach-Object { "  $_" }
 
 Write-Host '=== 2) 应用自建服客户端补丁 ==='
-& pwsh -NoProfile -File (Join-Path $Root 'client\apply_private.ps1') 2>&1 |
+& $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\apply_private.ps1') -GameDir $GameDir 2>&1 |
   Select-Object -Last 12 | ForEach-Object { "  $_" }
 
 if ($crossing) {
@@ -54,28 +57,32 @@ Set-StateDir 'private'
 # 资源缓存隔离由 BepInEx 插件 BD2CacheRedirect 在运行时完成（不碰官服缓存目录）
 
 if (-not $SkipSync) {
-  Write-Host '=== 4.5) 增量同步官服非 DLL 热更内容（配置表/资源/音频）==='
-  $pySync = 'python'
-  $candPy = Join-Path $env:USERPROFILE '.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
-  if (Test-Path $candPy) { $pySync = $candPy }
-  $syncScript = Join-Path $Root 'server\tools\sync_official_hotfix.py'
-  if (Test-Path $syncScript) {
-    $prevEA = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    & $pySync $syncScript --restart-server 2>&1 | ForEach-Object { "  $_" }
-    $syncExit = $LASTEXITCODE
-    $ErrorActionPreference = $prevEA
-    if ($syncExit -eq 3) {
-      Write-Host '  [!] 检测到官服已更新客户端本体/DLL，跳过自动热更同步（保留当前自建服快照）' -ForegroundColor Yellow
-    } elseif ($syncExit -ne 0) {
-      Write-Host ("  [!] 自动热更同步返回退出码 {0}，继续使用现有自建服配置表与资源" -f $syncExit) -ForegroundColor Yellow
+  $cfg = Get-BD2LauncherConfig
+  if ($cfg.skip_hotfix_sync) {
+    Write-Host '=== 4.5) 已配置跳过热更同步 (skip_hotfix_sync=true) ==='
+  } else {
+    Write-Host '=== 4.5) 增量同步官服非 DLL 热更内容（配置表/资源/音频）==='
+    $pySync = Get-BD2PythonExe
+    $syncScript = Join-Path $Root 'server\tools\sync_official_hotfix.py'
+    if ($pySync -and (Test-Path $syncScript)) {
+      $prevEA = $ErrorActionPreference
+      $ErrorActionPreference = 'Continue'
+      $env:BD2_GAME_DIR = $GameDir
+      & $pySync $syncScript --restart-server 2>&1 | ForEach-Object { "  $_" }
+      $syncExit = $LASTEXITCODE
+      $ErrorActionPreference = $prevEA
+      if ($syncExit -eq 3) {
+        Write-Host '  [!] 检测到官服已更新客户端本体/DLL，跳过自动热更同步（保留当前自建服快照）' -ForegroundColor Yellow
+      } elseif ($syncExit -ne 0) {
+        Write-Host ("  [!] 自动热更同步返回退出码 {0}，继续使用现有自建服配置表与资源" -f $syncExit) -ForegroundColor Yellow
+      }
     }
   }
 }
 
 if (-not $NoServer) {
   Write-Host '=== 5) 启动服务端 443 ==='
-  & pwsh -NoProfile -File (Join-Path $Root 'server\server_ctrl.ps1') -Action start 2>&1 |
+  & $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'server\server_ctrl.ps1') -Action start 2>&1 |
     ForEach-Object { "  $_" }
   if ($LASTEXITCODE -ne 0) {
     Write-Host '  [!] 服务端启动检查未通过，请查看 server\logs\stderr443.log' -ForegroundColor Yellow

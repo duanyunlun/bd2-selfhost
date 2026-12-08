@@ -1,4 +1,4 @@
-# 官服/自建服 状态隔离的公共实现
+﻿# 官服/自建服 状态隔离的公共实现
 # 被 client\switch_official.ps1 / switch_private.ps1 点引入（. 调用）
 #
 # 隔离边界：
@@ -10,17 +10,19 @@
 #                   自建服的缓存/日志/Neo 会话全写在自己的目录，官服目录一个字节都不碰。
 #   游戏 DLL      唯一的破坏性修改，由 restore_original.ps1 / apply_private.ps1 负责。
 
-$Root      = 'D:\BD2SelfHost'
-$GameDir   = 'D:\Neowiz\Browndust2\BrownDust2_10000002'
+. (Join-Path $PSScriptRoot 'env_config.ps1')
+
+$Root      = Get-BD2Root
+if (-not $GameDir) { $GameDir = Get-BD2GameDir }
 $LlGame    = Join-Path $env:USERPROFILE 'AppData\LocalLow\Gamfs\BrownDust II'
 $RegPath   = 'HKCU\Software\Gamfs\BrownDust II'
 $Profiles  = Join-Path $Root 'client\profiles'
 $StateRoot = Join-Path $Root 'client\state'
 
 # 哈希基准从 manifest.json 读，避免脚本里写死导致补丁链一改就漂移
-$Manifest     = Get-Content (Join-Path $Root 'client\manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$OfficialHash = (($Manifest.files | Where-Object { $_.path -like '*Assembly-CSharp.dll' }).sha256).Substring(0, 8).ToUpper()
-$PatchedHash  = ([string]$Manifest.current_patched).ToUpper()
+$_hashes      = Get-BD2ManifestHashes
+$OfficialHash = $_hashes.official
+$PatchedHash  = $_hashes.patched
 
 function Stop-Game {
   $p = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)

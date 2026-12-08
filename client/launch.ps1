@@ -1,4 +1,4 @@
-# 启动客户端（先强制切到指定模式，再启动游戏）
+﻿# 启动客户端（先强制切到指定模式，再启动游戏）
 #
 #   pwsh client\launch.ps1 -Mode official    # 官服：原版 DLL + 只留 BD2Trace 抓包
 #   pwsh client\launch.ps1 -Mode private     # 自建服：补丁 DLL + 全部插件 + 本地服务端
@@ -13,20 +13,23 @@ param(
   [Parameter(Mandatory = $true)]
   [ValidateSet('official', 'private')]
   [string]$Mode,
-  [string]$GameDir = 'D:\Neowiz\Browndust2\BrownDust2_10000002',
+  [string]$GameDir = '',
   [switch]$NoPause
 )
 $ErrorActionPreference = 'Stop'
-$Root = 'D:\BD2SelfHost'
-$dll  = Join-Path $GameDir 'BrownDust II_Data\Managed\Assembly-CSharp.dll'
+. (Join-Path $PSScriptRoot 'env_config.ps1')
+$Root    = Get-BD2Root
+$PsExe   = Get-BD2PsExe
+$GameDir = Get-BD2GameDir -Explicit $GameDir
+$dll     = Join-Path $GameDir 'BrownDust II_Data\Managed\Assembly-CSharp.dll'
 
-$label  = if ($Mode -eq 'official') { '官服（原版 DLL）' } else { '自建服（本地服务端）' }
+$label   = if ($Mode -eq 'official') { '官服（原版 DLL）' } else { '自建服（本地服务端）' }
 
 # 哈希基准从 manifest.json 读，补丁链一改只需要更新 manifest
-$Manifest     = Get-Content (Join-Path $Root 'client\manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$OfficialHash = (($Manifest.files | Where-Object { $_.path -like '*Assembly-CSharp.dll' }).sha256).Substring(0, 8).ToUpper()
-$PatchedHash  = ([string]$Manifest.current_patched).ToUpper()
-$expect = if ($Mode -eq 'official') { $OfficialHash } else { $PatchedHash }
+$_hashes      = Get-BD2ManifestHashes
+$OfficialHash = $_hashes.official
+$PatchedHash  = $_hashes.patched
+$expect       = if ($Mode -eq 'official') { $OfficialHash } else { $PatchedHash }
 
 function Get-ModeOfDll {
   if (-not (Test-Path $dll)) { return '未知' }
@@ -66,15 +69,15 @@ Write-Host '=================================================='
 Write-Host ''
 
 # 完整性标签需要管理员：只有和当前模式不匹配时才提权（同模式重复启动不会弹 UAC）
-& pwsh -NoProfile -File (Join-Path $Root 'client\fix_integrity.ps1') -Mode $Mode -Check
+& $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\fix_integrity.ps1') -Mode $Mode -GameDir $GameDir -Check
 if ($LASTEXITCODE -ne 0) {
   $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
   if (-not $isAdmin) {
     Write-Host '  需要管理员权限调整完整性标签，正在提权...'
-    $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Mode', $Mode)
+    $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Mode', $Mode, '-GameDir', "`"$GameDir`"")
     if ($NoPause) { $argv += '-NoPause' }
-    Start-Process -FilePath (Get-Process -Id $PID).Path -Verb RunAs -ArgumentList $argv -WorkingDirectory $Root
+    Start-Process -FilePath $PsExe -Verb RunAs -ArgumentList $argv -WorkingDirectory $Root
     exit 0
   }
 }
@@ -83,9 +86,9 @@ try {
   Stop-GameHard
 
   if ($Mode -eq 'official') {
-    & pwsh -NoProfile -File (Join-Path $Root 'client\switch_official.ps1')
+    & $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\switch_official.ps1') -GameDir $GameDir
   } else {
-    & pwsh -NoProfile -File (Join-Path $Root 'client\switch_private.ps1')
+    & $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\switch_private.ps1') -GameDir $GameDir
   }
   if ($LASTEXITCODE -ne 0) { throw ('切换脚本返回失败码 ' + $LASTEXITCODE) }
 

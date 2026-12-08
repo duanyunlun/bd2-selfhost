@@ -18,13 +18,21 @@
 param(
   [ValidateSet('private', 'official')]
   [string]$Mode = 'private',
+  [string]$GameDir = '',
   [switch]$Check,
   [switch]$Revert          # 手动还原发行方默认 Low（仅排障显式传入）
 )
 $ErrorActionPreference = 'Stop'
 
-$gameRoot  = 'D:\Neowiz'
-$stateRoot = 'D:\BD2SelfHost\client\state'
+. (Join-Path $PSScriptRoot 'env_config.ps1')
+$Root      = Get-BD2Root
+$GameDir   = Get-BD2GameDir -Explicit $GameDir
+if ($GameDir -match '(?i)^(.+\\Neowiz)(?:\\|$)') {
+  $gameRoot = $Matches[1]
+} else {
+  $gameRoot = $GameDir
+}
+$stateRoot = Join-Path $Root 'client\state'
 $want      = if ($Revert) { 'Low' } else { 'Medium' }
 
 function Get-IntegrityLabel([string]$path) {

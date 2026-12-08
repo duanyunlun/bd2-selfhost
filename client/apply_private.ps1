@@ -1,4 +1,4 @@
-# 一键切换到"自建服"客户端状态
+﻿# 一键切换到"自建服"客户端状态
 #
 #   pwsh client\apply_private.ps1              # 打补丁 + 确保 BepInEx + 插件就位
 #   pwsh client\apply_private.ps1 -WithHosts   # 额外写 hosts（默认不写，靠插件改写域名）
@@ -8,11 +8,14 @@
 #
 # 与 restore_original.ps1 互为反操作。
 param(
-  [switch]$WithHosts
+  [switch]$WithHosts,
+  [string]$GameDir = ''
 )
 $ErrorActionPreference = 'Stop'
-$Root   = 'D:\BD2SelfHost'
-$game   = 'D:\Neowiz\Browndust2\BrownDust2_10000002'
+. (Join-Path $PSScriptRoot 'env_config.ps1')
+$Root   = Get-BD2Root
+$PsExe  = Get-BD2PsExe
+$game   = Get-BD2GameDir -Explicit $GameDir
 $dll    = Join-Path $game 'BrownDust II_Data\Managed\Assembly-CSharp.dll'
 $orig   = Join-Path $Root 'backups\original-managed\Assembly-CSharp.dll'
 $patch  = Join-Path $Root 'client\patches'
@@ -25,9 +28,11 @@ if ($running) { Write-Host "  停止游戏 PID=$($running.Id)"; $running | ForEa
 #   1) 当前 DLL 已是目标补丁版本        -> 什么都不做（最快）
 #   2) 有"已打好的成品 DLL"且哈希匹配   -> 直接覆盖（不到 1 秒）
 #   3) 成品缺失 / 版本不符（游戏更新过）-> 才从原版重建，并把成品存档供下次复用
-$manifest = Get-Content (Join-Path $Root 'client\manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$expectPatch = ([string]$manifest.current_patched).ToUpper()
+$_hashes     = Get-BD2ManifestHashes
+$expectPatch = $_hashes.patched
+$officialH8  = $_hashes.official
 $patchedBak  = Join-Path $Root 'backups\patched-managed\Assembly-CSharp.dll'
+$dnlibNet45  = Join-Path $Root 'tools\bin\dnlib\lib\net45\dnlib.dll'
 
 function Get-Hash8([string]$p) {
   if (-not (Test-Path $p)) { return '' }
@@ -35,6 +40,11 @@ function Get-Hash8([string]$p) {
 }
 
 $curHash = Get-Hash8 $dll
+if (-not (Test-Path $orig) -and ($curHash -eq $officialH8)) {
+  New-Item -ItemType Directory -Force -Path (Split-Path $orig) | Out-Null
+  Copy-Item $dll $orig -Force
+  Write-Host "  已自动备份原版 Assembly-CSharp.dll -> $orig"
+}
 
 if ($curHash -eq $expectPatch) {
   Write-Host '=== 1) DLL 已是自建服补丁版本，无需改动 ==='
@@ -49,13 +59,20 @@ if ($curHash -eq $expectPatch) {
   if ($h -ne $expectPatch) { throw "覆盖后哈希不符: $h（期望 $expectPatch）" }
 } else {
   Write-Host '=== 1) 从官方原版重建补丁链（成品缺失或版本不符）==='
+  if (-not (Test-Path $orig)) { throw "缺少原版 DLL 备份: $orig" }
   Copy-Item $orig $dll -Force
   Set-ItemProperty $dll -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue
   foreach ($p in 'patch_only_neon.ps1','patch_iap.ps1','patch_login_bypass.ps1') {
     $path = Join-Path $patch $p
     if (-not (Test-Path $path)) { throw "缺少补丁脚本: $path" }
     Write-Host "  -> $p"
-    $out  = & pwsh -NoProfile -File $path 2>&1
+    $patchArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $path)
+    if ($p -eq 'patch_only_neon.ps1') {
+      $patchArgs += @('-GameDir', $game, '-Original', $orig)
+    } else {
+      $patchArgs += @('-Dll', $dll, '-Dnlib', $dnlibNet45)
+    }
+    $out  = & $PsExe @patchArgs 2>&1
     $code = $LASTEXITCODE
     $out | Select-Object -Last 1 | ForEach-Object { "     $_" }
     if ($code -ne 0) {
@@ -89,12 +106,12 @@ foreach ($n in 'winhttp.dll','doorstop_config.ini','.doorstop_version','changelo
   }
 }
 # 自建服需要 HostRewrite（官服模式下它会被移走，这里补回来）
-& pwsh -NoProfile -File (Join-Path $Root 'client\deploy_plugins.ps1') -Mode private 2>&1 |
+& $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\deploy_plugins.ps1') -Mode private -GameDir $game 2>&1 |
   ForEach-Object { "  $_" }
 
 if ($WithHosts) {
   Write-Host '=== 3) 额外写入 hosts（-WithHosts）==='
-  & pwsh -NoProfile -File (Join-Path $Root 'server\tools\enable_hosts.ps1') | Select-Object -Last 4 | ForEach-Object { "  $_" }
+  & $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'server\tools\enable_hosts.ps1') | Select-Object -Last 4 | ForEach-Object { "  $_" }
 } else {
   Write-Host '=== 3) hosts：不动（域名改写由 BD2HostRewrite 插件负责）==='
 }

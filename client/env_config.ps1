@@ -1,0 +1,161 @@
+﻿# BD2 自建服便携环境与路径解析公共模块（兼容 Windows PowerShell 5.1 与 PowerShell 7）
+# 被 client\*.ps1 / server\server_ctrl.ps1 / launcher\setup_env.ps1 点引入使用。
+
+$Script:BD2Root = Split-Path -Parent $PSScriptRoot
+if (-not $Script:BD2Root -or -not (Test-Path $Script:BD2Root)) {
+  $Script:BD2Root = 'D:\BD2SelfHost'
+}
+
+$Script:BD2LauncherConfigPath = Join-Path $Script:BD2Root 'launcher\config.json'
+
+function Get-BD2Root {
+  return $Script:BD2Root
+}
+
+function Get-BD2LauncherConfig {
+  $cfg = @{
+    game_dir = ''
+    python_exe = ''
+    skip_hotfix_sync = $false
+  }
+  if (Test-Path $Script:BD2LauncherConfigPath) {
+    try {
+      $raw = Get-Content $Script:BD2LauncherConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      if ($raw.PSObject.Properties['game_dir'] -and $raw.game_dir) { $cfg.game_dir = [string]$raw.game_dir }
+      if ($raw.PSObject.Properties['python_exe'] -and $raw.python_exe) { $cfg.python_exe = [string]$raw.python_exe }
+      if ($raw.PSObject.Properties['skip_hotfix_sync']) { $cfg.skip_hotfix_sync = [bool]$raw.skip_hotfix_sync }
+    } catch { }
+  }
+  return $cfg
+}
+
+function Save-BD2LauncherConfig {
+  param(
+    [hashtable]$Patch
+  )
+  $cfg = Get-BD2LauncherConfig
+  if ($Patch) {
+    foreach ($k in $Patch.Keys) {
+      $cfg[$k] = $Patch[$k]
+    }
+  }
+  $dir = Split-Path -Parent $Script:BD2LauncherConfigPath
+  if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+  $json = $cfg | ConvertTo-Json -Depth 4
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText($Script:BD2LauncherConfigPath, $json, $utf8NoBom)
+  return $cfg
+}
+
+function Get-BD2PsExe {
+  $pwsh = Get-Command 'pwsh.exe' -ErrorAction SilentlyContinue
+  if (-not $pwsh) { $pwsh = Get-Command 'pwsh' -ErrorAction SilentlyContinue }
+  if ($pwsh -and $pwsh.Source) { return $pwsh.Source }
+  $winPs = Get-Command 'powershell.exe' -ErrorAction SilentlyContinue
+  if ($winPs -and $winPs.Source) { return $winPs.Source }
+  return (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe')
+}
+
+function Test-BD2GameDirValid {
+  param([string]$Path)
+  if (-not $Path) { return $false }
+  return (Test-Path (Join-Path $Path 'BrownDust II.exe'))
+}
+
+function Find-BD2GameDir {
+  param([string]$Explicit = '')
+  if (Test-BD2GameDirValid $Explicit) { return $Explicit }
+  if ($env:BD2_GAME_DIR -and (Test-BD2GameDirValid $env:BD2_GAME_DIR)) { return $env:BD2_GAME_DIR }
+
+  $cfg = Get-BD2LauncherConfig
+  if (Test-BD2GameDirValid $cfg.game_dir) { return $cfg.game_dir }
+
+  $manifestPath = Join-Path $Script:BD2Root 'client\manifest.json'
+  if (Test-Path $manifestPath) {
+    try {
+      $m = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      if ($m.game_dir -and (Test-BD2GameDirValid ([string]$m.game_dir))) { return [string]$m.game_dir }
+    } catch { }
+  }
+
+  $driveLetters = @('C', 'D', 'E', 'F', 'G')
+  foreach ($d in $driveLetters) {
+    $root = ($d + ':\')
+    if (-not (Test-Path $root)) { continue }
+    $candidates = @(
+      (Join-Path $root 'Neowiz\Browndust2\BrownDust2_10000002'),
+      (Join-Path $root 'Neowiz\Browndust2\BrownDust2'),
+      (Join-Path $root 'Games\BrownDust2\BrownDust2_10000002'),
+      (Join-Path $root 'Games\BrownDust II'),
+      (Join-Path $root 'BrownDust2\BrownDust2_10000002'),
+      (Join-Path $root 'Program Files (x86)\Steam\steamapps\common\BrownDust2'),
+      (Join-Path $root 'SteamLibrary\steamapps\common\BrownDust2')
+    )
+    foreach ($c in $candidates) {
+      if (Test-BD2GameDirValid $c) { return $c }
+    }
+  }
+
+  if ($cfg.game_dir) { return $cfg.game_dir }
+  if (Test-Path $manifestPath) {
+    try {
+      $m2 = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      if ($m2.game_dir) { return [string]$m2.game_dir }
+    } catch { }
+  }
+  return 'D:\Neowiz\Browndust2\BrownDust2_10000002'
+}
+
+function Get-BD2GameDir {
+  param([string]$Explicit = '')
+  return (Find-BD2GameDir -Explicit $Explicit)
+}
+
+function Get-BD2PythonExe {
+  param([string]$Explicit = '')
+  if ($Explicit -and (Test-Path $Explicit)) { return $Explicit }
+  if ($env:BD2_PYTHON_EXE -and (Test-Path $env:BD2_PYTHON_EXE)) { return $env:BD2_PYTHON_EXE }
+
+  $cfg = Get-BD2LauncherConfig
+  if ($cfg.python_exe -and (Test-Path $cfg.python_exe)) { return $cfg.python_exe }
+
+  $bundled = @(
+    (Join-Path $Script:BD2Root 'runtime\python\python.exe'),
+    (Join-Path $Script:BD2Root 'python\python.exe'),
+    (Join-Path $env:USERPROFILE '.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe')
+  )
+  foreach ($b in $bundled) {
+    if (Test-Path $b) { return $b }
+  }
+
+  $cmd = Get-Command 'python.exe' -ErrorAction SilentlyContinue
+  if (-not $cmd) { $cmd = Get-Command 'python' -ErrorAction SilentlyContinue }
+  if ($cmd -and $cmd.Source -and ($cmd.Source -notlike '*WindowsApps\python.exe')) {
+    return $cmd.Source
+  }
+  $pyCmd = Get-Command 'py.exe' -ErrorAction SilentlyContinue
+  if ($pyCmd -and $pyCmd.Source) {
+    try {
+      $resolved = (& $pyCmd.Source -3 -c "import sys; print(sys.executable)" 2>$null | Select-Object -First 1)
+      if ($resolved -and (Test-Path $resolved.Trim())) { return $resolved.Trim() }
+    } catch { }
+  }
+  return ''
+}
+
+function Get-BD2ManifestHashes {
+  $res = @{
+    official = '1F4C8DDE'
+    patched  = 'ADFF5F54'
+  }
+  $manifestPath = Join-Path $Script:BD2Root 'client\manifest.json'
+  if (Test-Path $manifestPath) {
+    try {
+      $m = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      $off = $m.files | Where-Object { $_.path -like '*Assembly-CSharp.dll' } | Select-Object -First 1
+      if ($off -and $off.sha256) { $res.official = ([string]$off.sha256).Substring(0, 8).ToUpper() }
+      if ($m.current_patched) { $res.patched = ([string]$m.current_patched).ToUpper() }
+    } catch { }
+  }
+  return $res
+}

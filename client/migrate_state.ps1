@@ -1,4 +1,4 @@
-# 一次性迁移：把 LocalLow 的游戏数据改成「按模式切换的 junction」
+﻿# 一次性迁移：把 LocalLow 的游戏数据改成「按模式切换的 junction」
 #
 #   pwsh client\migrate_state.ps1            # 执行迁移
 #   pwsh client\migrate_state.ps1 -DryRun    # 只看会做什么
@@ -11,21 +11,23 @@
 #
 # 只搬一次，可逆：删掉 junction 再把 client\state\<模式> 搬回去即可。
 param(
-  [switch]$DryRun
+  [switch]$DryRun,
+  [string]$GameDir = ''
 )
 $ErrorActionPreference = 'Stop'
-$Root      = 'D:\BD2SelfHost'
+. (Join-Path $PSScriptRoot 'env_config.ps1')
+$Root      = Get-BD2Root
 $LlGame    = Join-Path $env:USERPROFILE 'AppData\LocalLow\Gamfs\BrownDust II'
 $StateRoot = Join-Path $Root 'client\state'
-$GameDir   = 'D:\Neowiz\Browndust2\BrownDust2_10000002'
+$GameDir   = Get-BD2GameDir -Explicit $GameDir
+$_hashes   = Get-BD2ManifestHashes
 
 function Get-Mode {
   $dll = Join-Path $GameDir 'BrownDust II_Data\Managed\Assembly-CSharp.dll'
   if (Test-Path $dll) {
-    switch ((Get-FileHash $dll -Algorithm SHA256).Hash.Substring(0, 8)) {
-      '1F4C8DDE' { return 'official' }
-      '98209821' { return 'private' }
-    }
+    $h = (Get-FileHash $dll -Algorithm SHA256).Hash.Substring(0, 8).ToUpper()
+    if ($h -eq $_hashes.official) { return 'official' }
+    if ($h -eq $_hashes.patched)  { return 'private' }
   }
   return 'unknown'
 }

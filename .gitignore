@@ -28,6 +28,10 @@ client/plugins/**/traffic.log
 client/plugins/**/*.disabled
 client/plugins/**/*.disabled2
 
+# ---- 启动器本地配置与验证产物 ----
+launcher/config.json
+reports/launcher-verify-*/
+
 # ---- 通用 ----
 *.log
 *.tmp
