@@ -3,14 +3,14 @@
 **简体中文** | [English](./README_EN.md)
 
 [![Release](https://img.shields.io/github/v/release/duanyunlun/bd2-selfhost)](https://github.com/duanyunlun/bd2-selfhost/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-orange.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-blue)](https://github.com/duanyunlun/bd2-selfhost)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://github.com/duanyunlun/bd2-selfhost)
 [![Launcher](https://img.shields.io/badge/.NET%20Framework-4.x%20WPF-512BD4)](./launcher/BD2Launcher.cs)
 
 棕色尘埃 2（Brown Dust II，PC `2.40.16`）单机自建服务端、客户端无损切换工具链与零依赖 WPF 桌面启动器。
 
-> **合规声明**：本仓库及所有 Release 发行包**严禁且不包含**任何官方游戏客户端 `.exe`、受版权保护的 `.dll`（如 `Assembly-CSharp.dll`）或官方音画资源（由 `.gitignore` 与 `build_release.ps1` 门禁双重校验）。仅包含自建服务端、自研插件源码、启动器源码与构建工具；使用前需自行安装官方 PC 客户端，仅限个人学习与离线研究。
+> **合规与免费声明**：本仓库及所有 Release 发行包**完全免费开源，严禁任何商业贩卖、付费打包或二手平台倒卖（若为付费购得，请立即申请退款并举报）**；同时**严禁且不包含**任何官方游戏客户端 `.exe`、受版权保护的 `.dll`（如 `Assembly-CSharp.dll`）或官方音画资源（由 `.gitignore` 与 `build_release.ps1` 门禁双重校验）。仅包含自建服务端、自研插件源码、启动器源码与构建工具；使用前需自行安装官方 PC 客户端，仅限个人学习与离线研究。
 
 ---
 
@@ -106,5 +106,5 @@ python server\tools\verify_multiplayer_all.py
 
 ## 开源协议与第三方声明
 
-- **原创代码协议**：本项目所有原创源码采用 [MIT License](./LICENSE) 开源（仅作非商业学习与研究用途，禁止附带任何官方客户端二进制或专有资产）。
+- **原创代码协议**：本项目所有原创源码采用 [PolyForm Noncommercial License 1.0.0](./LICENSE)（仅作个人非商业学习与研究用途，**严禁任何形式的收费转卖、商业分发或打包兜售**，禁止附带任何官方客户端二进制或专有资产）。
 - **独立原创与第三方组件**：本项目服务端、客户端插件与启动器均为独立实现，未抄袭或搬运其他 BD2 私有服项目源码；所使用/随附的第三方开源组件（`BepInEx` / `UnityDoorstop` [LGPL-2.1]、`CPython` [PSF-2.0]、`PyCryptodome` [BSD-2-Clause]、`dnlib` / `HarmonyX` / `MonoMod` / `Mono.Cecil` [MIT]）详见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。

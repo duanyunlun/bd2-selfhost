@@ -1153,6 +1153,54 @@ namespace BD2Launcher
             statusRow.Children.Add(_progBar);
             outer.Children.Add(statusRow);
 
+            // 5b. Non-commercial Anti-Resale Notice Bar
+            Border noticeBar = new Border();
+            noticeBar.Background = new SolidColorBrush(Color.FromRgb(23, 21, 16));
+            noticeBar.BorderBrush = new SolidColorBrush(Color.FromRgb(120, 83, 24));
+            noticeBar.BorderThickness = new Thickness(1);
+            noticeBar.CornerRadius = new CornerRadius(8);
+            noticeBar.Padding = new Thickness(10, 6, 10, 6);
+            noticeBar.Margin = new Thickness(0, 8, 0, 0);
+
+            Grid noticeGrid = new Grid();
+            noticeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            noticeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            TextBlock lblNotice = new TextBlock
+            {
+                Text = "本项目完全免费开源（PolyForm Noncommercial）· 严禁倒卖 · 如付费购得请立即退款 · github.com/duanyunlun/bd2-selfhost",
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(251, 191, 36)),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            lblNotice.ToolTip = lblNotice.Text;
+
+            Button btnRepo = new Button
+            {
+                Content = "官方免费页",
+                Background = Palette.AmberDark,
+                Foreground = Palette.TextMain,
+                BorderBrush = Palette.Amber,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(10, 3, 10, 3),
+                FontSize = 11,
+                Cursor = Cursors.Hand,
+                Margin = new Thickness(10, 0, 0, 0)
+            };
+            btnRepo.Click += delegate
+            {
+                try { Process.Start("https://github.com/duanyunlun/bd2-selfhost/releases"); }
+                catch { }
+            };
+
+            Grid.SetColumn(lblNotice, 0);
+            Grid.SetColumn(btnRepo, 1);
+            noticeGrid.Children.Add(lblNotice);
+            noticeGrid.Children.Add(btnRepo);
+            noticeBar.Child = noticeGrid;
+            outer.Children.Add(noticeBar);
+
             // 6. Collapsible Log Drawer
             _logDrawer = new Border();
             _logDrawer.Background = Palette.BgLog;

@@ -3,14 +3,14 @@
 [简体中文](./README.md) | **English**
 
 [![Release](https://img.shields.io/github/v/release/duanyunlun/bd2-selfhost)](https://github.com/duanyunlun/bd2-selfhost/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-orange.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-blue)](https://github.com/duanyunlun/bd2-selfhost)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://github.com/duanyunlun/bd2-selfhost)
 [![Launcher](https://img.shields.io/badge/.NET%20Framework-4.x%20WPF-512BD4)](./launcher/BD2Launcher.cs)
 
 Self-hosted local server, lossless client mode-switching toolchain, and zero-dependency WPF launcher for *Brown Dust II* (PC `2.40.16`).
 
-> **Disclaimer**: This repository and its Release artifacts strictly contain **zero official client executables, proprietary DLLs (e.g. `Assembly-CSharp.dll`), or copyrighted game assets**, enforced by `.gitignore` and automated pre-package checks in `build_release.ps1`. Users must provide their own legally installed official PC client. Intended strictly for offline learning and research.
+> **Disclaimer & Non-Commercial Notice**: This project is **100% free and open-source; commercial use, paid bundling, or reselling on any marketplace is strictly prohibited (if you paid for this software, request a refund immediately)**. This repository and its Release artifacts strictly contain **zero official client executables, proprietary DLLs (e.g. `Assembly-CSharp.dll`), or copyrighted game assets**, enforced by `.gitignore` and automated pre-package checks in `build_release.ps1`. Users must provide their own legally installed official PC client. Intended strictly for offline learning and research.
 
 ---
 
@@ -106,5 +106,5 @@ python server\tools\verify_multiplayer_all.py
 
 ## License & Third-Party Notices
 
-- **Project License**: All original source code in this repository is licensed under the [MIT License](./LICENSE) for non-commercial learning and offline research. Official game executables, proprietary DLLs, and copyrighted assets are strictly excluded.
+- **Project License**: All original source code in this repository is licensed under the [PolyForm Noncommercial License 1.0.0](./LICENSE) for non-commercial learning and offline research (**reselling or commercial redistribution is strictly forbidden**). Official game executables, proprietary DLLs, and copyrighted assets are strictly excluded.
 - **Originality & Dependencies**: The server, BepInEx client plugins, IL patchers, and WPF launcher are written independently from scratch without copying third-party BD2 private-server projects. Bundled and referenced open-source components (`BepInEx` & `UnityDoorstop` under `LGPL-2.1`, `CPython` under `PSF-2.0`, `PyCryptodome` under `BSD-2-Clause`, `dnlib` / `HarmonyX` / `MonoMod` / `Mono.Cecil` under `MIT`) are credited with upstream links in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

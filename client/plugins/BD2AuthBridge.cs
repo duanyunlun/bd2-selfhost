@@ -46,6 +46,7 @@ namespace BD2AuthBridge
         private const string StrNeedPass = "\u5bc6\u7801\u81f3\u5c11\u9700\u8981 4 \u4f4d";
         private const string StrStaleToken = "\u4e0a\u6b21\u767b\u5f55\u4ee4\u724c\u5df2\u5931\u6548\uff0c\u8bf7\u91cd\u65b0\u767b\u5f55\u6216\u6ce8\u518c";
         private const string StrNetErr = "\u8fde\u63a5\u8ba4\u8bc1\u670d\u52a1\u5931\u8d25\uff0c\u8bf7\u786e\u8ba4\u672c\u5730\u670d\u52a1\u7aef\u5df2\u542f\u52a8";
+        private const string StrAntiResale = "\u514d\u8d39\u5f00\u6e90\u4e25\u7981\u5012\u5356 \u00b7 \u5982\u4ed8\u8d39\u8d2d\u5f97\u8bf7\u7acb\u5373\u9000\u6b3e \u00b7 github.com/duanyunlun/bd2-selfhost";
 
         internal static ManualLogSource Log;
         private static MethodInfo _sendMaintenanceMethod;
@@ -612,7 +613,7 @@ namespace BD2AuthBridge
             cardRt.anchorMin = new Vector2(0.5f, 0.5f);
             cardRt.anchorMax = new Vector2(0.5f, 0.5f);
             cardRt.pivot = new Vector2(0.5f, 0.5f);
-            cardRt.sizeDelta = new Vector2(560f, 492f);
+            cardRt.sizeDelta = new Vector2(560f, 524f);
             Image cardBg = card.AddComponent<Image>();
             cardBg.sprite = white;
             cardBg.color = new Color(0.08f, 0.12f, 0.21f, 0.97f);
@@ -689,7 +690,7 @@ namespace BD2AuthBridge
                 card.transform, "BtnLogin", StrBtnLogin, font, 22f,
                 new Color(0.06f, 0.65f, 0.46f, 1f), Color.white, white,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(36f, 28f), new Vector2(234f, 54f)
+                new Vector2(36f, 48f), new Vector2(234f, 54f)
             );
             _btnLogin.onClick.AddListener(delegate { StartAuthSubmit(false); });
 
@@ -697,9 +698,15 @@ namespace BD2AuthBridge
                 card.transform, "BtnRegister", StrBtnRegister, font, 22f,
                 new Color(0.08f, 0.48f, 0.78f, 1f), Color.white, white,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-36f, 28f), new Vector2(234f, 54f)
+                new Vector2(-36f, 48f), new Vector2(234f, 54f)
             );
             _btnRegister.onClick.AddListener(delegate { StartAuthSubmit(true); });
+
+            CreateTmpLabel(
+                card.transform, "AntiResaleNotice", StrAntiResale, font, 14.5f,
+                new Color(0.98f, 0.78f, 0.30f, 0.95f), TextAlignmentOptions.Center,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(20f, 12f), new Vector2(-20f, 38f)
+            );
 
             _modalBackdropGo.SetActive(false);
         }
