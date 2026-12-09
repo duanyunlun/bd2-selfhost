@@ -281,7 +281,14 @@ def char_level_up(account_id: int, char_inven: int, holy_waters: list[dict]) -> 
         return _apply_exp(account_id, ch, gain_exp)
 
 
-def char_class_up(account_id: int, char_inven: int) -> dict | None:
+def _sync_char_min_hp(ch: dict, char_id: int) -> None:
+    crow = gamedata.char_row(int(char_id or 0)) or {}
+    hv = int(round(float(crow.get("HealthValue") or 0)))
+    if hv > 0 and int(ch.get("Hp") or 0) < hv:
+        ch["Hp"] = hv
+
+
+def char_class_up(account_id: int, char_inven: int, items: list[dict] | None = None) -> dict | None:
     with UnitOfWork(account_id):
         ch = roster_repo.get_char(account_id, char_inven)
         if not ch:
@@ -290,34 +297,101 @@ def char_class_up(account_id: int, char_inven: int) -> dict | None:
         nxt_id = int(crow.get("NextCharId") or 0)
         if not nxt_id:
             return ch
-        grow = gamedata.char_growth_row(int(crow.get("CharGrowthId") or 0)) or {}
-        for ct, ci, cc in zip(
-            grow.get("ClassupItemType") or [],
-            grow.get("ClassupItemId") or [],
-            grow.get("ClassupItemCount") or [],
-        ):
-            if int(ct or 0) > 0 and int(cc or 0) > 0:
-                economy.consume_currency(account_id, int(ct), int(cc), int(ci or 0))
+        if items:
+            for it in items:
+                ct, ci, cc = int(it.get("Type") or 0), int(it.get("Id") or 0), int(it.get("Count") or 0)
+                if ct > 0 and cc > 0:
+                    economy.consume_currency(account_id, ct, cc, ci)
+        else:
+            grow = gamedata.char_growth_row(int(crow.get("CharGrowthId") or 0)) or {}
+            for ct, ci, cc in zip(
+                grow.get("ClassupItemType") or [],
+                grow.get("ClassupItemId") or [],
+                grow.get("ClassupItemCount") or [],
+            ):
+                if int(ct or 0) > 0 and int(cc or 0) > 0:
+                    economy.consume_currency(account_id, int(ct), int(cc), int(ci or 0))
         ch["Id"] = nxt_id
+        _sync_char_min_hp(ch, nxt_id)
         return roster_repo.upsert_char(account_id, ch)
 
 
 def char_growth(account_id: int, char_inven: int, items: list[dict]) -> tuple[dict | None, dict]:
-    """综合养成：根据提交道具扣减史莱姆/升星材料并推进等级或升星。"""
+    """综合养成：支持史莱姆升级、单步升星，以及一键跨星级连续拉满。"""
     with UnitOfWork(account_id):
         ch = roster_repo.get_char(account_id, char_inven)
         if not ch:
             return (None, economy.empty_bundle())
-        gain_exp = 0
+        submitted_pool: dict[tuple[int, int], int] = {}
+        exp_pool = 0
         for it in (items or []):
             itype = int(it.get("Type") or 8)
             iid = int(it.get("Id") or 0)
             cnt = int(it.get("Count") or 0)
-            if cnt > 0:
-                economy_repo.consume_item(account_id, itype, iid, cnt)
-                gain_exp += gamedata.resource_exp_value(iid) * cnt
-        if gain_exp > 0:
-            ch = _apply_exp(account_id, ch, gain_exp)
+            if cnt <= 0:
+                continue
+            economy.consume_currency(account_id, itype, cnt, iid)
+            key = (itype, iid)
+            submitted_pool[key] = submitted_pool.get(key, 0) + cnt
+            if itype == 8:
+                exp_pool += gamedata.resource_exp_value(iid) * cnt
+
+        cid = int(ch.get("Id") or 0)
+        lv = max(1, int(ch.get("Level") or 1))
+        exp = max(0, int(ch.get("Exp") or 0))
+
+        for _ in range(10):
+            progressed = False
+            crow = gamedata.char_row(cid) or {}
+            grow = gamedata.char_growth_row(int(crow.get("CharGrowthId") or 101)) or {}
+            lv_group = int(grow.get("CharLevelGroupId") or crow.get("CharGrowthId") or 101)
+            max_lv = gamedata.max_level_for_char(cid)
+
+            while lv < max_lv and exp_pool > 0:
+                need = gamedata.char_level_need_exp(lv_group, lv)
+                if need <= 0:
+                    break
+                remain = max(0, need - exp)
+                if exp_pool >= remain:
+                    exp_pool -= remain
+                    exp = 0
+                    lv += 1
+                    progressed = True
+                else:
+                    exp += exp_pool
+                    exp_pool = 0
+                    progressed = True
+                    break
+
+            nxt_id = int(crow.get("NextCharId") or 0)
+            if lv >= max_lv and nxt_id > 0:
+                reqs = [
+                    (int(ct or 0), int(ci or 0), int(cc or 0))
+                    for ct, ci, cc in zip(
+                        grow.get("ClassupItemType") or [],
+                        grow.get("ClassupItemId") or [],
+                        grow.get("ClassupItemCount") or [],
+                    )
+                    if int(ct or 0) > 0 and int(cc or 0) > 0
+                ]
+                if reqs and all(submitted_pool.get((ct, ci), 0) >= cc for ct, ci, cc in reqs):
+                    for ct, ci, cc in reqs:
+                        submitted_pool[(ct, ci)] -= cc
+                    cid = nxt_id
+                    ch["Id"] = cid
+                    _sync_char_min_hp(ch, cid)
+                    exp = 0
+                    progressed = True
+
+            if not progressed:
+                break
+
+        final_max_lv = gamedata.max_level_for_char(cid)
+        if lv >= final_max_lv:
+            exp = 0
+        ch["Level"] = lv
+        ch["Exp"] = exp
+        ch = roster_repo.upsert_char(account_id, ch)
         return (ch, economy.empty_bundle())
 
 
@@ -349,7 +423,8 @@ def char_awake_active(account_id: int, char_inven: int, items: list[dict] | None
         return saved
 
 
-def costume_node_activation(account_id: int, costume_inven: int, node_ids: list[int]) -> dict | None:
+def costume_node_activation(account_id: int, costume_inven: int, node_ids: list[int],
+                            items: list[dict] | None = None) -> dict | None:
     with UnitOfWork(account_id):
         cos = roster_repo.get_costume(account_id, costume_inven)
         if not cos:
@@ -357,19 +432,23 @@ def costume_node_activation(account_id: int, costume_inven: int, node_ids: list[
         crow = gamedata.costume_row(int(cos.get("Id") or 0)) or {}
         ngid = int(crow.get("CostumeNodeGroupId") or cos.get("Id") or 0)
         owned_nodes = [int(x) for x in (cos.get("PotentialId") or [])]
-        for nid in (node_ids or []):
-            nid_i = int(nid)
-            if nid_i in owned_nodes:
-                continue
-            nrow = gamedata.costume_node_row(ngid, nid_i)
-            if nrow:
-                for at, ai, ac in zip(
-                    nrow.get("ActiveItemType") or [],
-                    nrow.get("ActiveItemId") or [],
-                    nrow.get("ActiveItemCount") or [],
-                ):
-                    if int(at or 0) > 0 and int(ac or 0) > 0:
-                        economy.consume_currency(account_id, int(at), int(ac), int(ai or 0))
+        new_nodes = [int(nid) for nid in (node_ids or []) if int(nid) not in owned_nodes]
+        if items and new_nodes:
+            for it in items:
+                ct, ci, cc = int(it.get("Type") or 0), int(it.get("Id") or 0), int(it.get("Count") or 0)
+                if ct > 0 and cc > 0:
+                    economy.consume_currency(account_id, ct, cc, ci)
+        for nid_i in new_nodes:
+            if not items:
+                nrow = gamedata.costume_node_row(ngid, nid_i)
+                if nrow:
+                    for at, ai, ac in zip(
+                        nrow.get("ActiveItemType") or [],
+                        nrow.get("ActiveItemId") or [],
+                        nrow.get("ActiveItemCount") or [],
+                    ):
+                        if int(at or 0) > 0 and int(ac or 0) > 0:
+                            economy.consume_currency(account_id, int(at), int(ac), int(ai or 0))
             owned_nodes.append(nid_i)
         cos["PotentialId"] = owned_nodes
         return roster_repo.upsert_costume(account_id, cos)

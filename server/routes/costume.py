@@ -67,6 +67,7 @@ def costume_node_activation(req: Request) -> Response:
             account_id_of(req),
             int(r.get("CostumeInvenIndex") or 0),
             [int(x) for x in (r.get("Id") or []) if int(x)],
+            list(r.get("ItemInfo") or []),
         )
     except ValueError as e:
         print(f"[CostumeNodeActivation] 失败: {e}")

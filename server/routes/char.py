@@ -56,7 +56,11 @@ def char_class_up(req: Request) -> Response:
     except Exception:
         r = {}
     try:
-        ch = roster_dom.char_class_up(account_id_of(req), int(r.get("InvenIndex") or 0))
+        ch = roster_dom.char_class_up(
+            account_id_of(req),
+            int(r.get("InvenIndex") or 0),
+            list(r.get("ItemMaterialInfo") or []),
+        )
     except ValueError as e:
         print(f"[CharClassUp] 失败: {e}")
         return reply(req, "CharClassUp", {}, error_type=1)

@@ -664,7 +664,7 @@ def hunt_dispatch_reward_preview(account_id: int, group_id: int, dispatch_id: in
 # ------------------------------------------------------------------ 3. 核心补充杂项 (30)
 def all_char_refresh(account_id: int) -> dict:
     roster.sanitize_char_levels(account_id)
-    return {"BuffStatInfo": []}
+    return {"BuffStatInfo": pictorial_buff_stats(account_id)}
 
 
 def char_expiry(account_id: int, char_inven: int) -> dict:
@@ -696,7 +696,7 @@ def costume_all_rounder_upgrade(account_id: int, costume_inven: int, use_items: 
             if cos:
                 cid = int(cos.get("Id") or 0)
                 max_lv = int((gamedata.costume_row(cid) or {}).get("MaxLevel") or 5)
-                cur_lv = int(cos.get("Level") or 1)
+                cur_lv = int(cos["Level"]) if cos.get("Level") is not None else 0
                 if cur_lv < max_lv:
                     cos["Level"] = cur_lv + 1
                     roster_repo.upsert_costume(account_id, cos)
@@ -978,26 +978,50 @@ def pack_summary_info_list(account_id: int) -> dict:
     return {"PackSummaryInfoList": out}
 
 
-def pictorial_book_info(account_id: int, req_id: int = 0) -> dict:
-    filter_id = int(req_id or 0)
+def _pictorial_collect(account_id: int) -> tuple[list[dict], list[int]]:
+    """统一基于账户真实资产与 UniqueCharId/ItemType 映射计算已解锁图鉴条目与 BuffId 列表。"""
     books = gamedata.pictorial_book_entries()
-    owned_chars = {int(c.get("Id") or 0) for c in roster_repo.list_chars(account_id)}
-    owned_costumes = {int(c.get("Id") or 0) for c in roster_repo.list_costumes(account_id)}
-    owned_equips = {int((e.get("BaseInfo") or {}).get("Id") or 0) for e in economy_repo.list_equips(account_id)}
-    owned_items = {int(i.get("Id") or 0) for i in economy_repo.list_items(account_id)}
+    chars = roster_repo.list_chars(account_id)
+    costumes = roster_repo.list_costumes(account_id)
+    equips = economy_repo.list_equips(account_id)
+    items = economy_repo.list_items(account_id)
     prestige = _load_dict(account_id, "prestige:skins")
+
+    owned_unique_chars: set[int] = set()
+    owned_talents: set[int] = set()
+    for c in chars:
+        cid = int(c.get("Id") or 0)
+        uid = gamedata.unique_char_id(cid)
+        if uid > 0:
+            owned_unique_chars.add(uid)
+        crow = gamedata.char_row(cid) or {}
+        tid = int(crow.get("TalentId") or 0)
+        if tid > 0:
+            owned_talents.add(tid)
+
+    costume_lv_by_id: dict[int, int] = {}
+    for co in costumes:
+        coid = int(co.get("Id") or 0)
+        if coid > 0:
+            lv = int(co.get("Level") or 0)
+            if coid not in costume_lv_by_id or lv > costume_lv_by_id[coid]:
+                costume_lv_by_id[coid] = lv
+
+    owned_equips = {int((e.get("BaseInfo") or {}).get("Id") or 0) for e in equips}
+    owned_foods = {int(i.get("Id") or 0) for i in items if int(i.get("Type") or 0) == 5}
+    owned_mats = {int(i.get("Id") or 0) for i in items if int(i.get("Type") or 0) == 8}
+    owned_collections = {int(i.get("Id") or 0) for i in items if int(i.get("Type") or 0) == 17}
     owned_skins = {int(v.get("Id") or 0) for v in prestige.values() if isinstance(v, dict)}
 
-    out: list[dict] = []
+    entries: list[dict] = []
     seen: set[tuple[int, int]] = set()
+    buff_ids: list[int] = []
 
     def _add(main_id: int, entry_id: int) -> None:
-        if filter_id > 0 and main_id != filter_id:
-            return
         k = (main_id, entry_id)
         if entry_id > 0 and k not in seen:
             seen.add(k)
-            out.append({"Id": main_id, "GroupId": entry_id})
+            entries.append({"Id": main_id, "GroupId": entry_id})
 
     def _ints(v) -> list[int]:
         if isinstance(v, list):
@@ -1005,22 +1029,104 @@ def pictorial_book_info(account_id: int, req_id: int = 0) -> dict:
         iv = int(v or 0)
         return [iv] if iv > 0 else []
 
+    # 1: Character (CharacterPictorialBookTable.CharId 存储的是 UniqueCharId)
     for r in books.get("char", []):
-        if any(cid in owned_chars for cid in _ints(r.get("CharId"))):
+        req_uids = _ints(r.get("CharId"))
+        if req_uids and all(uid in owned_unique_chars for uid in req_uids):
             _add(1, int(r.get("Id") or 0))
-    for r in books.get("costume", []):
-        if any(cid in owned_costumes for cid in _ints(r.get("CostumeID"))):
-            _add(7, int(r.get("Id") or 0))
+            bid = int(r.get("CollectionBuffId") or 0)
+            if bid > 0:
+                buff_ids.append(bid)
+
+    # 2: Talent
+    for r in books.get("talent", []):
+        if any(tid in owned_talents for tid in _ints(r.get("TalentId"))):
+            _add(2, int(r.get("Id") or 0))
+
+    # 3: Equipment
     for r in books.get("equip", []):
         if any(eid in owned_equips for eid in _ints(r.get("EquipmentId"))):
             _add(3, int(r.get("Id") or 0))
+            bid = int(r.get("CollectionBuffId") or 0)
+            if bid > 0:
+                buff_ids.append(bid)
+
+    # 4: Cooking
+    for r in books.get("cooking", []):
+        if any(fid in owned_foods for fid in _ints(r.get("CookingId"))):
+            _add(4, int(r.get("Id") or 0))
+            bid = int(r.get("CollectionBuffId") or 0)
+            if bid > 0:
+                buff_ids.append(bid)
+
+    # 5: Item (Category=1 为 Type=8 材料，Category=0 为 Type=17 收藏物)
     for r in books.get("item", []):
-        if any(iid in owned_items for iid in _ints(r.get("ItemId"))):
+        cat = int(r.get("Category") or 0)
+        pool = owned_mats if cat == 1 else owned_collections
+        if any(iid in pool for iid in _ints(r.get("ItemId"))):
             _add(5, int(r.get("Id") or 0))
+            bid = int(r.get("CollectionBuffId") or 0)
+            if bid > 0:
+                buff_ids.append(bid)
+
+    # 6: Alchemy
+    for r in books.get("alchemy", []):
+        if any(aid in owned_mats for aid in _ints(r.get("ItemId"))):
+            _add(6, int(r.get("Id") or 0))
+
+    # 7: Costume (按服装强化等级叠加对应档位增益)
+    for r in books.get("costume", []):
+        matched_lv = -1
+        for cid in _ints(r.get("CostumeID")):
+            if cid in costume_lv_by_id:
+                matched_lv = max(matched_lv, costume_lv_by_id[cid])
+        if matched_lv >= 0:
+            _add(7, int(r.get("Id") or 0))
+            enh_vals = r.get("EnhanceValue") or []
+            cbids = r.get("CollectionBuffId") or []
+            if isinstance(cbids, list):
+                for idx, bid_raw in enumerate(cbids):
+                    req_enh = int(enh_vals[idx]) if idx < len(enh_vals) else 0
+                    bid = int(bid_raw or 0)
+                    if bid > 0 and matched_lv >= req_enh:
+                        buff_ids.append(bid)
+
+    # 8: Special Skin
     for r in books.get("special_skin", []):
         if any(sid in owned_skins for sid in _ints(r.get("PrestigeSkin"))):
             _add(8, int(r.get("Id") or 0))
-    return {"PictorialbookInfo": out}
+
+    return entries, buff_ids
+
+
+def pictorial_buff_stats(account_id: int) -> list[dict]:
+    """按已解锁图鉴与 AdventuregroupBuffTable 汇总珍藏集属性增益。"""
+    _, buff_ids = _pictorial_collect(account_id)
+    if not buff_ids:
+        return []
+    bmap = gamedata.adventure_group_buff_map()
+    by_stat: dict[int, float] = {}
+    for bid in buff_ids:
+        row = bmap.get(int(bid))
+        if not row:
+            continue
+        st = int(row.get("StatType") or 0)
+        sv = float(row.get("StatValue") or 0.0)
+        if st > 0 and sv != 0.0:
+            by_stat[st] = by_stat.get(st, 0.0) + sv
+    return [
+        {"StatType": st, "StatValue": round(val, 6)}
+        for st, val in sorted(by_stat.items())
+        if val != 0.0
+    ]
+
+
+def pictorial_book_info(account_id: int, req_id: int = 0) -> dict:
+    filter_id = int(req_id or 0)
+    entries, _ = _pictorial_collect(account_id)
+    if filter_id > 0:
+        entries = [e for e in entries if int(e.get("Id") or 0) == filter_id]
+    return {"PictorialbookInfo": entries}
 
 
 def statue_hit(account_id: int, hits: list[dict]) -> None:

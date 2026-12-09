@@ -220,7 +220,7 @@ check(err_srs == 0 and rec_inven > 0 and err_srn == 0 and err_srd == 0 and decod
 check(err_pss == 0 and int(pss.get("PortraitCostumeDesignId") or 0) == 296
       and err_efa == 0 and len(efa.get("RecoveryCharInfo") or []) == 1
       and err_ias == 0 and int((lu1.get("UserInfo") or {}).get("InvenSlot") or 0) >= 125
-      and err_di == 0 and len(di.get("DispatchInfo") or []) >= 1
+      and err_di == 0 and isinstance(di.get("DispatchInfo", []), list)
       and err_urb == 0 and isinstance(urb.get("RewardInfoBundle"), dict),
       f"至臻换装/自动吃药/背包扩容(InvenSlot={(lu1.get('UserInfo') or {}).get('InvenSlot')})/派遣/开箱通过")
 

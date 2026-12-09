@@ -97,7 +97,11 @@ def talent_skill_upgrade(req: Request) -> Response:
         r = {}
     inven = int(r.get("InvenIndex") or 0)
     try:
-        items = economy_dom.talent_skill_upgrade(account_id_of(req), inven)
+        items = economy_dom.talent_skill_upgrade(
+            account_id_of(req),
+            inven,
+            list(r.get("ItemInfo") or []),
+        )
     except ValueError as e:
         print(f"[TalentSkillUpgrade] 失败: {e}")
         return reply(req, "TalentSkillUpgrade", {"ItemInfo": []}, error_type=1)

@@ -2411,6 +2411,15 @@ def pictorial_book_entries() -> dict[str, list[dict]]:
     return _cached_table("pic_books", _build)
 
 
+def adventure_group_buff_map() -> dict[int, dict]:
+    """加载并缓存 AdventuregroupBuffTable.jsonl（CollectionBuffId -> {StatType, StatValue}）。"""
+    tbl: dict = _cached_table(
+        "adv_group_buff",
+        lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "AdventuregroupBuffTable.jsonl")),
+    )
+    return tbl
+
+
 def prestige_skin_row(costume_design_id: int) -> dict | None:
     def _build():
         out = {}

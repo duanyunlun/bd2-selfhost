@@ -83,6 +83,96 @@ def _find_owned_char(chars: list[dict], target_char_id: int, target_uid: int) ->
     return None
 
 
+def _pictorial_ints(v) -> list[int]:
+    if isinstance(v, list):
+        return [int(x) for x in v if int(x or 0) > 0]
+    iv = int(v or 0)
+    return [iv] if iv > 0 else []
+
+
+def _pictorial_entries_for_char(account_id: int, char_id: int) -> list[dict]:
+    books = gamedata.pictorial_book_entries()
+    owned_uids = {
+        gamedata.unique_char_id(int(c.get("Id") or 0))
+        for c in roster_repo.list_chars(account_id)
+    } - {0}
+    target_uid = gamedata.unique_char_id(int(char_id or 0))
+    crow = gamedata.char_row(int(char_id or 0)) or {}
+    target_tid = int(crow.get("TalentId") or 0)
+    out: list[dict] = []
+    if target_uid > 0:
+        owned_uids.add(target_uid)
+        for r in books.get("char", []):
+            req_uids = _pictorial_ints(r.get("CharId"))
+            if req_uids and target_uid in req_uids and all(u in owned_uids for u in req_uids):
+                eid = int(r.get("Id") or 0)
+                if eid > 0:
+                    out.append({"Id": 1, "GroupId": eid})
+    if target_tid > 0:
+        for r in books.get("talent", []):
+            if target_tid in _pictorial_ints(r.get("TalentId")):
+                eid = int(r.get("Id") or 0)
+                if eid > 0:
+                    out.append({"Id": 2, "GroupId": eid})
+    return out
+
+
+def _pictorial_entries_for_costume(costume_id: int) -> list[dict]:
+    cid = int(costume_id or 0)
+    if cid <= 0:
+        return []
+    out: list[dict] = []
+    for r in gamedata.pictorial_book_entries().get("costume", []):
+        if cid in _pictorial_ints(r.get("CostumeID")):
+            eid = int(r.get("Id") or 0)
+            if eid > 0:
+                out.append({"Id": 7, "GroupId": eid})
+    return out
+
+
+def _pictorial_entry_for_equip(equip_id: int) -> dict | None:
+    eid_i = int(equip_id or 0)
+    if eid_i <= 0:
+        return None
+    for r in gamedata.pictorial_book_entries().get("equip", []):
+        if eid_i in _pictorial_ints(r.get("EquipmentId")):
+            gid = int(r.get("Id") or 0)
+            if gid > 0:
+                return {"Id": 3, "GroupId": gid}
+    return None
+
+
+def _pictorial_entry_for_item(item_type: int, item_id: int) -> dict | None:
+    it, iid = int(item_type or 0), int(item_id or 0)
+    if iid <= 0:
+        return None
+    books = gamedata.pictorial_book_entries()
+    if it == REWARD_TYPE_FOOD:
+        for r in books.get("cooking", []):
+            if iid in _pictorial_ints(r.get("CookingId")):
+                gid = int(r.get("Id") or 0)
+                if gid > 0:
+                    return {"Id": 4, "GroupId": gid}
+    elif it == REWARD_TYPE_RESOURCE:
+        for r in books.get("item", []):
+            if int(r.get("Category") or 0) == 1 and iid in _pictorial_ints(r.get("ItemId")):
+                gid = int(r.get("Id") or 0)
+                if gid > 0:
+                    return {"Id": 5, "GroupId": gid}
+        for r in books.get("alchemy", []):
+            if iid in _pictorial_ints(r.get("ItemId")):
+                gid = int(r.get("Id") or 0)
+                if gid > 0:
+                    return {"Id": 6, "GroupId": gid}
+    elif it == 17:
+        for r in books.get("item", []):
+            if int(r.get("Category") or 0) == 0 and iid in _pictorial_ints(r.get("ItemId")):
+                gid = int(r.get("Id") or 0)
+                if gid > 0:
+                    return {"Id": 5, "GroupId": gid}
+    return None
+
+
 def _build_char_db(account_id: int, char_id: int, costume_inven: int,
                    connect_costume_id: int, char_row: dict | None = None) -> dict:
     hp = 100
@@ -161,8 +251,16 @@ def _grant_costume(account_id: int, costume_id: int, count: int, bundle: dict) -
                 "UseChar": int(char_obj["InvenIndex"]),
                 "TimeValue": _now_ms(),
             })
-            bundle.setdefault("CharInfo", []).append(dict(char_obj))
-            bundle.setdefault("CostumeInfo", []).append(dict(cos_obj))
+            char_bundle = dict(char_obj)
+            pic_char = _pictorial_entries_for_char(account_id, target_char_id)
+            if pic_char:
+                char_bundle["PictorialbookInfo"] = pic_char
+            cos_bundle = dict(cos_obj)
+            pic_cos = _pictorial_entries_for_costume(costume_id)
+            if pic_cos:
+                cos_bundle["PictorialbookInfo"] = pic_cos
+            bundle.setdefault("CharInfo", []).append(char_bundle)
+            bundle.setdefault("CostumeInfo", []).append(cos_bundle)
             bundle.setdefault("ViewItemInfo", []).append({
                 "Id": costume_id, "Type": REWARD_TYPE_COSTUME, "Count": 1,
             })
@@ -172,7 +270,11 @@ def _grant_costume(account_id: int, costume_id: int, count: int, bundle: dict) -
             char_obj = _build_char_db(account_id, target_char_id, int(cos_obj["InvenIndex"]), connect_id, base_ch)
             char_obj = roster_repo.upsert_char(account_id, char_obj)
             roster_repo.update_costume_fields(account_id, int(cos_obj["InvenIndex"]), use_char=int(char_obj["InvenIndex"]))
-            bundle.setdefault("CharInfo", []).append(dict(char_obj))
+            char_bundle = dict(char_obj)
+            pic_char = _pictorial_entries_for_char(account_id, target_char_id)
+            if pic_char:
+                char_bundle["PictorialbookInfo"] = pic_char
+            bundle.setdefault("CharInfo", []).append(char_bundle)
     elif cos_obj is None:
         cos_inven = account_repo.next_inven_index(account_id)
         cos_obj = roster_repo.upsert_costume(account_id, {
@@ -182,7 +284,11 @@ def _grant_costume(account_id: int, costume_id: int, count: int, bundle: dict) -
             "UseChar": int(char_obj["InvenIndex"]),
             "TimeValue": _now_ms(),
         })
-        bundle.setdefault("CostumeInfo", []).append(dict(cos_obj))
+        cos_bundle = dict(cos_obj)
+        pic_cos = _pictorial_entries_for_costume(costume_id)
+        if pic_cos:
+            cos_bundle["PictorialbookInfo"] = pic_cos
+        bundle.setdefault("CostumeInfo", []).append(cos_bundle)
         bundle.setdefault("ViewItemInfo", []).append({
             "Id": costume_id, "Type": REWARD_TYPE_COSTUME, "Count": 1,
         })
@@ -225,8 +331,16 @@ def _grant_char(account_id: int, char_id: int, count: int, bundle: dict) -> None
                 "UseChar": int(char_obj["InvenIndex"]),
                 "TimeValue": _now_ms(),
             })
-            bundle.setdefault("CharInfo", []).append(dict(char_obj))
-            bundle.setdefault("CostumeInfo", []).append(dict(cos_obj))
+            char_bundle = dict(char_obj)
+            pic_char = _pictorial_entries_for_char(account_id, target_char_id)
+            if pic_char:
+                char_bundle["PictorialbookInfo"] = pic_char
+            cos_bundle = dict(cos_obj)
+            pic_cos = _pictorial_entries_for_costume(default_costume_id)
+            if pic_cos:
+                cos_bundle["PictorialbookInfo"] = pic_cos
+            bundle.setdefault("CharInfo", []).append(char_bundle)
+            bundle.setdefault("CostumeInfo", []).append(cos_bundle)
             bundle.setdefault("ViewItemInfo", []).append({
                 "Id": default_costume_id, "Type": REWARD_TYPE_COSTUME, "Count": 1,
             })
@@ -234,7 +348,11 @@ def _grant_char(account_id: int, char_id: int, count: int, bundle: dict) -> None
             char_obj = _build_char_db(account_id, target_char_id, int(cos_obj["InvenIndex"]), default_costume_id, base_ch)
             char_obj = roster_repo.upsert_char(account_id, char_obj)
             roster_repo.update_costume_fields(account_id, int(cos_obj["InvenIndex"]), use_char=int(char_obj["InvenIndex"]))
-            bundle.setdefault("CharInfo", []).append(dict(char_obj))
+            char_bundle = dict(char_obj)
+            pic_char = _pictorial_entries_for_char(account_id, target_char_id)
+            if pic_char:
+                char_bundle["PictorialbookInfo"] = pic_char
+            bundle.setdefault("CharInfo", []).append(char_bundle)
         if count > 1 and cos_obj is not None:
             _upgrade_costume(account_id, cos_obj, default_costume_id, max_lv, count - 1, bundle)
         return
@@ -248,7 +366,11 @@ def _grant_char(account_id: int, char_id: int, count: int, bundle: dict) -> None
             "UseChar": int(char_obj["InvenIndex"]),
             "TimeValue": _now_ms(),
         })
-        bundle.setdefault("CostumeInfo", []).append(dict(cos_obj))
+        cos_bundle = dict(cos_obj)
+        pic_cos = _pictorial_entries_for_costume(default_costume_id)
+        if pic_cos:
+            cos_bundle["PictorialbookInfo"] = pic_cos
+        bundle.setdefault("CostumeInfo", []).append(cos_bundle)
         bundle.setdefault("ViewItemInfo", []).append({
             "Id": default_costume_id, "Type": REWARD_TYPE_COSTUME, "Count": 1,
         })
@@ -393,6 +515,9 @@ def _grant_item(account_id: int, rtype: int, rid: int, count: int, bundle: dict)
         "Type": rt,
         "Count": cnt,
     }
+    pic_item = _pictorial_entry_for_item(rt, ri)
+    if pic_item:
+        entry["PictorialbookInfo"] = pic_item
     bundle.setdefault("ItemInfo", []).append(entry)
     bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": rt, "Count": cnt})
     return entry
@@ -412,7 +537,11 @@ def _grant_equip(account_id: int, equip_id: int, count: int, bundle: dict) -> No
             "LockFlag": 0,
             "BaseInfo": base_info,
         })
-        bundle.setdefault("EquipInfo", []).append(eq_obj)
+        eq_bundle = dict(eq_obj)
+        pic_eq = _pictorial_entry_for_equip(int(equip_id))
+        if pic_eq:
+            eq_bundle["PictorialbookInfo"] = pic_eq
+        bundle.setdefault("EquipInfo", []).append(eq_bundle)
         bundle.setdefault("ViewItemInfo", []).append({
             "Id": int(equip_id), "Type": REWARD_TYPE_EQUIP, "Count": 1,
         })
@@ -700,9 +829,29 @@ def _find_char(account_id: int, char_idx: int) -> dict | None:
     return roster_repo.get_char(account_id, char_idx) if char_idx else None
 
 
+def _unequip_same_slot(account_id: int, target_equip_inven: int, char_inven: int) -> None:
+    """穿戴装备前自动卸下该角色同一部位(SlotType)的旧装备，避免双穿。"""
+    target_eq = economy_repo.get_equip(account_id, int(target_equip_inven))
+    if not target_eq:
+        return
+    tid = int((target_eq.get("BaseInfo") or {}).get("Id") or 0)
+    target_slot = int((gamedata.equip_row(tid) or {}).get("SlotType") or 0)
+    if target_slot <= 0:
+        return
+    for eq in economy_repo.list_equips(account_id):
+        inven = int(eq.get("InvenIndex") or 0)
+        if inven == int(target_equip_inven) or int(eq.get("UseChar") or 0) != int(char_inven):
+            continue
+        eid = int((eq.get("BaseInfo") or {}).get("Id") or 0)
+        slot = int((gamedata.equip_row(eid) or {}).get("SlotType") or 0)
+        if slot == target_slot:
+            economy_repo.update_equip_use_char(account_id, inven, 0)
+
+
 def equip_use(account_id: int, equip_inven: int, char_inven: int) -> dict | None:
     with UnitOfWork(account_id):
         if equip_inven and char_inven:
+            _unequip_same_slot(account_id, int(equip_inven), int(char_inven))
             economy_repo.update_equip_use_char(account_id, equip_inven, char_inven)
         return _find_char(account_id, char_inven)
 
@@ -721,7 +870,8 @@ def equip_batch_use(account_id: int, batches: list[dict]) -> list[dict]:
         for b in batches:
             char_idx = int(b.get("CharInvenIndex") or 0)
             for eq_idx in (b.get("EquipInvenIndex") or []):
-                if int(eq_idx):
+                if int(eq_idx) and char_idx:
+                    _unequip_same_slot(account_id, int(eq_idx), char_idx)
                     economy_repo.update_equip_use_char(account_id, int(eq_idx), char_idx)
             if char_idx and char_idx not in seen_chars:
                 seen_chars.add(char_idx)
@@ -806,8 +956,8 @@ def talent_skill_use(account_id: int, char_inven: int, object_ids: list[int] | N
         }
 
 
-def talent_skill_upgrade(account_id: int, char_inven: int) -> list[dict]:
-    """升级角色天赋等级：按 TalentTable -> TalentGrowthTable 扣减材料并升级。"""
+def talent_skill_upgrade(account_id: int, char_inven: int, items: list[dict] | None = None) -> list[dict]:
+    """升级角色天赋等级：优先按客户端 ItemInfo 扣减，空时按 TalentTable -> TalentGrowthTable 扣减。"""
     with UnitOfWork(account_id):
         ch = _find_char(account_id, char_inven)
         if not ch:
@@ -818,10 +968,16 @@ def talent_skill_upgrade(account_id: int, char_inven: int) -> list[dict]:
         cur_lv = max(1, int(ch.get("TalentLevel") or 1))
         if cur_lv >= max_lv:
             return []
-        tg = gamedata.talent_growth_row(int(trow.get("GrowthGroupId") or tid), cur_lv) or {}
-        for gt, gi, gc in zip(tg.get("GrowthItemType") or [], tg.get("GrowthItemId") or [], tg.get("GrowthItemCount") or []):
-            if int(gt or 0) > 0 and int(gc or 0) > 0:
-                consume_currency(account_id, int(gt), int(gc), int(gi or 0))
+        if items:
+            for it in items:
+                ct, ci, cc = int(it.get("Type") or 0), int(it.get("Id") or 0), int(it.get("Count") or 0)
+                if ct > 0 and cc > 0:
+                    consume_currency(account_id, ct, cc, ci)
+        else:
+            tg = gamedata.talent_growth_row(int(trow.get("GrowthGroupId") or tid), cur_lv) or {}
+            for gt, gi, gc in zip(tg.get("GrowthItemType") or [], tg.get("GrowthItemId") or [], tg.get("GrowthItemCount") or []):
+                if int(gt or 0) > 0 and int(gc or 0) > 0:
+                    consume_currency(account_id, int(gt), int(gc), int(gi or 0))
         ch["TalentLevel"] = cur_lv + 1
         roster_repo.upsert_char(account_id, ch)
     return []
