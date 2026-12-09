@@ -4,7 +4,7 @@
     "port": 8443,
     "tls": false,
     "region": 1,
-    "chat_address": ""
+    "chat_address": "127.0.0.1:9900"
   },
   "public": {
     "base_url": "https://localhost/",
@@ -45,10 +45,15 @@
   "progress": {
     "unlock_all": true
   },
-  "admin": {
+    "admin": {
     "enabled": true,
     "host": "127.0.0.1",
     "port": 8899
+  },
+  "tcp_gateway": {
+    "enabled": true,
+    "host": "0.0.0.0",
+    "port": 9900
   },
   "notice": {
     "mode": "template"

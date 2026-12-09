@@ -35,6 +35,7 @@ from protocol import build_envelope, now_ms  # noqa: E402
 from routes import Request, Response, load_routes  # noqa: E402
 from state.player import player  # noqa: E402
 from state.store import store  # noqa: E402
+from store.repos import account_repo  # noqa: E402
 from store.uow import UnitOfWork  # noqa: E402
 from templates import templates  # noqa: E402
 
@@ -119,14 +120,17 @@ class Handler(BaseHTTPRequestHandler):
         endpoint = self._endpoint(path)
         token = _cookie_token(self.headers)
         user = store.user_by_session(token)
-        active = slots.get_active_slot()
-        req_key = str((user or {}).get("UserKey") or active["user_key"])
-        req_owner = int((user or {}).get("OwnerIndex") or active["owner_index"])
+        session_acct = None
+        if user and user.get("AccountId"):
+            session_acct = account_repo.get_account_by_id(int(user["AccountId"]))
+        acct = session_acct if session_acct is not None else slots.get_active_slot()
+        req_key = str((user or {}).get("UserKey") or acct["user_key"])
+        req_owner = int((user or {}).get("OwnerIndex") or acct["owner_index"])
         req_ctx = context.RequestContext(
-            account_id=int(active["id"]),
+            account_id=int(acct["id"]),
             owner_index=req_owner,
             user_key=req_key,
-            uow=UnitOfWork(int(active["id"])),
+            uow=UnitOfWork(int(acct["id"])),
             now_ms=now_ms(),
             endpoint=endpoint,
             is_batch=(endpoint in BATCH_ENDPOINTS),
@@ -393,6 +397,12 @@ def main() -> None:
         start_admin()
     except Exception as e:
         print(f"  Debug 控制台启动失败: {e}")
+    if bool(config.get("tcp_gateway.enabled", True)):
+        try:
+            import tcp_gateway
+            tcp_gateway.start_in_background()
+        except Exception as e:
+            print(f"  TCP/UDP 联机网关启动失败: {e}")
 
     # 任何退出路径都 checkpoint 一次，避免数据只留在 WAL 里
     import atexit

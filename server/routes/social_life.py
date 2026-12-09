@@ -233,7 +233,15 @@ def friendship_special_episode_clear(req: Request) -> Response:
 # ------------------------------------------------------------------ 我的小屋（MyRoom + 商店）
 @route("MyRoomUserInfo")
 def myroom_user_info(req: Request) -> Response:
-    res = sl_dom.myroom_user_info(account_id_of(req))
+    r = _req("MyRoomUserInfo", req)
+    target_owner = int(r.get("TargetOwnerIndex") or 0)
+    target_aid = account_id_of(req)
+    if target_owner > 0:
+        from store.repos import account_repo
+        target_acct = account_repo.get_account(target_owner)
+        if target_acct is not None:
+            target_aid = int(target_acct["id"])
+    res = sl_dom.myroom_user_info(target_aid)
     res.setdefault("RoomInfo", {})
     return reply(req, "MyRoomUserInfo", res)
 

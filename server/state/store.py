@@ -97,6 +97,7 @@ class UserStore:
             user = self.data["users"].get(key)
             if user is None:
                 user = {
+                    "AccountId": int(acct["id"]),
                     "OwnerIndex": owner,
                     "UserId": str(acct.get("user_id") or f"Guest_{owner}"),
                     "Nickname": str(acct.get("user_id") or f"Guest_{owner}"),
@@ -105,6 +106,7 @@ class UserStore:
                     "LastLogin": int(acct.get("last_login") or 0),
                 }
             else:
+                user["AccountId"] = int(acct["id"])
                 user["OwnerIndex"] = owner
                 user["UserId"] = str(acct.get("user_id") or user.get("UserId") or f"Guest_{owner}")
                 user["UserKey"] = str(acct.get("user_key") or user.get("UserKey") or self._derive_key(owner))

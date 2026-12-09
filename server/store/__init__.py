@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 可用环境变量覆盖（测试/演练时必须指到临时库，避免动真实存档）
 DB_PATH = os.environ.get("BD2_STATE_DB") or os.path.join(HERE, "state", "bd2.sqlite3")
 SCHEMA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema_v2.sql")
+MP_SCHEMA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema_multiplayer.sql")
 SCHEMA_VERSION = 2
 
 _local = threading.local()
@@ -71,6 +72,9 @@ def init_db(path: str | None = None) -> sqlite3.Connection:
         conn = get_conn()
         from .migrate_v2 import ensure_v2
         ensure_v2(conn)
+        if os.path.isfile(MP_SCHEMA_PATH):
+            with open(MP_SCHEMA_PATH, encoding="utf-8") as mf:
+                conn.executescript(mf.read())
         _initialized_paths.add(target)
         return conn
 

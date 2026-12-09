@@ -903,17 +903,28 @@ def my_like_info(account_id: int) -> dict:
 
 
 def myroom_like(account_id: int, target_owner: int) -> dict:
-    _ = int(target_owner or 0)
-    with UnitOfWork(account_id):
-        st = _load_dict(account_id, SEC_MYROOM_SOCIAL)
-        st["monthly"] = int(st.get("monthly") or 0) + 1
-        st["total"] = int(st.get("total") or 0) + 1
-        st["date"] = _now_ms()
-        repo.save_section(account_id, SEC_MYROOM_SOCIAL, st)
+    from domain.social_life import SEC_MYROOM, _mr_state
+    from store.repos import account_repo as _acct_repo
+    target_aid = account_id
+    if int(target_owner or 0) > 0:
+        t = _acct_repo.get_account(int(target_owner))
+        if t is not None:
+            target_aid = int(t["id"])
+    with UnitOfWork(target_aid):
+        target_st = _load_dict(target_aid, SEC_MYROOM_SOCIAL)
+        mr_st = _mr_state(target_aid)
+        now = _now_ms()
+        target_st["monthly"] = int(target_st.get("monthly") or 0) + 1
+        target_st["total"] = int(target_st.get("total") or 0) + 1
+        target_st["date"] = now
+        repo.save_section(target_aid, SEC_MYROOM_SOCIAL, target_st)
+        mr_st["like_count"] = int(target_st["total"])
+        mr_st["like_date"] = now
+        repo.save_section(target_aid, SEC_MYROOM, mr_st)
         return {
-            "MonthlyCount": int(st["monthly"]),
-            "TotalCount": int(st["total"]),
-            "Date": int(st["date"]),
+            "MonthlyCount": int(target_st["monthly"]),
+            "TotalCount": int(target_st["total"]),
+            "Date": int(target_st["date"]),
         }
 
 

@@ -16,6 +16,7 @@ DEFAULTS = {
         "cert": "cert/server.pem",
         "key": "cert/server.key",
         "region": 1,
+        "chat_address": "127.0.0.1:9900",
     },
     "public": {
         # 客户端看到的游戏服地址（ServerInfo.GameServerInfo），必须以 / 结尾
@@ -48,6 +49,7 @@ DEFAULTS = {
         "user_key": "0123456789abcdef0123456789abcdef",
         "session": "",             # 空 = 随机
         "needs_age_verification": False,
+        "multi_account": False,
     },
     "state": {
         # template = 状态没动就回官方字节（保底）
@@ -71,6 +73,11 @@ DEFAULTS = {
         "enabled": True,
         "host": "127.0.0.1",
         "port": 8899,              # 本地网页控制台 http://127.0.0.1:8899/admin
+    },
+    "tcp_gateway": {
+        "enabled": True,
+        "host": "0.0.0.0",
+        "port": 9900,
     },
     "notice": {
         "mode": "template",        # empty | template（template = 用官方公告样本）

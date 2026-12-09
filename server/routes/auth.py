@@ -62,6 +62,9 @@ def server_info(req: Request) -> Response:
     cdn = (config.get("public.cdn_url") or "").strip() or (base + "cdn/ServerData")
     gamedata = (config.get("public.gamedata_url") or "").strip() or (base + "gamedata")
 
+    chat_addr = str(config.get("server.chat_address", "") or "")
+    if not chat_addr and bool(config.get("tcp_gateway.enabled", True)):
+        chat_addr = f"{config.get('tcp_gateway.public_host', '127.0.0.1')}:{int(config.get('tcp_gateway.port', 9900))}"
     info = fill_defaults("ServerInfoResponse.Types.ServerInfo")
     info.update({
         "Region": int(config.get("server.region", 1)),
@@ -69,7 +72,7 @@ def server_info(req: Request) -> Response:
         "CdnInfo": cdn,
         "OpenFlag": 0,
         "LogServerInfo": "",
-        "CharServerInfo": str(config.get("server.chat_address", "") or ""),
+        "CharServerInfo": chat_addr,
         "CouponWebInfo": "",
         "GameDataInfo": gamedata,
         "GameDataVersion": str(config.get("cdn.gamedata_version", "")),
@@ -118,11 +121,31 @@ def notice_detail_info(req: Request) -> Response:
     return reply(req, "NoticeDetailInfo", {"NoticeInfo": found})
 
 
-# ------------------------------------------------------------------ 登录（永远绑定当前激活存档槽位）
+# ------------------------------------------------------------------ 登录（单机绑定当前槽位；联机支持按 AccessToken 隔离多账号）
+def _resolve_login_account(req: Request, ep: str) -> dict:
+    from protocol import FIXED_KEY
+    from store.repos import multiplayer_repo
+    access_token = ""
+    if req and req.body:
+        try:
+            parsed = parse_request(ep, req.body, FIXED_KEY)
+            access_token = str(parsed.get("AccessToken") or "").strip()
+        except Exception:
+            access_token = ""
+    if access_token:
+        mapped = multiplayer_repo.resolve_account_by_token(access_token)
+        if mapped is not None:
+            return mapped
+        if bool(config.get("auth.multi_account", False)) or access_token.startswith("multi:"):
+            uid = access_token[6:] if access_token.startswith("multi:") else ""
+            return slots.create_peer_account(access_token, user_id=uid)
+    return slots.get_active_slot()
+
+
 @route("LoginUser")
 def login_user(req: Request) -> Response:
     from domain import events_daily as ed_dom
-    acct = slots.get_active_slot()
+    acct = _resolve_login_account(req, "LoginUser")
     aid = int(acct["id"])
     ed_dom.ensure_daily_reset(aid)
     user = store.user_for_account(acct)
@@ -135,7 +158,7 @@ def login_user(req: Request) -> Response:
 
 @route("JoinUser")
 def join_user(req: Request) -> Response:
-    acct = slots.get_active_slot()
+    acct = _resolve_login_account(req, "JoinUser")
     user = store.user_for_account(acct)
     store.touch_login(user)
     account_repo.touch_login(int(acct["id"]))

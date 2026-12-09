@@ -286,6 +286,32 @@ def create_fresh_slot(slot_name: str, *, slot_tag: str = "fresh",
     return _slot_summary(account_repo.get_account_by_id(aid), account_repo.current_account_id())
 
 
+def create_peer_account(access_token: str, *, user_id: str = "", slot_name: str = "") -> dict:
+    """为联机好友 / 模拟多账号创建独立账号记录并绑定 AccessToken（不切换当前单机激活槽位）。"""
+    from store.repos import multiplayer_repo
+    init_db()
+    existing = multiplayer_repo.resolve_account_by_token(access_token)
+    if existing is not None:
+        return existing
+    owner = account_repo.next_owner_index()
+    clean_uid = str(user_id or "").strip() or f"Peer_{owner}"
+    key = _derive_key(owner)
+    s_name = str(slot_name or "").strip() or f"联机账号 {clean_uid}"
+    acct = account_repo.create_slot(
+        owner_index=owner,
+        user_id=clean_uid,
+        user_key=key,
+        slot_name=s_name,
+        slot_tag="peer",
+        is_protected=0,
+        last_play_pack=21,
+    )
+    aid = int(acct["id"])
+    seed_fresh_slot(aid, owner, clean_uid)
+    multiplayer_repo.bind_account_token(access_token, aid)
+    return account_repo.get_account_by_id(aid)
+
+
 def clone_slot(src_account_id: int, slot_name: str = "", *, activate: bool = False) -> dict:
     init_db()
     src = account_repo.get_account_by_id(int(src_account_id))

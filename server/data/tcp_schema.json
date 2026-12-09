@@ -1,0 +1,6478 @@
+{
+  "source": "D:\\BD2SelfHost\\decompiled\\Assembly-CSharp\\Network\\TCP",
+  "reflection_files": 22,
+  "message_count": 287,
+  "enum_count": 17,
+  "enetmsg_count": 224,
+  "unmapped_enetmsg": [
+    "5:CSDeviceInfoRequest",
+    "6:CSDeviceInfoResponse",
+    "41:CSJoinRoomRequest",
+    "42:CSJoinRoomResponse",
+    "223:Max"
+  ],
+  "msg_id_to_name": {
+    "1": "CSPingRequest",
+    "2": "CSPingResponse",
+    "3": "CSChatMessageRequest",
+    "4": "CSChatMessageResponse",
+    "7": "SCNoticeRequest",
+    "8": "SCNoticeResponse",
+    "9": "SCChatBroadcastRequest",
+    "10": "SCChatBroadcastResponse",
+    "11": "CSUserInfoUpdateRequest",
+    "12": "CSUserInfoUpdateResponse",
+    "13": "CSGuildMessageLoadRequest",
+    "14": "CSGuildMessageLoadResponse",
+    "15": "CSGuildMessageRequest",
+    "16": "CSGuildMessageResponse",
+    "17": "SCGuildBroadcastRequest",
+    "18": "SCGuildBroadcastResponse",
+    "19": "SCDirectMessageRequest",
+    "20": "SCDirectMessageResponse",
+    "21": "SCConnectCloseRequest",
+    "22": "SCConnectCloseResponse",
+    "23": "CSCreateSessionRequest",
+    "24": "CSCreateSessionResponse",
+    "25": "CSRoomUserUDPRequest",
+    "26": "CSRoomUserUDPResponse",
+    "27": "CSRelayUDPRequest",
+    "28": "SCRelayUDPRequest",
+    "29": "SCRoomUserUDPRequest",
+    "30": "CSRelayToUserUDPRequest",
+    "31": "SCRelayToUserUDPRequest",
+    "32": "CSStunUDPRequest",
+    "33": "CSStunUDPResponse",
+    "34": "CSNatUpdateUDPRequest",
+    "35": "CSNatUpdateUDPResponse",
+    "36": "SCNatUpdateUDPRequest",
+    "37": "CSDefenseReconnectRequest",
+    "38": "CSDefenseReconnectResponse",
+    "39": "CSCreateRoomRequest",
+    "40": "CSCreateRoomResponse",
+    "43": "CSSetNetworkStateRequest",
+    "44": "CSSetNetworkStateResponse",
+    "45": "CSGameReadyRequest",
+    "46": "SCGameReadyRequest",
+    "47": "SCDefenseGameStartRequest",
+    "48": "CSDefenseStateUpdateRequest",
+    "49": "SCDefensePlayerStateRequest",
+    "50": "SCStateUpdateRequest",
+    "51": "SCDefenseGameEndRequest",
+    "52": "CSGameExitRequest",
+    "53": "CSGameExitResponse",
+    "54": "SCGameExitRequest",
+    "55": "CSCreateSessionUDPRequest",
+    "56": "CSCreateSessionUDPResponse",
+    "57": "SSGameMatchingRequest",
+    "58": "SCGameMatchingRequest",
+    "59": "SSCreateRoomRequest",
+    "60": "SSCreateRoomResponse",
+    "61": "SCGameMatchingAddUserRequest",
+    "62": "SCGameMatchingExitUserRequest",
+    "63": "SCGameMatchingCompleteRequest",
+    "64": "CSGameMatchingExitUserRequest",
+    "65": "CSGameMatchingExitUserResponse",
+    "66": "CSRelayServerPingRequest",
+    "67": "CSRelayServerPingResponse",
+    "68": "CSRelayServerPingUDPRequest",
+    "69": "CSRelayServerPingUDPResponse",
+    "70": "CSRelayRequest",
+    "71": "SCRelayRequest",
+    "72": "CSRelayToUserRequest",
+    "73": "SCRelayToUserRequest",
+    "74": "CSGameForceStartRequest",
+    "75": "CSGameForceStartResponse",
+    "76": "CSMiniGameDefenseMatchingRequest",
+    "77": "CSMiniGameDefenseMatchingResponse",
+    "78": "CSMiniGameRelayServerInfoRequest",
+    "79": "CSMiniGameRelayServerInfoResponse",
+    "80": "CSGameMatchingReconnectRequest",
+    "81": "CSGameMatchingReconnectResponse",
+    "82": "CSMiniGameActionMatchingCreateRoomRequest",
+    "83": "CSMiniGameActionMatchingCreateRoomResponse",
+    "84": "CSUDPVerifyRequest",
+    "85": "CSUDPVerifyResponse",
+    "87": "CSMiniGameActionMatchingExitRoomResponse",
+    "88": "SCMiniGameActionMatchingExitRoomRequest",
+    "89": "CSMiniGameActionMatchingJoinRoomRequest",
+    "90": "CSMiniGameActionMatchingJoinRoomResponse",
+    "91": "SCMiniGameActionMatchingJoinRoomRequest",
+    "92": "CSMiniGameActionMatchingAutoMatchRequest",
+    "93": "CSMiniGameActionMatchingAutoMatchResponse",
+    "94": "CSMiniGameActionMatchingCancelAutoMatchRequest",
+    "95": "CSMiniGameActionMatchingCancelAutoMatchResponse",
+    "96": "CSMiniGameActionMatchingChangeSettingRequest",
+    "97": "CSMiniGameActionMatchingChangeSettingResponse",
+    "98": "SCMiniGameActionMatchingChangeSettingRequest",
+    "99": "SCMiniGameActionMatchingStartRoomRequest",
+    "100": "SCMiniGameActionMatchingCompleteRequest",
+    "101": "CSMiniGameActionMatchingReconnectRequest",
+    "102": "CSMiniGameActionMatchingReconnectResponse",
+    "103": "CSMiniGameActionMatchingStartRoomRequest",
+    "104": "CSMiniGameActionMatchingStartRoomResponse",
+    "105": "SCActionGameStartRequest",
+    "106": "SCActionChangeHostRequest",
+    "107": "SCActionGameEndRequest",
+    "108": "CSActionReconnectRequest",
+    "109": "CSActionReconnectResponse",
+    "110": "CSActionRelayRequest",
+    "111": "SCActionStateUpdateRequest",
+    "112": "CSCheatChangeHostRequest",
+    "113": "CSActionGameExitRequest",
+    "114": "CSActionGameExitResponse",
+    "115": "SCActionGameExitRequest",
+    "116": "CSActionUserApplicationPauseRequest",
+    "117": "CSActionUserApplicationPauseResponse",
+    "118": "SCActionUserApplicationPauseRequest",
+    "119": "CSActionOtherUserHitRequest",
+    "120": "CSActionOtherUserHitResponse",
+    "121": "CSSquareStateUpdateRequest",
+    "122": "SCSqueareStateUpdateRequest",
+    "123": "CSSquareEnterChannelRequest",
+    "124": "CSSquareEnterChannelResponse",
+    "125": "CSSquareEnterRoomRequest",
+    "126": "CSSquareEnterRoomResponse",
+    "127": "SCSquareEnterUserRequest",
+    "128": "CSSquareExitUserRequest",
+    "129": "CSSquareExitUserResponse",
+    "130": "SCSquareExitUserRequest",
+    "131": "SSJoinRoomUserRequest",
+    "132": "SSJoinRoomUserResponse",
+    "133": "CSTitleChangeRequest",
+    "134": "CSTitleChangeResponse",
+    "135": "SCTitleChangeRequest",
+    "136": "CSGetAvatarUseInfoRequest",
+    "137": "SCGetAvatarUseInfoResponse",
+    "138": "SCBroadcastAvatarUseInfoRequest",
+    "139": "CSAvatarChangeNotifyRequest",
+    "140": "CSAvatarChangeNotifyResponse",
+    "141": "CSSquareChannelInfoRequest",
+    "142": "CSSquareChannelInfoResponse",
+    "143": "CSAvatarMotionUpdateRequest",
+    "144": "CSAvatarMotionUpdateResponse",
+    "145": "SCAvatarMotionUpdateRequest",
+    "146": "CSAvatarMotionInfoUpdateRequest",
+    "147": "CSAvatarMotionInfoUpdateResponse",
+    "148": "CSFishingMatchingCreateRoomRequest",
+    "149": "CSFishingMatchingCreateRoomResponse",
+    "150": "CSFishingMatchingExitRoomRequest",
+    "151": "CSFishingMatchingExitRoomResponse",
+    "152": "CSFishingMatchingAutoMatchRequest",
+    "153": "CSFishingMatchingAutoMatchResponse",
+    "154": "CSFishingMatchingJoinRoomRequest",
+    "155": "CSFishingMatchingJoinRoomResponse",
+    "156": "CSFishingMatchingStartRoomRequest",
+    "157": "CSFishingMatchingStartRoomResponse",
+    "158": "SCFishingMatchingStartRoomRequest",
+    "159": "SCFishingMatchingExitRoomRequest",
+    "160": "SCFishingMatchingJoinRoomRequest",
+    "161": "SCFishingMatchingClosedRoomRequest",
+    "162": "CSSquareInteractionUseRequest",
+    "163": "CSSquareInteractionUseResponse",
+    "164": "SCSquareInteractionUseRequest",
+    "165": "CSSquareInteractionReturnRequest",
+    "166": "CSSquareInteractionReturnResponse",
+    "167": "SCSquareInteractionReturnRequest",
+    "168": "CSFishingMatchingReconnectRoomRequest",
+    "169": "CSFishingMatchingReconnectRoomResponse",
+    "170": "SCFishingMatchingCompleteRequest",
+    "171": "CSFishingMatchingSendMessageRoomRequest",
+    "172": "CSFishingMatchingSendMessageRoomResponse",
+    "173": "SCFishingMatchingSendMessageRoomRequest",
+    "174": "CSAvatarStateUpdateRequest",
+    "175": "SCAvatarStateUpdateRequest",
+    "176": "CSRoomMessageRequest",
+    "177": "CSRoomMessageResponse",
+    "178": "SCRoomBroadcastRequest",
+    "179": "CSExitChatRoomRequest",
+    "180": "CSExitChatRoomResponse",
+    "181": "CSUserInfoChangeRequest",
+    "182": "CSUserInfoChangeResponse",
+    "183": "SCUserInfoChangeRequest",
+    "184": "CSSquareReconnectRequest",
+    "185": "CSSquareReconnectResponse",
+    "186": "SCRoomTranslateBroadCastRequest",
+    "187": "CSRoomTranslateRequest",
+    "188": "CSRoomTranslateResponse",
+    "189": "CSChatSettingUpdateRequest",
+    "190": "CSChatSettingUpdateResponse",
+    "191": "CSFishingExitUserRequest",
+    "192": "CSFishingExitUserResponse",
+    "193": "SCFishingExitUserRequest",
+    "194": "CSFishingRodChangeRequest",
+    "195": "CSFishingRodChangeResponse",
+    "196": "SCFishingRodChangeRequest",
+    "197": "CSFishingBaitUseRequest",
+    "198": "CSFishingBaitUseResponse",
+    "199": "SCFishingBaitUseRequest",
+    "200": "CSFishingReconnectRequest",
+    "201": "CSFishingReconnectResponse",
+    "202": "SCFishingGameStartRequest",
+    "203": "SCFishingGameEndRequest",
+    "204": "CSSquareAutoEnterChannelRequest",
+    "205": "CSSquareAutoEnterChannelResponse",
+    "206": "CSGuildChatTranslateRequest",
+    "207": "CSGuildChatTranslateResponse",
+    "208": "SCGuildChatTranslateBroadCastRequest",
+    "209": "CSFishingAvatarStateUpdateRequest",
+    "210": "SCFishingAvatarStateUpdateRequest",
+    "211": "CSFishingEnterRoomRequest",
+    "212": "CSFishingEnterRoomResponse",
+    "213": "SCFishingEnterRoomRequest",
+    "214": "CSFishingGameMatchingRoomInfoRequest",
+    "215": "CSFishingGameMatchingRoomInfoResponse",
+    "216": "CSDefenseGameMatchingRoomInfoRequest",
+    "217": "CSDefenseGameMatchingRoomInfoResponse",
+    "218": "CSActionGameMatchingRoomInfoRequest",
+    "219": "CSActionGameMatchingRoomInfoResponse",
+    "220": "CSSquarePartyUpdateRequest",
+    "221": "CSSquarePartyUpdateResponse",
+    "222": "SCSquarePartyUpdateRequest"
+  },
+  "name_to_msg_id": {
+    "None": 0,
+    "CSPingRequest": 1,
+    "CSPingResponse": 2,
+    "CSChatMessageRequest": 3,
+    "CSChatMessageResponse": 4,
+    "CSDeviceInfoRequest": 5,
+    "CSDeviceInfoResponse": 6,
+    "SCNoticeRequest": 7,
+    "SCNoticeResponse": 8,
+    "SCChatBroadcastRequest": 9,
+    "SCChatBroadcastResponse": 10,
+    "CSUserInfoUpdateRequest": 11,
+    "CSUserInfoUpdateResponse": 12,
+    "CSGuildMessageLoadRequest": 13,
+    "CSGuildMessageLoadResponse": 14,
+    "CSGuildMessageRequest": 15,
+    "CSGuildMessageResponse": 16,
+    "SCGuildBroadcastRequest": 17,
+    "SCGuildBroadcastResponse": 18,
+    "SCDirectMessageRequest": 19,
+    "SCDirectMessageResponse": 20,
+    "SCConnectCloseRequest": 21,
+    "SCConnectCloseResponse": 22,
+    "CSCreateSessionRequest": 23,
+    "CSCreateSessionResponse": 24,
+    "CSRoomUserUdpRequest": 25,
+    "CSRoomUserUdpResponse": 26,
+    "CSRelayUdpRequest": 27,
+    "SCRelayUdpRequest": 28,
+    "SCRoomUserUdpRequest": 29,
+    "CSRelayToUserUdpRequest": 30,
+    "SCRelayToUserUdpRequest": 31,
+    "CSStunUdpRequest": 32,
+    "CSStunUdpResponse": 33,
+    "CSNatUpdateUdpRequest": 34,
+    "CSNatUpdateUdpResponse": 35,
+    "SCNatUpdateUdpRequest": 36,
+    "CSDefenseReconnectRequest": 37,
+    "CSDefenseReconnectResponse": 38,
+    "CSCreateRoomRequest": 39,
+    "CSCreateRoomResponse": 40,
+    "CSJoinRoomRequest": 41,
+    "CSJoinRoomResponse": 42,
+    "CSSetNetworkStateRequest": 43,
+    "CSSetNetworkStateResponse": 44,
+    "CSGameReadyRequest": 45,
+    "SCGameReadyRequest": 46,
+    "SCDefenseGameStartRequest": 47,
+    "CSDefenseStateUpdateRequest": 48,
+    "SCDefensePlayerStateRequest": 49,
+    "SCStateUpdateRequest": 50,
+    "SCDefenseGameEndRequest": 51,
+    "CSGameExitRequest": 52,
+    "CSGameExitResponse": 53,
+    "SCGameExitRequest": 54,
+    "CSCreateSessionUdpRequest": 55,
+    "CSCreateSessionUdpResponse": 56,
+    "SSGameMatchingRequest": 57,
+    "SCGameMatchingRequest": 58,
+    "SSCreateRoomRequest": 59,
+    "SSCreateRoomResponse": 60,
+    "SCGameMatchingAddUserRequest": 61,
+    "SCGameMatchingExitUserRequest": 62,
+    "SCGameMatchingCompleteRequest": 63,
+    "CSGameMatchingExitUserRequest": 64,
+    "CSGameMatchingExitUserResponse": 65,
+    "CSRelayServerPingRequest": 66,
+    "CSRelayServerPingResponse": 67,
+    "CSRelayServerPingUdpRequest": 68,
+    "CSRelayServerPingUdpResponse": 69,
+    "CSRelayRequest": 70,
+    "SCRelayRequest": 71,
+    "CSRelayToUserRequest": 72,
+    "SCRelayToUserRequest": 73,
+    "CSGameForceStartRequest": 74,
+    "CSGameForceStartResponse": 75,
+    "CSMiniGameDefenseMatchingRequest": 76,
+    "CSMiniGameDefenseMatchingResponse": 77,
+    "CSMiniGameRelayServerInfoRequest": 78,
+    "CSMiniGameRelayServerInfoResponse": 79,
+    "CSGameMatchingReconnectRequest": 80,
+    "CSGameMatchingReconnectResponse": 81,
+    "CSMiniGameActionMatchingCreateRoomRequest": 82,
+    "CSMiniGameActionMatchingCreateRoomResponse": 83,
+    "CSUdpVerifyRequest": 84,
+    "CSUdpVerifyResponse": 85,
+    "CSMiniGameActionMatchingExitRoomRequest": 87,
+    "CSMiniGameActionMatchingExitRoomResponse": 87,
+    "SCMiniGameActionMatchingExitRoomRequest": 88,
+    "CSMiniGameActionMatchingJoinRoomRequest": 89,
+    "CSMiniGameActionMatchingJoinRoomResponse": 90,
+    "SCMiniGameActionMatchingJoinRoomRequest": 91,
+    "CSMiniGameActionMatchingAutoMatchRequest": 92,
+    "CSMiniGameActionMatchingAutoMatchResponse": 93,
+    "CSMiniGameActionMatchingCancelAutoMatchRequest": 94,
+    "CSMiniGameActionMatchingCancelAutoMatchResponse": 95,
+    "CSMiniGameActionMatchingChangeSettingRequest": 96,
+    "CSMiniGameActionMatchingChangeSettingResponse": 97,
+    "SCMiniGameActionMatchingChangeSettingRequest": 98,
+    "SCMiniGameActionMatchingStartRoomRequest": 99,
+    "SCMiniGameActionMatchingCompleteRequest": 100,
+    "CSMiniGameActionMatchingReconnectRequest": 101,
+    "CSMiniGameActionMatchingReconnectResponse": 102,
+    "CSMiniGameActionMatchingStartRoomRequest": 103,
+    "CSMiniGameActionMatchingStartRoomResponse": 104,
+    "SCActionGameStartRequest": 105,
+    "SCActionChangeHostRequest": 106,
+    "SCActionGameEndRequest": 107,
+    "CSActionReconnectRequest": 108,
+    "CSActionReconnectResponse": 109,
+    "CSActionRelayRequest": 110,
+    "SCActionStateUpdateRequest": 111,
+    "CSCheatChangeHostRequest": 112,
+    "CSActionGameExitRequest": 113,
+    "CSActionGameExitResponse": 114,
+    "SCActionGameExitRequest": 115,
+    "CSActionUserApplicationPauseRequest": 116,
+    "CSActionUserApplicationPauseResponse": 117,
+    "SCActionUserApplicationPauseRequest": 118,
+    "CSActionOtherUserHitRequest": 119,
+    "CSActionOtherUserHitResponse": 120,
+    "CSSquareStateUpdateRequest": 121,
+    "SCSqueareStateUpdateRequest": 122,
+    "CSSquareEnterChannelRequest": 123,
+    "CSSquareEnterChannelResponse": 124,
+    "CSSquareEnterRoomRequest": 125,
+    "CSSquareEnterRoomResponse": 126,
+    "SCSquareEnterUserRequest": 127,
+    "CSSquareExitUserRequest": 128,
+    "CSSquareExitUserResponse": 129,
+    "SCSquareExitUserRequest": 130,
+    "SSJoinRoomUserRequest": 131,
+    "SSJoinRoomUserResponse": 132,
+    "CSTitleChangeRequest": 133,
+    "CSTitleChangeResponse": 134,
+    "SCTitleChangeRequest": 135,
+    "CSGetAvatarUseInfoRequest": 136,
+    "SCGetAvatarUseInfoResponse": 137,
+    "SCBroadcastAvatarUseInfoRequest": 138,
+    "CSAvatarChangeNotifyRequest": 139,
+    "CSAvatarChangeNotifyResponse": 140,
+    "CSSquareChannelInfoRequest": 141,
+    "CSSquareChannelInfoResponse": 142,
+    "CSAvatarMotionUpdateRequest": 143,
+    "CSAvatarMotionUpdateResponse": 144,
+    "SCAvatarMotionUpdateRequest": 145,
+    "CSAvatarMotionInfoUpdateRequest": 146,
+    "CSAvatarMotionInfoUpdateResponse": 147,
+    "CSFishingMatchingCreateRoomRequest": 148,
+    "CSFishingMatchingCreateRoomResponse": 149,
+    "CSFishingMatchingExitRoomRequest": 150,
+    "CSFishingMatchingExitRoomResponse": 151,
+    "CSFishingMatchingAutoMatchRequest": 152,
+    "CSFishingMatchingAutoMatchResponse": 153,
+    "CSFishingMatchingJoinRoomRequest": 154,
+    "CSFishingMatchingJoinRoomResponse": 155,
+    "CSFishingMatchingStartRoomRequest": 156,
+    "CSFishingMatchingStartRoomResponse": 157,
+    "SCFishingMatchingStartRoomRequest": 158,
+    "SCFishingMatchingExitRoomRequest": 159,
+    "SCFishingMatchingJoinRoomRequest": 160,
+    "SCFishingMatchingClosedRoomRequest": 161,
+    "CSSquareInteractionUseRequest": 162,
+    "CSSquareInteractionUseResponse": 163,
+    "SCSquareInteractionUseRequest": 164,
+    "CSSquareInteractionReturnRequest": 165,
+    "CSSquareInteractionReturnResponse": 166,
+    "SCSquareInteractionReturnRequest": 167,
+    "CSFishingMatchingReconnectRoomRequest": 168,
+    "CSFishingMatchingReconnectRoomResponse": 169,
+    "SCFishingMatchingCompleteRequest": 170,
+    "CSFishingMatchingSendMessageRoomRequest": 171,
+    "CSFishingMatchingSendMessageRoomResponse": 172,
+    "SCFishingMatchingSendMessageRoomRequest": 173,
+    "CSAvatarStateUpdateRequest": 174,
+    "SCAvatarStateUpdateRequest": 175,
+    "CSRoomMessageRequest": 176,
+    "CSRoomMessageResponse": 177,
+    "SCRoomBroadcastRequest": 178,
+    "CSExitChatRoomRequest": 179,
+    "CSExitChatRoomResponse": 180,
+    "CSUserInfoChangeRequest": 181,
+    "CSUserInfoChangeResponse": 182,
+    "SCUserInfoChangeRequest": 183,
+    "CSSquareReconnectRequest": 184,
+    "CSSquareReconnectResponse": 185,
+    "SCRoomTranslateBroadCastRequest": 186,
+    "CSRoomTranslateRequest": 187,
+    "CSRoomTranslateResponse": 188,
+    "CSChatSettingUpdateRequest": 189,
+    "CSChatSettingUpdateResponse": 190,
+    "CSFishingExitUserRequest": 191,
+    "CSFishingExitUserResponse": 192,
+    "SCFishingExitUserRequest": 193,
+    "CSFishingRodChangeRequest": 194,
+    "CSFishingRodChangeResponse": 195,
+    "SCFishingRodChangeRequest": 196,
+    "CSFishingBaitUseRequest": 197,
+    "CSFishingBaitUseResponse": 198,
+    "SCFishingBaitUseRequest": 199,
+    "CSFishingReconnectRequest": 200,
+    "CSFishingReconnectResponse": 201,
+    "SCFishingGameStartRequest": 202,
+    "SCFishingGameEndRequest": 203,
+    "CSSquareAutoEnterChannelRequest": 204,
+    "CSSquareAutoEnterChannelResponse": 205,
+    "CSGuildChatTranslateRequest": 206,
+    "CSGuildChatTranslateResponse": 207,
+    "SCGuildChatTranslateBroadCastRequest": 208,
+    "CSFishingAvatarStateUpdateRequest": 209,
+    "SCFishingAvatarStateUpdateRequest": 210,
+    "CSFishingEnterRoomRequest": 211,
+    "CSFishingEnterRoomResponse": 212,
+    "SCFishingEnterRoomRequest": 213,
+    "CSFishingGameMatchingRoomInfoRequest": 214,
+    "CSFishingGameMatchingRoomInfoResponse": 215,
+    "CSDefenseGameMatchingRoomInfoRequest": 216,
+    "CSDefenseGameMatchingRoomInfoResponse": 217,
+    "CSActionGameMatchingRoomInfoRequest": 218,
+    "CSActionGameMatchingRoomInfoResponse": 219,
+    "CSSquarePartyUpdateRequest": 220,
+    "CSSquarePartyUpdateResponse": 221,
+    "SCSquarePartyUpdateRequest": 222,
+    "Max": 223,
+    "CSRoomUserUDPRequest": 25,
+    "CSRoomUserUDPResponse": 26,
+    "CSRelayUDPRequest": 27,
+    "SCRelayUDPRequest": 28,
+    "SCRoomUserUDPRequest": 29,
+    "CSRelayToUserUDPRequest": 30,
+    "SCRelayToUserUDPRequest": 31,
+    "CSStunUDPRequest": 32,
+    "CSStunUDPResponse": 33,
+    "CSNatUpdateUDPRequest": 34,
+    "CSNatUpdateUDPResponse": 35,
+    "SCNatUpdateUDPRequest": 36,
+    "CSCreateSessionUDPRequest": 55,
+    "CSCreateSessionUDPResponse": 56,
+    "CSRelayServerPingUDPRequest": 68,
+    "CSRelayServerPingUDPResponse": 69,
+    "CSUDPVerifyRequest": 84,
+    "CSUDPVerifyResponse": 85
+  },
+  "enums": {
+    "ECommonType": {
+      "NONE": 0,
+      "GUILD_JOIN_REQUEST": 1,
+      "GUILD_ACCEPT": 2,
+      "FRIEND_ACCEPT": 3,
+      "FRIEND_REMOVE": 4
+    },
+    "EGuildMsgType": {
+      "GUILD_MESSAGE": 0,
+      "GUILD_EMOTION": 1,
+      "GUILD_DECK": 2,
+      "GUILD_NOTIFY": 3
+    },
+    "EGuildNotifyType": {
+      "GUILD_NOTIFY_JOIN": 0,
+      "GUILD_NOTIFY_LEAVE": 1,
+      "GUILD_NOTIFY_BAN": 2,
+      "GUILD_NOTIFY_ROLE_CHANGE": 3,
+      "GUILD_NOTIFY_SUPPORT_CHANGED": 4,
+      "GUILD_NOTIFY_USER_NAME_CHANGED": 5,
+      "GUILD_NOTIFY_NOTICE_INFO": 6,
+      "GUILD_NOTIFY_GUILD_NAME_CHANGED": 7
+    },
+    "EGuildRoll": {
+      "ROLL_NONE": 0,
+      "ROLL_ADMIN": 1,
+      "ROLL_SUBADMIN": 2,
+      "ROLL_MEMBER": 3
+    },
+    "EMatchingType": {
+      "EMT_NONE": 0,
+      "EMT_AUTO_MATCHING": 1,
+      "EMT_CREATE_ROOM": 2,
+      "EMT_JOIN_ROOM": 3,
+      "EMT_SINGLE": 4
+    },
+    "EErrorCode": {
+      "E_None": 0,
+      "E_Query": 1,
+      "E_Param": 2,
+      "E_Not_Found_Room": 3,
+      "E_Not_Found_Client": 4,
+      "E_Not_Found_Matching": 5,
+      "E_Already_Matching_Complete": 6,
+      "E_Not_Found_Matching_Room": 7,
+      "E_Cannot_Create_Room": 8,
+      "E_Not_Room_Master": 9,
+      "E_Cannot_Recover_Matching": 10,
+      "E_Matching_Room_Over_User_Count": 11,
+      "E_Wrong_Room_Matching_Type": 12,
+      "E_SERVER_DOES_NOT_EXIST": 13,
+      "E_Twice_Request_Matching": 14,
+      "E_Wrong_Game_Clear_Type": 15,
+      "E_Already_Use_Interaction_Object": 16,
+      "E_Translate_Fail": 17,
+      "E_Create_Room_Penalty": 18
+    },
+    "RemovalReason": {
+      "EXPIRED": 0,
+      "CAPACITY_EXCEEDED": 1,
+      "DIRECT_REMOVAL": 2,
+      "KEY_NOT_FOUND": 3,
+      "EXCEPTION": 4,
+      "ZERO_BUFFER": 5,
+      "DUPLICATE_LOGIN": 6
+    },
+    "ENetMsg": {
+      "None": 0,
+      "CSPingRequest": 1,
+      "CSPingResponse": 2,
+      "CSChatMessageRequest": 3,
+      "CSChatMessageResponse": 4,
+      "CSDeviceInfoRequest": 5,
+      "CSDeviceInfoResponse": 6,
+      "SCNoticeRequest": 7,
+      "SCNoticeResponse": 8,
+      "SCChatBroadcastRequest": 9,
+      "SCChatBroadcastResponse": 10,
+      "CSUserInfoUpdateRequest": 11,
+      "CSUserInfoUpdateResponse": 12,
+      "CSGuildMessageLoadRequest": 13,
+      "CSGuildMessageLoadResponse": 14,
+      "CSGuildMessageRequest": 15,
+      "CSGuildMessageResponse": 16,
+      "SCGuildBroadcastRequest": 17,
+      "SCGuildBroadcastResponse": 18,
+      "SCDirectMessageRequest": 19,
+      "SCDirectMessageResponse": 20,
+      "SCConnectCloseRequest": 21,
+      "SCConnectCloseResponse": 22,
+      "CSCreateSessionRequest": 23,
+      "CSCreateSessionResponse": 24,
+      "CSRoomUserUdpRequest": 25,
+      "CSRoomUserUdpResponse": 26,
+      "CSRelayUdpRequest": 27,
+      "SCRelayUdpRequest": 28,
+      "SCRoomUserUdpRequest": 29,
+      "CSRelayToUserUdpRequest": 30,
+      "SCRelayToUserUdpRequest": 31,
+      "CSStunUdpRequest": 32,
+      "CSStunUdpResponse": 33,
+      "CSNatUpdateUdpRequest": 34,
+      "CSNatUpdateUdpResponse": 35,
+      "SCNatUpdateUdpRequest": 36,
+      "CSDefenseReconnectRequest": 37,
+      "CSDefenseReconnectResponse": 38,
+      "CSCreateRoomRequest": 39,
+      "CSCreateRoomResponse": 40,
+      "CSJoinRoomRequest": 41,
+      "CSJoinRoomResponse": 42,
+      "CSSetNetworkStateRequest": 43,
+      "CSSetNetworkStateResponse": 44,
+      "CSGameReadyRequest": 45,
+      "SCGameReadyRequest": 46,
+      "SCDefenseGameStartRequest": 47,
+      "CSDefenseStateUpdateRequest": 48,
+      "SCDefensePlayerStateRequest": 49,
+      "SCStateUpdateRequest": 50,
+      "SCDefenseGameEndRequest": 51,
+      "CSGameExitRequest": 52,
+      "CSGameExitResponse": 53,
+      "SCGameExitRequest": 54,
+      "CSCreateSessionUdpRequest": 55,
+      "CSCreateSessionUdpResponse": 56,
+      "SSGameMatchingRequest": 57,
+      "SCGameMatchingRequest": 58,
+      "SSCreateRoomRequest": 59,
+      "SSCreateRoomResponse": 60,
+      "SCGameMatchingAddUserRequest": 61,
+      "SCGameMatchingExitUserRequest": 62,
+      "SCGameMatchingCompleteRequest": 63,
+      "CSGameMatchingExitUserRequest": 64,
+      "CSGameMatchingExitUserResponse": 65,
+      "CSRelayServerPingRequest": 66,
+      "CSRelayServerPingResponse": 67,
+      "CSRelayServerPingUdpRequest": 68,
+      "CSRelayServerPingUdpResponse": 69,
+      "CSRelayRequest": 70,
+      "SCRelayRequest": 71,
+      "CSRelayToUserRequest": 72,
+      "SCRelayToUserRequest": 73,
+      "CSGameForceStartRequest": 74,
+      "CSGameForceStartResponse": 75,
+      "CSMiniGameDefenseMatchingRequest": 76,
+      "CSMiniGameDefenseMatchingResponse": 77,
+      "CSMiniGameRelayServerInfoRequest": 78,
+      "CSMiniGameRelayServerInfoResponse": 79,
+      "CSGameMatchingReconnectRequest": 80,
+      "CSGameMatchingReconnectResponse": 81,
+      "CSMiniGameActionMatchingCreateRoomRequest": 82,
+      "CSMiniGameActionMatchingCreateRoomResponse": 83,
+      "CSUdpVerifyRequest": 84,
+      "CSUdpVerifyResponse": 85,
+      "CSMiniGameActionMatchingExitRoomRequest": 87,
+      "CSMiniGameActionMatchingExitRoomResponse": 87,
+      "SCMiniGameActionMatchingExitRoomRequest": 88,
+      "CSMiniGameActionMatchingJoinRoomRequest": 89,
+      "CSMiniGameActionMatchingJoinRoomResponse": 90,
+      "SCMiniGameActionMatchingJoinRoomRequest": 91,
+      "CSMiniGameActionMatchingAutoMatchRequest": 92,
+      "CSMiniGameActionMatchingAutoMatchResponse": 93,
+      "CSMiniGameActionMatchingCancelAutoMatchRequest": 94,
+      "CSMiniGameActionMatchingCancelAutoMatchResponse": 95,
+      "CSMiniGameActionMatchingChangeSettingRequest": 96,
+      "CSMiniGameActionMatchingChangeSettingResponse": 97,
+      "SCMiniGameActionMatchingChangeSettingRequest": 98,
+      "SCMiniGameActionMatchingStartRoomRequest": 99,
+      "SCMiniGameActionMatchingCompleteRequest": 100,
+      "CSMiniGameActionMatchingReconnectRequest": 101,
+      "CSMiniGameActionMatchingReconnectResponse": 102,
+      "CSMiniGameActionMatchingStartRoomRequest": 103,
+      "CSMiniGameActionMatchingStartRoomResponse": 104,
+      "SCActionGameStartRequest": 105,
+      "SCActionChangeHostRequest": 106,
+      "SCActionGameEndRequest": 107,
+      "CSActionReconnectRequest": 108,
+      "CSActionReconnectResponse": 109,
+      "CSActionRelayRequest": 110,
+      "SCActionStateUpdateRequest": 111,
+      "CSCheatChangeHostRequest": 112,
+      "CSActionGameExitRequest": 113,
+      "CSActionGameExitResponse": 114,
+      "SCActionGameExitRequest": 115,
+      "CSActionUserApplicationPauseRequest": 116,
+      "CSActionUserApplicationPauseResponse": 117,
+      "SCActionUserApplicationPauseRequest": 118,
+      "CSActionOtherUserHitRequest": 119,
+      "CSActionOtherUserHitResponse": 120,
+      "CSSquareStateUpdateRequest": 121,
+      "SCSqueareStateUpdateRequest": 122,
+      "CSSquareEnterChannelRequest": 123,
+      "CSSquareEnterChannelResponse": 124,
+      "CSSquareEnterRoomRequest": 125,
+      "CSSquareEnterRoomResponse": 126,
+      "SCSquareEnterUserRequest": 127,
+      "CSSquareExitUserRequest": 128,
+      "CSSquareExitUserResponse": 129,
+      "SCSquareExitUserRequest": 130,
+      "SSJoinRoomUserRequest": 131,
+      "SSJoinRoomUserResponse": 132,
+      "CSTitleChangeRequest": 133,
+      "CSTitleChangeResponse": 134,
+      "SCTitleChangeRequest": 135,
+      "CSGetAvatarUseInfoRequest": 136,
+      "SCGetAvatarUseInfoResponse": 137,
+      "SCBroadcastAvatarUseInfoRequest": 138,
+      "CSAvatarChangeNotifyRequest": 139,
+      "CSAvatarChangeNotifyResponse": 140,
+      "CSSquareChannelInfoRequest": 141,
+      "CSSquareChannelInfoResponse": 142,
+      "CSAvatarMotionUpdateRequest": 143,
+      "CSAvatarMotionUpdateResponse": 144,
+      "SCAvatarMotionUpdateRequest": 145,
+      "CSAvatarMotionInfoUpdateRequest": 146,
+      "CSAvatarMotionInfoUpdateResponse": 147,
+      "CSFishingMatchingCreateRoomRequest": 148,
+      "CSFishingMatchingCreateRoomResponse": 149,
+      "CSFishingMatchingExitRoomRequest": 150,
+      "CSFishingMatchingExitRoomResponse": 151,
+      "CSFishingMatchingAutoMatchRequest": 152,
+      "CSFishingMatchingAutoMatchResponse": 153,
+      "CSFishingMatchingJoinRoomRequest": 154,
+      "CSFishingMatchingJoinRoomResponse": 155,
+      "CSFishingMatchingStartRoomRequest": 156,
+      "CSFishingMatchingStartRoomResponse": 157,
+      "SCFishingMatchingStartRoomRequest": 158,
+      "SCFishingMatchingExitRoomRequest": 159,
+      "SCFishingMatchingJoinRoomRequest": 160,
+      "SCFishingMatchingClosedRoomRequest": 161,
+      "CSSquareInteractionUseRequest": 162,
+      "CSSquareInteractionUseResponse": 163,
+      "SCSquareInteractionUseRequest": 164,
+      "CSSquareInteractionReturnRequest": 165,
+      "CSSquareInteractionReturnResponse": 166,
+      "SCSquareInteractionReturnRequest": 167,
+      "CSFishingMatchingReconnectRoomRequest": 168,
+      "CSFishingMatchingReconnectRoomResponse": 169,
+      "SCFishingMatchingCompleteRequest": 170,
+      "CSFishingMatchingSendMessageRoomRequest": 171,
+      "CSFishingMatchingSendMessageRoomResponse": 172,
+      "SCFishingMatchingSendMessageRoomRequest": 173,
+      "CSAvatarStateUpdateRequest": 174,
+      "SCAvatarStateUpdateRequest": 175,
+      "CSRoomMessageRequest": 176,
+      "CSRoomMessageResponse": 177,
+      "SCRoomBroadcastRequest": 178,
+      "CSExitChatRoomRequest": 179,
+      "CSExitChatRoomResponse": 180,
+      "CSUserInfoChangeRequest": 181,
+      "CSUserInfoChangeResponse": 182,
+      "SCUserInfoChangeRequest": 183,
+      "CSSquareReconnectRequest": 184,
+      "CSSquareReconnectResponse": 185,
+      "SCRoomTranslateBroadCastRequest": 186,
+      "CSRoomTranslateRequest": 187,
+      "CSRoomTranslateResponse": 188,
+      "CSChatSettingUpdateRequest": 189,
+      "CSChatSettingUpdateResponse": 190,
+      "CSFishingExitUserRequest": 191,
+      "CSFishingExitUserResponse": 192,
+      "SCFishingExitUserRequest": 193,
+      "CSFishingRodChangeRequest": 194,
+      "CSFishingRodChangeResponse": 195,
+      "SCFishingRodChangeRequest": 196,
+      "CSFishingBaitUseRequest": 197,
+      "CSFishingBaitUseResponse": 198,
+      "SCFishingBaitUseRequest": 199,
+      "CSFishingReconnectRequest": 200,
+      "CSFishingReconnectResponse": 201,
+      "SCFishingGameStartRequest": 202,
+      "SCFishingGameEndRequest": 203,
+      "CSSquareAutoEnterChannelRequest": 204,
+      "CSSquareAutoEnterChannelResponse": 205,
+      "CSGuildChatTranslateRequest": 206,
+      "CSGuildChatTranslateResponse": 207,
+      "SCGuildChatTranslateBroadCastRequest": 208,
+      "CSFishingAvatarStateUpdateRequest": 209,
+      "SCFishingAvatarStateUpdateRequest": 210,
+      "CSFishingEnterRoomRequest": 211,
+      "CSFishingEnterRoomResponse": 212,
+      "SCFishingEnterRoomRequest": 213,
+      "CSFishingGameMatchingRoomInfoRequest": 214,
+      "CSFishingGameMatchingRoomInfoResponse": 215,
+      "CSDefenseGameMatchingRoomInfoRequest": 216,
+      "CSDefenseGameMatchingRoomInfoResponse": 217,
+      "CSActionGameMatchingRoomInfoRequest": 218,
+      "CSActionGameMatchingRoomInfoResponse": 219,
+      "CSSquarePartyUpdateRequest": 220,
+      "CSSquarePartyUpdateResponse": 221,
+      "SCSquarePartyUpdateRequest": 222,
+      "Max": 223
+    },
+    "EGameClearType": {
+      "EGCT_NONE": 0,
+      "EGCT_RANDOM_DEFENSE": 7,
+      "EGCT_ACTION": 8,
+      "EGCT_SQUARE": 10,
+      "EGCT_FISHING": 11
+    },
+    "ERoomState": {
+      "ERS_NONE": 0,
+      "ERS_READY": 1,
+      "ERS_PLAYING": 2,
+      "ERS_END": 3
+    },
+    "EClientState": {
+      "ECS_NONE": 0,
+      "ECS_READY": 1,
+      "ECS_PLAYING": 2,
+      "ECS_DIE": 3,
+      "ECS_EXIT": 4,
+      "ECS_WIN": 5
+    },
+    "EMessageSendType": {
+      "EST_DEFAULT": 0,
+      "EST_TCP": 1,
+      "EST_UDP": 2
+    },
+    "EStunType": {
+      "EST_NONE": 0,
+      "EST_FULL_CODE": 1,
+      "EST_RESTRICTED_CONE": 2,
+      "EST_PORT_RESTRICTED_CONE": 3,
+      "EST_SYMMETRIC": 4
+    },
+    "ENetworkState": {
+      "ENS_NONE": 0,
+      "ENS_CONNECT": 1,
+      "ENS_DISCONNECT": 2
+    },
+    "EActionRelaySaveType": {
+      "EARST_NONE": 0,
+      "EARST_PLAYER": 1,
+      "EARST_MONSTER": 2
+    },
+    "EActionCalcStateType": {
+      "EACST_NONE": 0,
+      "EACST_CAN_NOT_CALC": 1
+    },
+    "ERoomChatMsgType": {
+      "ROOM_CHAT_MESSAGE": 0,
+      "ROOM_CHAT_EMOTICON": 1,
+      "ROOM_CHAT_KEYWORD": 2
+    }
+  },
+  "messages": {
+    "AvatarUseInfo": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "UseCharId",
+          "proto_name": "useCharId",
+          "type": "int32"
+        },
+        "3": {
+          "name": "UseHairId",
+          "proto_name": "useHairId",
+          "type": "int32"
+        },
+        "4": {
+          "name": "UseHairAccessoryId",
+          "proto_name": "useHairAccessoryId",
+          "type": "int32"
+        },
+        "5": {
+          "name": "UseFaceAccessoryId",
+          "proto_name": "useFaceAccessoryId",
+          "type": "int32"
+        },
+        "6": {
+          "name": "UseCostumeId",
+          "proto_name": "useCostumeId",
+          "type": "int32"
+        },
+        "7": {
+          "name": "UseBodyAccessoryId",
+          "proto_name": "useBodyAccessoryId",
+          "type": "int32"
+        },
+        "8": {
+          "name": "UseHandAccessoryId",
+          "proto_name": "useHandAccessoryId",
+          "type": "int32"
+        },
+        "9": {
+          "name": "UsePetId",
+          "proto_name": "usePetId",
+          "type": "int32"
+        },
+        "10": {
+          "name": "UseMountId",
+          "proto_name": "useMountId",
+          "type": "int32"
+        },
+        "11": {
+          "name": "UseEffectId",
+          "proto_name": "useEffectId",
+          "type": "int32"
+        }
+      }
+    },
+    "CSGetAvatarUseInfoRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        }
+      }
+    },
+    "SCGetAvatarUseInfoResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "AvatarUseInfos",
+          "proto_name": "avatarUseInfos",
+          "type": "repeated:message:AvatarUseInfo"
+        }
+      }
+    },
+    "SCBroadcastAvatarUseInfoRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "AvatarUseInfo",
+          "proto_name": "avatarUseInfo",
+          "type": "message:AvatarUseInfo"
+        }
+      }
+    },
+    "CSAvatarChangeNotifyRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSAvatarChangeNotifyResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "AvatarMotionInfo": {
+      "fields": {
+        "1": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        },
+        "2": {
+          "name": "StartTime",
+          "proto_name": "startTime",
+          "type": "int64"
+        }
+      }
+    },
+    "CSAvatarMotionUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "message:AvatarMotionInfo"
+        }
+      }
+    },
+    "CSAvatarMotionUpdateResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCAvatarMotionUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "message:AvatarMotionInfo"
+        }
+      }
+    },
+    "CSAvatarMotionInfoUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSAvatarMotionInfoUpdateResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "AvatarStateInfo": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "Position",
+          "proto_name": "position",
+          "type": "message:PlayerVector"
+        },
+        "3": {
+          "name": "Direction",
+          "proto_name": "direction",
+          "type": "message:PlayerVector"
+        },
+        "4": {
+          "name": "MoveState",
+          "proto_name": "moveState",
+          "type": "int32"
+        },
+        "5": {
+          "name": "MoveType",
+          "proto_name": "moveType",
+          "type": "int32"
+        },
+        "6": {
+          "name": "IsGrounded",
+          "proto_name": "isGrounded",
+          "type": "bool"
+        },
+        "7": {
+          "name": "MaxMoveSpeed",
+          "proto_name": "maxMoveSpeed",
+          "type": "double"
+        },
+        "8": {
+          "name": "CurrentSlope",
+          "proto_name": "CurrentSlope",
+          "type": "float"
+        },
+        "9": {
+          "name": "AccSpeed",
+          "proto_name": "accSpeed",
+          "type": "double"
+        },
+        "10": {
+          "name": "Speed",
+          "proto_name": "speed",
+          "type": "double"
+        },
+        "11": {
+          "name": "RefreshTime",
+          "proto_name": "refreshTime",
+          "type": "int64"
+        },
+        "12": {
+          "name": "JumpVector",
+          "proto_name": "jumpVector",
+          "type": "message:PlayerVector"
+        },
+        "13": {
+          "name": "IsVehicleMount",
+          "proto_name": "isVehicleMount",
+          "type": "bool"
+        }
+      }
+    },
+    "CSAvatarStateUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "message:AvatarStateInfo"
+        },
+        "4": {
+          "name": "IsBroadCast",
+          "proto_name": "isBroadCast",
+          "type": "bool"
+        },
+        "5": {
+          "name": "HitInfo",
+          "proto_name": "hitInfo",
+          "type": "message:StatueHitInfo"
+        }
+      }
+    },
+    "SCAvatarStateUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "repeated:message:AvatarStateInfo"
+        },
+        "3": {
+          "name": "HitInfo",
+          "proto_name": "hitInfo",
+          "type": "repeated:message:StatueHitInfo"
+        }
+      }
+    },
+    "CSUserInfoChangeRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSUserInfoChangeResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCUserInfoChangeRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "EmoteIconData": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "IconResourceName",
+          "proto_name": "iconResourceName",
+          "type": "string"
+        },
+        "3": {
+          "name": "TimeStamp",
+          "proto_name": "timeStamp",
+          "type": "int64"
+        }
+      }
+    },
+    "KeywordChatData": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "KeywordTableID",
+          "proto_name": "keywordTableID",
+          "type": "int32"
+        },
+        "3": {
+          "name": "TimeStamp",
+          "proto_name": "timeStamp",
+          "type": "int64"
+        }
+      }
+    },
+    "TextChatData": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "ChatText",
+          "proto_name": "chatText",
+          "type": "string"
+        }
+      }
+    },
+    "UserStateRelayData": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "State",
+          "proto_name": "state",
+          "type": "int32"
+        },
+        "3": {
+          "name": "IsEnable",
+          "proto_name": "isEnable",
+          "type": "bool"
+        },
+        "4": {
+          "name": "Sprite",
+          "proto_name": "sprite",
+          "type": "string"
+        },
+        "5": {
+          "name": "TimeStamp",
+          "proto_name": "timeStamp",
+          "type": "int64"
+        }
+      }
+    },
+    "DashRelayData": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        }
+      }
+    },
+    "StatueHitInfo": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "StatueId",
+          "proto_name": "statueId",
+          "type": "int32"
+        },
+        "3": {
+          "name": "MotionId",
+          "proto_name": "motionId",
+          "type": "int32"
+        },
+        "4": {
+          "name": "StartTime",
+          "proto_name": "startTime",
+          "type": "int64"
+        }
+      }
+    },
+    "ActionPlayerStateInfo": {
+      "fields": {
+        "1": {
+          "name": "Type",
+          "proto_name": "type",
+          "type": "int32"
+        },
+        "2": {
+          "name": "Seq",
+          "proto_name": "seq",
+          "type": "int32"
+        },
+        "3": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "4": {
+          "name": "PlayerPosition",
+          "proto_name": "playerPosition",
+          "type": "message:PlayerPosition"
+        },
+        "5": {
+          "name": "PlayerVector",
+          "proto_name": "playerVector",
+          "type": "message:PlayerVector"
+        },
+        "6": {
+          "name": "KnockbackInfo",
+          "proto_name": "knockbackInfo",
+          "type": "message:KnockbackInfo"
+        },
+        "7": {
+          "name": "Speed",
+          "proto_name": "speed",
+          "type": "float"
+        },
+        "8": {
+          "name": "DeltaTime",
+          "proto_name": "deltaTime",
+          "type": "float"
+        },
+        "9": {
+          "name": "SendTime",
+          "proto_name": "sendTime",
+          "type": "int64"
+        },
+        "10": {
+          "name": "Health",
+          "proto_name": "health",
+          "type": "int32"
+        },
+        "11": {
+          "name": "Stamina",
+          "proto_name": "stamina",
+          "type": "int32"
+        },
+        "12": {
+          "name": "RecoveryCount",
+          "proto_name": "recoveryCount",
+          "type": "int32"
+        },
+        "13": {
+          "name": "SkillId",
+          "proto_name": "skillId",
+          "type": "int32"
+        },
+        "14": {
+          "name": "HitInfo",
+          "proto_name": "hitInfo",
+          "type": "message:PlayerHitInfo"
+        },
+        "15": {
+          "name": "BuffInfos",
+          "proto_name": "buffInfos",
+          "type": "repeated:message:BuffInfo"
+        }
+      }
+    },
+    "ActionMonsterStateInfo": {
+      "fields": {
+        "1": {
+          "name": "Type",
+          "proto_name": "type",
+          "type": "int32"
+        },
+        "2": {
+          "name": "Seq",
+          "proto_name": "seq",
+          "type": "int32"
+        },
+        "3": {
+          "name": "MonsterId",
+          "proto_name": "monsterId",
+          "type": "int32"
+        },
+        "4": {
+          "name": "MonsterIndex",
+          "proto_name": "monsterIndex",
+          "type": "int32"
+        },
+        "5": {
+          "name": "MonsterPosition",
+          "proto_name": "monsterPosition",
+          "type": "message:PlayerPosition"
+        },
+        "6": {
+          "name": "MonsterVector",
+          "proto_name": "monsterVector",
+          "type": "message:PlayerVector"
+        },
+        "7": {
+          "name": "Speed",
+          "proto_name": "speed",
+          "type": "float"
+        },
+        "8": {
+          "name": "DeltaTime",
+          "proto_name": "deltaTime",
+          "type": "float"
+        },
+        "9": {
+          "name": "SendTime",
+          "proto_name": "sendTime",
+          "type": "int64"
+        },
+        "10": {
+          "name": "Health",
+          "proto_name": "health",
+          "type": "int32"
+        },
+        "11": {
+          "name": "RageValue",
+          "proto_name": "rageValue",
+          "type": "int32"
+        },
+        "12": {
+          "name": "GroggyValue",
+          "proto_name": "groggyValue",
+          "type": "int32"
+        },
+        "13": {
+          "name": "State",
+          "proto_name": "state",
+          "type": "int32"
+        },
+        "14": {
+          "name": "PatternInfo",
+          "proto_name": "patternInfo",
+          "type": "message:MonsterPatternInfo"
+        },
+        "15": {
+          "name": "HitInfo",
+          "proto_name": "hitInfo",
+          "type": "message:MonsterHitInfo"
+        },
+        "16": {
+          "name": "PartsInfo",
+          "proto_name": "partsInfo",
+          "type": "repeated:message:MonsterPartsInfo"
+        },
+        "17": {
+          "name": "BuffInfos",
+          "proto_name": "buffInfos",
+          "type": "repeated:message:BuffInfo"
+        },
+        "18": {
+          "name": "AttackSkillId",
+          "proto_name": "attackSkillId",
+          "type": "int32"
+        }
+      }
+    },
+    "PlayerPosition": {
+      "fields": {
+        "1": {
+          "name": "X",
+          "proto_name": "x",
+          "type": "float"
+        },
+        "2": {
+          "name": "Y",
+          "proto_name": "y",
+          "type": "float"
+        },
+        "3": {
+          "name": "Z",
+          "proto_name": "z",
+          "type": "float"
+        }
+      }
+    },
+    "PlayerVector": {
+      "fields": {
+        "1": {
+          "name": "X",
+          "proto_name": "x",
+          "type": "float"
+        },
+        "2": {
+          "name": "Y",
+          "proto_name": "y",
+          "type": "float"
+        },
+        "3": {
+          "name": "Z",
+          "proto_name": "z",
+          "type": "float"
+        }
+      }
+    },
+    "ActionUserInfo": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "ActionCharId",
+          "proto_name": "actionCharId",
+          "type": "int32"
+        },
+        "3": {
+          "name": "ClientState",
+          "proto_name": "clientState",
+          "type": "int32"
+        },
+        "4": {
+          "name": "NetworkState",
+          "proto_name": "networkState",
+          "type": "int32"
+        },
+        "5": {
+          "name": "NetworkPing",
+          "proto_name": "networkPing",
+          "type": "int32"
+        },
+        "6": {
+          "name": "CalcState",
+          "proto_name": "calcState",
+          "type": "int32"
+        }
+      }
+    },
+    "SCActionGameStartRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "StartTime",
+          "proto_name": "startTime",
+          "type": "int64"
+        },
+        "3": {
+          "name": "HostOwnerIndex",
+          "proto_name": "hostOwnerIndex",
+          "type": "int64"
+        },
+        "4": {
+          "name": "RoomUserInfo",
+          "proto_name": "roomUserInfo",
+          "type": "repeated:message:ActionUserInfo"
+        }
+      }
+    },
+    "SCActionGameEndRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "EndTime",
+          "proto_name": "endTime",
+          "type": "int64"
+        },
+        "3": {
+          "name": "State",
+          "proto_name": "state",
+          "type": "int32"
+        }
+      }
+    },
+    "CSActionReconnectRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "CSActionReconnectResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Ip",
+          "proto_name": "ip",
+          "type": "string"
+        },
+        "3": {
+          "name": "Port",
+          "proto_name": "port",
+          "type": "string"
+        },
+        "4": {
+          "name": "ClientState",
+          "proto_name": "clientState",
+          "type": "int32"
+        },
+        "5": {
+          "name": "RoomState",
+          "proto_name": "roomState",
+          "type": "int32"
+        },
+        "6": {
+          "name": "PlayerSyncInfo",
+          "proto_name": "playerSyncInfo",
+          "type": "repeated:message:ActionPlayerStateInfo"
+        },
+        "7": {
+          "name": "MonsterSyncInfo",
+          "proto_name": "monsterSyncInfo",
+          "type": "message:ActionMonsterStateInfo"
+        },
+        "8": {
+          "name": "HostOwnerIndex",
+          "proto_name": "hostOwnerIndex",
+          "type": "int64"
+        }
+      }
+    },
+    "SCActionChangeHostRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "HostOwnerIndex",
+          "proto_name": "hostOwnerIndex",
+          "type": "int64"
+        }
+      }
+    },
+    "CSActionRelayRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "NetworkPing",
+          "proto_name": "networkPing",
+          "type": "int32"
+        },
+        "4": {
+          "name": "ActionRelayUserInfo",
+          "proto_name": "actionRelayUserInfo",
+          "type": "repeated:message:ActionRelayUserInfo"
+        },
+        "5": {
+          "name": "MonsterSyncInfo",
+          "proto_name": "monsterSyncInfo",
+          "type": "message:ActionMonsterStateInfo"
+        }
+      }
+    },
+    "SCActionStateUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "ActionUserInfo",
+          "proto_name": "actionUserInfo",
+          "type": "repeated:message:ActionUserInfo"
+        }
+      }
+    },
+    "CSCheatChangeHostRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "MonsterPatternInfo": {
+      "fields": {
+        "1": {
+          "name": "TargetOwnerIndex",
+          "proto_name": "targetOwnerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "PatternId",
+          "proto_name": "patternId",
+          "type": "int32"
+        },
+        "3": {
+          "name": "DistanceToAttack",
+          "proto_name": "distanceToAttack",
+          "type": "float"
+        }
+      }
+    },
+    "MonsterHitInfo": {
+      "fields": {
+        "1": {
+          "name": "RageValue",
+          "proto_name": "rageValue",
+          "type": "int32"
+        },
+        "2": {
+          "name": "GroggyValue",
+          "proto_name": "groggyValue",
+          "type": "int32"
+        },
+        "3": {
+          "name": "TargetPartsId",
+          "proto_name": "targetPartsId",
+          "type": "int32"
+        },
+        "4": {
+          "name": "TargetAttackType",
+          "proto_name": "targetAttackType",
+          "type": "int32"
+        },
+        "5": {
+          "name": "Damage",
+          "proto_name": "damage",
+          "type": "int32"
+        },
+        "6": {
+          "name": "AttackOwnerIndex",
+          "proto_name": "attackOwnerIndex",
+          "type": "int64"
+        },
+        "7": {
+          "name": "ContactPoint",
+          "proto_name": "contactPoint",
+          "type": "message:PlayerPosition"
+        },
+        "8": {
+          "name": "DisplayAttackCount",
+          "proto_name": "displayAttackCount",
+          "type": "int32"
+        },
+        "9": {
+          "name": "IsCritical",
+          "proto_name": "isCritical",
+          "type": "bool"
+        },
+        "10": {
+          "name": "IsWeak",
+          "proto_name": "isWeak",
+          "type": "bool"
+        }
+      }
+    },
+    "MonsterPartsInfo": {
+      "fields": {
+        "1": {
+          "name": "PartsId",
+          "proto_name": "partsId",
+          "type": "int32"
+        },
+        "2": {
+          "name": "PartsHealth",
+          "proto_name": "partsHealth",
+          "type": "int32"
+        }
+      }
+    },
+    "PlayerHitInfo": {
+      "fields": {
+        "1": {
+          "name": "AttackCharId",
+          "proto_name": "attackCharId",
+          "type": "int32"
+        },
+        "2": {
+          "name": "AttackSkillId",
+          "proto_name": "attackSkillId",
+          "type": "int32"
+        },
+        "3": {
+          "name": "ContactPoint",
+          "proto_name": "contactPoint",
+          "type": "message:PlayerPosition"
+        }
+      }
+    },
+    "KnockbackInfo": {
+      "fields": {
+        "1": {
+          "name": "KnockbackDir",
+          "proto_name": "knockbackDir",
+          "type": "message:PlayerVector"
+        },
+        "2": {
+          "name": "KnockbackValue",
+          "proto_name": "knockbackValue",
+          "type": "float"
+        },
+        "3": {
+          "name": "KnockbackSpeed",
+          "proto_name": "knockbackSpeed",
+          "type": "float"
+        },
+        "4": {
+          "name": "IsGuard",
+          "proto_name": "isGuard",
+          "type": "bool"
+        }
+      }
+    },
+    "BuffInfo": {
+      "fields": {
+        "1": {
+          "name": "BuffId",
+          "proto_name": "buffId",
+          "type": "int32"
+        },
+        "2": {
+          "name": "CasterCharId",
+          "proto_name": "casterCharId",
+          "type": "int32"
+        },
+        "3": {
+          "name": "StartTime",
+          "proto_name": "startTime",
+          "type": "int64"
+        }
+      }
+    },
+    "CSActionGameExitRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "CSActionGameExitResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "State",
+          "proto_name": "state",
+          "type": "int32"
+        }
+      }
+    },
+    "SCActionGameExitRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        }
+      }
+    },
+    "ActionRelayUserInfo": {
+      "fields": {
+        "1": {
+          "name": "ActionUserInfo",
+          "proto_name": "actionUserInfo",
+          "type": "message:ActionUserInfo"
+        },
+        "2": {
+          "name": "PlayerSyncInfo",
+          "proto_name": "playerSyncInfo",
+          "type": "message:ActionPlayerStateInfo"
+        }
+      }
+    },
+    "CSActionUserApplicationPauseRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "CSActionUserApplicationPauseResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCActionUserApplicationPauseRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "ActionUserInfo",
+          "proto_name": "actionUserInfo",
+          "type": "message:ActionUserInfo"
+        }
+      }
+    },
+    "CSActionOtherUserHitRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "HitOwnerIndex",
+          "proto_name": "hitOwnerIndex",
+          "type": "int64"
+        }
+      }
+    },
+    "CSActionOtherUserHitResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CharAwakeDBInfo": {
+      "fields": {
+        "1": {
+          "name": "UniqueCharId",
+          "proto_name": "unique_char_id",
+          "type": "int32"
+        },
+        "2": {
+          "name": "IsAwake",
+          "proto_name": "is_awake",
+          "type": "bool"
+        },
+        "3": {
+          "name": "ImprintSlot1Level",
+          "proto_name": "imprint_slot_1_level",
+          "type": "int32"
+        },
+        "4": {
+          "name": "ImprintSlot2Level",
+          "proto_name": "imprint_slot_2_level",
+          "type": "int32"
+        },
+        "5": {
+          "name": "ImprintSlot3Level",
+          "proto_name": "imprint_slot_3_level",
+          "type": "int32"
+        }
+      }
+    },
+    "CharDBInfo": {
+      "fields": {
+        "1": {
+          "name": "InvenIndex",
+          "proto_name": "inven_index",
+          "type": "int64"
+        },
+        "2": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        },
+        "3": {
+          "name": "Hp",
+          "proto_name": "hp",
+          "type": "int64"
+        },
+        "4": {
+          "name": "Level",
+          "proto_name": "level",
+          "type": "int32"
+        },
+        "5": {
+          "name": "CostumeId",
+          "proto_name": "costume_id",
+          "type": "int32"
+        },
+        "6": {
+          "name": "Exp",
+          "proto_name": "exp",
+          "type": "int32"
+        },
+        "7": {
+          "name": "UseCostume",
+          "proto_name": "use_costume",
+          "type": "int64"
+        },
+        "8": {
+          "name": "TalentLevel",
+          "proto_name": "talent_level",
+          "type": "int32"
+        },
+        "9": {
+          "name": "TalentExp",
+          "proto_name": "talent_exp",
+          "type": "int32"
+        },
+        "10": {
+          "name": "SolidarityReward",
+          "proto_name": "solidarity_reward",
+          "type": "int32"
+        },
+        "11": {
+          "name": "ExpiryTime",
+          "proto_name": "expiry_time",
+          "type": "int64"
+        },
+        "12": {
+          "name": "PictorialbookInfo",
+          "proto_name": "pictorialbook_info",
+          "type": "repeated:message:PictorialBookDBInfo"
+        },
+        "13": {
+          "name": "ConnectPotentialCostume",
+          "proto_name": "connect_potential_costume",
+          "type": "int32"
+        }
+      }
+    },
+    "PictorialBookDBInfo": {
+      "fields": {
+        "1": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        },
+        "2": {
+          "name": "GroupId",
+          "proto_name": "group_id",
+          "type": "int32"
+        }
+      }
+    },
+    "CSChatMessageRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "string"
+        }
+      }
+    },
+    "CSChatMessageResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCChatBroadcastRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "string"
+        }
+      }
+    },
+    "SCChatBroadcastResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCDirectMessageRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "Type",
+          "proto_name": "type",
+          "type": "enum:ECommonType"
+        }
+      }
+    },
+    "SCDirectMessageResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSRoomMessageRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Type",
+          "proto_name": "type",
+          "type": "enum:ERoomChatMsgType"
+        },
+        "3": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "string"
+        },
+        "4": {
+          "name": "Emoticon",
+          "proto_name": "emoticon",
+          "type": "int32"
+        },
+        "5": {
+          "name": "Keyword",
+          "proto_name": "keyword",
+          "type": "int32"
+        },
+        "6": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        }
+      }
+    },
+    "CSRoomMessageResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCRoomBroadcastRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Type",
+          "proto_name": "type",
+          "type": "enum:ERoomChatMsgType"
+        },
+        "3": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "string"
+        },
+        "4": {
+          "name": "Emoticon",
+          "proto_name": "emoticon",
+          "type": "int32"
+        },
+        "5": {
+          "name": "Keyword",
+          "proto_name": "keyword",
+          "type": "int32"
+        },
+        "6": {
+          "name": "ServerNow",
+          "proto_name": "server_now",
+          "type": "int64"
+        },
+        "7": {
+          "name": "LanguageType",
+          "proto_name": "languageType",
+          "type": "int32"
+        },
+        "8": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        }
+      }
+    },
+    "CSExitChatRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "MiniGameRoomCode",
+          "proto_name": "miniGameRoomCode",
+          "type": "string"
+        }
+      }
+    },
+    "CSExitChatRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCRoomTranslateBroadCastRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Type",
+          "proto_name": "type",
+          "type": "enum:ERoomChatMsgType"
+        },
+        "3": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "string"
+        },
+        "4": {
+          "name": "ServerNow",
+          "proto_name": "serverNow",
+          "type": "int64"
+        },
+        "5": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        }
+      }
+    },
+    "CSRoomTranslateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "SenderOwnerIndex",
+          "proto_name": "senderOwnerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "string"
+        },
+        "4": {
+          "name": "ServerNow",
+          "proto_name": "serverNow",
+          "type": "int64"
+        },
+        "5": {
+          "name": "LanguageType",
+          "proto_name": "languageType",
+          "type": "int32"
+        },
+        "6": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        }
+      }
+    },
+    "CSRoomTranslateResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "string"
+        },
+        "3": {
+          "name": "ServerNow",
+          "proto_name": "serverNow",
+          "type": "int64"
+        },
+        "4": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        }
+      }
+    },
+    "CSChatSettingUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "AutoTranslateFlag",
+          "proto_name": "autoTranslateFlag",
+          "type": "int32"
+        },
+        "3": {
+          "name": "GlobalChatFlag",
+          "proto_name": "globalChatFlag",
+          "type": "int32"
+        },
+        "4": {
+          "name": "VisualFlag",
+          "proto_name": "visualFlag",
+          "type": "int32"
+        }
+      }
+    },
+    "CSChatSettingUpdateResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSGuildChatTranslateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "SenderOwnerIndex",
+          "proto_name": "senderOwnerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "string"
+        },
+        "4": {
+          "name": "ServerNow",
+          "proto_name": "serverNow",
+          "type": "int64"
+        },
+        "5": {
+          "name": "LanguageType",
+          "proto_name": "languageType",
+          "type": "int32"
+        }
+      }
+    },
+    "CSGuildChatTranslateResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "string"
+        },
+        "3": {
+          "name": "ServerNow",
+          "proto_name": "serverNow",
+          "type": "int64"
+        }
+      }
+    },
+    "SCGuildChatTranslateBroadCastRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Type",
+          "proto_name": "type",
+          "type": "enum:ERoomChatMsgType"
+        },
+        "3": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "string"
+        },
+        "4": {
+          "name": "ServerNow",
+          "proto_name": "serverNow",
+          "type": "int64"
+        }
+      }
+    },
+    "CommonHeader": {
+      "fields": {
+        "1": {
+          "name": "Now",
+          "proto_name": "now",
+          "type": "int64"
+        },
+        "2": {
+          "name": "Code",
+          "proto_name": "code",
+          "type": "enum:EErrorCode"
+        },
+        "3": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "message:UserInfo"
+        }
+      }
+    },
+    "CSPingRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        },
+        "3": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "string"
+        }
+      }
+    },
+    "CSPingResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCNoticeRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Notice",
+          "proto_name": "notice",
+          "type": "string"
+        }
+      }
+    },
+    "SCNoticeResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSUserInfoUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSUserInfoUpdateResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "UserInfo": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "GuildId",
+          "proto_name": "guildId",
+          "type": "int64"
+        },
+        "3": {
+          "name": "Desc",
+          "proto_name": "desc",
+          "type": "string"
+        },
+        "4": {
+          "name": "OwnerName",
+          "proto_name": "ownerName",
+          "type": "string"
+        },
+        "5": {
+          "name": "PortraitCostumeId",
+          "proto_name": "portraitCostumeId",
+          "type": "int32"
+        },
+        "6": {
+          "name": "PortraitCostumeDesignId",
+          "proto_name": "portraitCostumeDesignId",
+          "type": "int32"
+        },
+        "7": {
+          "name": "TitleId",
+          "proto_name": "titleId",
+          "type": "int32"
+        },
+        "8": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "9": {
+          "name": "MiniGameRoomCode",
+          "proto_name": "miniGameRoomCode",
+          "type": "string"
+        },
+        "10": {
+          "name": "LanguageType",
+          "proto_name": "languageType",
+          "type": "int32"
+        }
+      }
+    },
+    "SCConnectCloseRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Reason",
+          "proto_name": "reason",
+          "type": "enum:RemovalReason"
+        },
+        "3": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "string"
+        },
+        "4": {
+          "name": "Stack",
+          "proto_name": "stack",
+          "type": "string"
+        }
+      }
+    },
+    "SCConnectCloseResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CostumeDBInfo": {
+      "fields": {
+        "1": {
+          "name": "InvenIndex",
+          "proto_name": "inven_index",
+          "type": "int64"
+        },
+        "2": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        },
+        "3": {
+          "name": "Level",
+          "proto_name": "level",
+          "type": "int32"
+        },
+        "4": {
+          "name": "UseChar",
+          "proto_name": "use_char",
+          "type": "int64"
+        },
+        "5": {
+          "name": "PictorialbookInfo",
+          "proto_name": "pictorialbook_info",
+          "type": "repeated:message:PictorialBookDBInfo"
+        },
+        "6": {
+          "name": "SortId",
+          "proto_name": "sort_id",
+          "type": "int32"
+        },
+        "7": {
+          "name": "UseMyRoomCount",
+          "proto_name": "use_my_room_count",
+          "type": "int32"
+        },
+        "8": {
+          "name": "PotentialId",
+          "proto_name": "potential_id",
+          "type": "repeated:int32"
+        },
+        "9": {
+          "name": "DesignId",
+          "proto_name": "design_id",
+          "type": "int32"
+        },
+        "10": {
+          "name": "BurstLevel",
+          "proto_name": "burst_level",
+          "type": "int32"
+        }
+      }
+    },
+    "EquipDBInfo": {
+      "fields": {
+        "1": {
+          "name": "InvenIndex",
+          "proto_name": "inven_index",
+          "type": "int64"
+        },
+        "2": {
+          "name": "UseChar",
+          "proto_name": "use_char",
+          "type": "int64"
+        },
+        "3": {
+          "name": "KeepFlag",
+          "proto_name": "keep_flag",
+          "type": "int32"
+        },
+        "4": {
+          "name": "LockFlag",
+          "proto_name": "lock_flag",
+          "type": "int32"
+        },
+        "5": {
+          "name": "BaseInfo",
+          "proto_name": "base_info",
+          "type": "message:EquipBaseInfo"
+        }
+      }
+    },
+    "EquipBaseInfo": {
+      "fields": {
+        "1": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        },
+        "2": {
+          "name": "Level",
+          "proto_name": "level",
+          "type": "int32"
+        },
+        "3": {
+          "name": "MainOption",
+          "proto_name": "main_option",
+          "type": "repeated:message:EquipOptionInfo"
+        },
+        "4": {
+          "name": "SubOption",
+          "proto_name": "sub_option",
+          "type": "repeated:message:EquipOptionInfo"
+        },
+        "5": {
+          "name": "PrivateOption",
+          "proto_name": "private_option",
+          "type": "message:EquipOptionInfo"
+        },
+        "6": {
+          "name": "Rank",
+          "proto_name": "rank",
+          "type": "repeated:int32"
+        }
+      }
+    },
+    "EquipOptionInfo": {
+      "fields": {
+        "1": {
+          "name": "GroupId",
+          "proto_name": "group_id",
+          "type": "int32"
+        },
+        "2": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        }
+      }
+    },
+    "FishingEnterUserInfo": {
+      "fields": {
+        "1": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "message:UserInfo"
+        },
+        "2": {
+          "name": "RodId",
+          "proto_name": "rodId",
+          "type": "int32"
+        },
+        "3": {
+          "name": "AvatarUseInfo",
+          "proto_name": "avatarUseInfo",
+          "type": "message:AvatarUseInfo"
+        },
+        "4": {
+          "name": "AvatarStateInfo",
+          "proto_name": "avatarStateInfo",
+          "type": "message:FishingAvatarStateInfo"
+        },
+        "5": {
+          "name": "AvatarMotionInfo",
+          "proto_name": "avatarMotionInfo",
+          "type": "message:AvatarMotionInfo"
+        }
+      }
+    },
+    "FishingUserInfo": {
+      "fields": {
+        "1": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "message:UserInfo"
+        },
+        "2": {
+          "name": "RodId",
+          "proto_name": "rodId",
+          "type": "int32"
+        },
+        "3": {
+          "name": "AvatarUseInfo",
+          "proto_name": "avatarUseInfo",
+          "type": "message:AvatarUseInfo"
+        }
+      }
+    },
+    "FishingBuffInfo": {
+      "fields": {
+        "1": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        },
+        "2": {
+          "name": "EndTime",
+          "proto_name": "endTime",
+          "type": "int64"
+        }
+      }
+    },
+    "SCFishingExitUserRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        }
+      }
+    },
+    "CSFishingExitUserRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "CSFishingExitUserResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSFishingRodChangeRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSFishingRodChangeResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCFishingRodChangeRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "RodId",
+          "proto_name": "rodId",
+          "type": "int32"
+        },
+        "4": {
+          "name": "AvatarUseInfo",
+          "proto_name": "avatarUseInfo",
+          "type": "message:AvatarUseInfo"
+        }
+      }
+    },
+    "CSFishingBaitUseRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSFishingBaitUseResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "BuffInfo",
+          "proto_name": "buffInfo",
+          "type": "repeated:message:FishingBuffInfo"
+        },
+        "3": {
+          "name": "ItemId",
+          "proto_name": "itemId",
+          "type": "int32"
+        }
+      }
+    },
+    "SCFishingBaitUseRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "BuffInfo",
+          "proto_name": "buffInfo",
+          "type": "repeated:message:FishingBuffInfo"
+        },
+        "3": {
+          "name": "ItemId",
+          "proto_name": "itemId",
+          "type": "int32"
+        },
+        "4": {
+          "name": "UseOwnerIndex",
+          "proto_name": "useOwnerIndex",
+          "type": "int64"
+        }
+      }
+    },
+    "CSFishingReconnectRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "CSFishingReconnectResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "ClientState",
+          "proto_name": "clientState",
+          "type": "int32"
+        },
+        "3": {
+          "name": "RoomState",
+          "proto_name": "roomState",
+          "type": "int32"
+        },
+        "4": {
+          "name": "FishingInfo",
+          "proto_name": "fishingInfo",
+          "type": "repeated:message:FishingEnterUserInfo"
+        },
+        "5": {
+          "name": "BuffInfo",
+          "proto_name": "buffInfo",
+          "type": "repeated:message:FishingBuffInfo"
+        },
+        "6": {
+          "name": "StartTime",
+          "proto_name": "startTime",
+          "type": "int64"
+        }
+      }
+    },
+    "SCFishingGameStartRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "StartTime",
+          "proto_name": "startTime",
+          "type": "int64"
+        },
+        "3": {
+          "name": "FishingInfo",
+          "proto_name": "fishingInfo",
+          "type": "repeated:message:FishingUserInfo"
+        }
+      }
+    },
+    "SCFishingGameEndRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "EndTime",
+          "proto_name": "endTime",
+          "type": "int64"
+        },
+        "3": {
+          "name": "EndReason",
+          "proto_name": "endReason",
+          "type": "int32"
+        }
+      }
+    },
+    "FishingAvatarStateInfo": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "AvatarStateInfo",
+          "proto_name": "avatarStateInfo",
+          "type": "message:AvatarStateInfo"
+        },
+        "3": {
+          "name": "AnimationId",
+          "proto_name": "animationId",
+          "type": "int32"
+        }
+      }
+    },
+    "CSFishingAvatarStateUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "message:FishingAvatarStateInfo"
+        },
+        "4": {
+          "name": "IsBroadCast",
+          "proto_name": "isBroadCast",
+          "type": "bool"
+        }
+      }
+    },
+    "SCFishingAvatarStateUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "repeated:message:FishingAvatarStateInfo"
+        }
+      }
+    },
+    "CSFishingEnterRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "4": {
+          "name": "AvatarStateInfo",
+          "proto_name": "avatarStateInfo",
+          "type": "message:FishingAvatarStateInfo"
+        }
+      }
+    },
+    "CSFishingEnterRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "FishingInfo",
+          "proto_name": "fishingInfo",
+          "type": "repeated:message:FishingEnterUserInfo"
+        },
+        "3": {
+          "name": "BuffInfo",
+          "proto_name": "buffInfo",
+          "type": "repeated:message:FishingBuffInfo"
+        },
+        "4": {
+          "name": "StartTime",
+          "proto_name": "startTime",
+          "type": "int64"
+        }
+      }
+    },
+    "SCFishingEnterRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "FishingInfo",
+          "proto_name": "fishingInfo",
+          "type": "message:FishingEnterUserInfo"
+        }
+      }
+    },
+    "FishingRelayStateInfo": {
+      "fields": {
+        "1": {
+          "name": "MessageType",
+          "proto_name": "messageType",
+          "type": "int32"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "MessageValue",
+          "proto_name": "messageValue",
+          "type": "int32"
+        }
+      }
+    },
+    "GuildMessage": {
+      "fields": {
+        "1": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "string"
+        }
+      }
+    },
+    "GuildEmotion": {
+      "fields": {
+        "1": {
+          "name": "EmojiId",
+          "proto_name": "emoji_id",
+          "type": "int32"
+        }
+      }
+    },
+    "GuildDeck": {
+      "fields": {
+        "1": {
+          "name": "DeckMessageInfo",
+          "proto_name": "deck_message_info",
+          "type": "repeated:message:DeckMessageInfo"
+        },
+        "2": {
+          "name": "DeckName",
+          "proto_name": "deck_name",
+          "type": "string"
+        },
+        "3": {
+          "name": "DeckIconId",
+          "proto_name": "deck_icon_id",
+          "type": "int32"
+        },
+        "4": {
+          "name": "DeckIconColorId",
+          "proto_name": "deck_icon_color_id",
+          "type": "int32"
+        },
+        "5": {
+          "name": "DeckMsgCollectionInfo",
+          "proto_name": "deck_msg_collection_Info",
+          "type": "repeated:message:PictorialBuffStatDBInfo"
+        }
+      }
+    },
+    "GuildStateChange": {
+      "fields": {
+        "1": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "message:UserInfo"
+        },
+        "2": {
+          "name": "Before",
+          "proto_name": "before",
+          "type": "enum:EGuildRoll"
+        },
+        "3": {
+          "name": "After",
+          "proto_name": "after",
+          "type": "enum:EGuildRoll"
+        }
+      }
+    },
+    "SupporterChange": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "SlotIndex",
+          "proto_name": "slotIndex",
+          "type": "int32"
+        }
+      }
+    },
+    "GuildNotify": {
+      "fields": {
+        "1": {
+          "name": "Type",
+          "proto_name": "type",
+          "type": "enum:EGuildNotifyType"
+        },
+        "2": {
+          "name": "StateChange",
+          "proto_name": "state_change",
+          "type": "repeated:message:GuildStateChange"
+        },
+        "3": {
+          "name": "SupporterChange",
+          "proto_name": "supporter_change",
+          "type": "message:SupporterChange"
+        },
+        "4": {
+          "name": "GuildName",
+          "proto_name": "guild_name",
+          "type": "string"
+        }
+      }
+    },
+    "DeckMessageInfo": {
+      "fields": {
+        "1": {
+          "name": "CharInfo",
+          "proto_name": "char_info",
+          "type": "message:CharDBInfo"
+        },
+        "2": {
+          "name": "EquipInfo",
+          "proto_name": "equip_info",
+          "type": "repeated:message:EquipDBInfo"
+        },
+        "3": {
+          "name": "CostumeInfo",
+          "proto_name": "costume_info",
+          "type": "repeated:message:CostumeDBInfo"
+        },
+        "4": {
+          "name": "CharAwakeInfo",
+          "proto_name": "char_awake_info",
+          "type": "message:CharAwakeDBInfo"
+        }
+      }
+    },
+    "CSGuildMessageLoadRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSGuildMessageLoadResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Datas",
+          "proto_name": "datas",
+          "type": "repeated:message:CSGuildMessageRequest"
+        }
+      }
+    },
+    "CSGuildMessageRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Type",
+          "proto_name": "type",
+          "type": "enum:EGuildMsgType"
+        },
+        "3": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "message:GuildMessage"
+        },
+        "4": {
+          "name": "Emotion",
+          "proto_name": "emotion",
+          "type": "message:GuildEmotion"
+        },
+        "5": {
+          "name": "Deck",
+          "proto_name": "deck",
+          "type": "message:GuildDeck"
+        },
+        "6": {
+          "name": "Notify",
+          "proto_name": "notify",
+          "type": "message:GuildNotify"
+        },
+        "7": {
+          "name": "ServerNow",
+          "proto_name": "server_now",
+          "type": "int64"
+        }
+      }
+    },
+    "CSGuildMessageResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCGuildBroadcastRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Type",
+          "proto_name": "type",
+          "type": "enum:EGuildMsgType"
+        },
+        "3": {
+          "name": "Message",
+          "proto_name": "message",
+          "type": "message:GuildMessage"
+        },
+        "4": {
+          "name": "Emotion",
+          "proto_name": "emotion",
+          "type": "message:GuildEmotion"
+        },
+        "5": {
+          "name": "Deck",
+          "proto_name": "deck",
+          "type": "message:GuildDeck"
+        },
+        "6": {
+          "name": "Notify",
+          "proto_name": "notify",
+          "type": "message:GuildNotify"
+        },
+        "7": {
+          "name": "ServerNow",
+          "proto_name": "server_now",
+          "type": "int64"
+        }
+      }
+    },
+    "SCGuildBroadcastResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SSGameMatchingRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "GameClearType",
+          "proto_name": "gameClearType",
+          "type": "int32"
+        },
+        "4": {
+          "name": "MatchingType",
+          "proto_name": "matchingType",
+          "type": "int32"
+        },
+        "5": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "6": {
+          "name": "MagicValue",
+          "proto_name": "magicValue",
+          "type": "string"
+        },
+        "7": {
+          "name": "RegionInfo",
+          "proto_name": "regionInfo",
+          "type": "repeated:message:ServerPingInfo"
+        }
+      }
+    },
+    "MatchingClientInfo": {
+      "fields": {
+        "1": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "message:UserInfo"
+        },
+        "2": {
+          "name": "IsRoomMaster",
+          "proto_name": "isRoomMaster",
+          "type": "bool"
+        },
+        "3": {
+          "name": "EnterTime",
+          "proto_name": "enterTime",
+          "type": "int64"
+        },
+        "4": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "SCGameMatchingRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "MatchingType",
+          "proto_name": "matchingType",
+          "type": "int32"
+        },
+        "3": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "4": {
+          "name": "MatchingUserInfo",
+          "proto_name": "matchingUserInfo",
+          "type": "repeated:message:MatchingClientInfo"
+        }
+      }
+    },
+    "SCGameMatchingAddUserRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "MatchingUserInfo",
+          "proto_name": "matchingUserInfo",
+          "type": "message:MatchingClientInfo"
+        }
+      }
+    },
+    "SCGameMatchingExitUserRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "ExitUser",
+          "proto_name": "exitUser",
+          "type": "int64"
+        },
+        "3": {
+          "name": "NewRoomMaster",
+          "proto_name": "newRoomMaster",
+          "type": "int64"
+        }
+      }
+    },
+    "SCGameMatchingCompleteRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "MatchingUserInfo",
+          "proto_name": "matchingUserInfo",
+          "type": "repeated:message:MatchingClientInfo"
+        },
+        "4": {
+          "name": "ServerIp",
+          "proto_name": "serverIp",
+          "type": "string"
+        },
+        "5": {
+          "name": "ServerTCPPort",
+          "proto_name": "serverTCPPort",
+          "type": "string"
+        },
+        "6": {
+          "name": "ServerUDPPort",
+          "proto_name": "serverUDPPort",
+          "type": "string"
+        }
+      }
+    },
+    "CSGameMatchingExitUserRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSGameMatchingExitUserResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SSCreateRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "UserList",
+          "proto_name": "userList",
+          "type": "repeated:message:MatchingClientInfo"
+        },
+        "3": {
+          "name": "GameClearType",
+          "proto_name": "gameClearType",
+          "type": "int32"
+        },
+        "4": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "5": {
+          "name": "MagicValue",
+          "proto_name": "magicValue",
+          "type": "string"
+        }
+      }
+    },
+    "SSCreateRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "UserList",
+          "proto_name": "userList",
+          "type": "repeated:message:MatchingClientInfo"
+        },
+        "5": {
+          "name": "MagicValue",
+          "proto_name": "magicValue",
+          "type": "string"
+        }
+      }
+    },
+    "CSGameForceStartRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSGameForceStartResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "RelayServerInfo": {
+      "fields": {
+        "1": {
+          "name": "Region",
+          "proto_name": "region",
+          "type": "string"
+        },
+        "2": {
+          "name": "Ip",
+          "proto_name": "ip",
+          "type": "string"
+        },
+        "3": {
+          "name": "Port",
+          "proto_name": "port",
+          "type": "int32"
+        }
+      }
+    },
+    "CSMiniGameRelayServerInfoRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSMiniGameRelayServerInfoResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "ServerInfo",
+          "proto_name": "serverInfo",
+          "type": "repeated:message:RelayServerInfo"
+        }
+      }
+    },
+    "ServerPingInfo": {
+      "fields": {
+        "1": {
+          "name": "Region",
+          "proto_name": "region",
+          "type": "string"
+        },
+        "2": {
+          "name": "Ping",
+          "proto_name": "ping",
+          "type": "int32"
+        }
+      }
+    },
+    "CSMiniGameDefenseMatchingRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "EventScheduleId",
+          "proto_name": "eventScheduleId",
+          "type": "int32"
+        },
+        "3": {
+          "name": "MatchingType",
+          "proto_name": "matchingType",
+          "type": "int32"
+        },
+        "4": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "5": {
+          "name": "RegionInfo",
+          "proto_name": "regionInfo",
+          "type": "repeated:message:ServerPingInfo"
+        }
+      }
+    },
+    "CSMiniGameDefenseMatchingResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "MatchingType",
+          "proto_name": "matchingType",
+          "type": "int32"
+        },
+        "3": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "4": {
+          "name": "MatchingUserInfo",
+          "proto_name": "matchingUserInfo",
+          "type": "repeated:message:MatchingClientInfo"
+        }
+      }
+    },
+    "CSGameMatchingReconnectRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSGameMatchingReconnectResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "MatchingType",
+          "proto_name": "matchingType",
+          "type": "int32"
+        },
+        "3": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "4": {
+          "name": "MatchingUserInfo",
+          "proto_name": "matchingUserInfo",
+          "type": "repeated:message:MatchingClientInfo"
+        }
+      }
+    },
+    "ActionMatchingClientInfo": {
+      "fields": {
+        "1": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "message:UserInfo"
+        },
+        "2": {
+          "name": "IsRoomMaster",
+          "proto_name": "isRoomMaster",
+          "type": "bool"
+        },
+        "3": {
+          "name": "EnterTime",
+          "proto_name": "enterTime",
+          "type": "int64"
+        },
+        "4": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "5": {
+          "name": "ActionChar",
+          "proto_name": "actionChar",
+          "type": "int32"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingCreateRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "EventScheduleId",
+          "proto_name": "eventScheduleId",
+          "type": "int32"
+        },
+        "3": {
+          "name": "RegionInfo",
+          "proto_name": "regionInfo",
+          "type": "repeated:message:ServerPingInfo"
+        },
+        "4": {
+          "name": "MatchingType",
+          "proto_name": "matchingType",
+          "type": "int32"
+        },
+        "5": {
+          "name": "ActionChar",
+          "proto_name": "actionChar",
+          "type": "int32"
+        },
+        "6": {
+          "name": "ActionMonster",
+          "proto_name": "actionMonster",
+          "type": "int32"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingCreateRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "MatchingType",
+          "proto_name": "matchingType",
+          "type": "int32"
+        },
+        "3": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "4": {
+          "name": "ActionMatchingUserInfo",
+          "proto_name": "ActionMatchingUserInfo",
+          "type": "repeated:message:ActionMatchingClientInfo"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingExitRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingExitRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCMiniGameActionMatchingExitRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "ExitUser",
+          "proto_name": "exitUser",
+          "type": "int64"
+        },
+        "3": {
+          "name": "NewRoomMaster",
+          "proto_name": "newRoomMaster",
+          "type": "int64"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingJoinRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "ActionChar",
+          "proto_name": "actionChar",
+          "type": "int32"
+        },
+        "4": {
+          "name": "ActionMonster",
+          "proto_name": "actionMonster",
+          "type": "int32"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingJoinRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "MatchingType",
+          "proto_name": "matchingType",
+          "type": "int32"
+        },
+        "3": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "4": {
+          "name": "ActionMatchingUserInfo",
+          "proto_name": "ActionMatchingUserInfo",
+          "type": "repeated:message:ActionMatchingClientInfo"
+        },
+        "5": {
+          "name": "ActionMonster",
+          "proto_name": "actionMonster",
+          "type": "int32"
+        }
+      }
+    },
+    "SCMiniGameActionMatchingJoinRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "MatchingType",
+          "proto_name": "matchingType",
+          "type": "int32"
+        },
+        "3": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "4": {
+          "name": "ActionMatchingUserInfo",
+          "proto_name": "ActionMatchingUserInfo",
+          "type": "repeated:message:ActionMatchingClientInfo"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingAutoMatchRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingAutoMatchResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "MatchingType",
+          "proto_name": "matchingType",
+          "type": "int32"
+        },
+        "3": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "4": {
+          "name": "ActionMatchingUserInfo",
+          "proto_name": "ActionMatchingUserInfo",
+          "type": "repeated:message:ActionMatchingClientInfo"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingCancelAutoMatchRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingCancelAutoMatchResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingChangeSettingRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "ActionChar",
+          "proto_name": "actionChar",
+          "type": "int32"
+        },
+        "3": {
+          "name": "ActionMonster",
+          "proto_name": "actionMonster",
+          "type": "repeated:int32"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingChangeSettingResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCMiniGameActionMatchingChangeSettingRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "ActionMatchingUserInfo",
+          "proto_name": "ActionMatchingUserInfo",
+          "type": "repeated:message:ActionMatchingClientInfo"
+        },
+        "3": {
+          "name": "ActionMonster",
+          "proto_name": "actionMonster",
+          "type": "int32"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingStartRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingStartRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCMiniGameActionMatchingStartRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCMiniGameActionMatchingCompleteRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "ActionMatchingUserInfo",
+          "proto_name": "ActionMatchingUserInfo",
+          "type": "repeated:message:ActionMatchingClientInfo"
+        },
+        "4": {
+          "name": "ServerIp",
+          "proto_name": "serverIp",
+          "type": "string"
+        },
+        "5": {
+          "name": "ServerTCPPort",
+          "proto_name": "serverTCPPort",
+          "type": "string"
+        },
+        "6": {
+          "name": "ServerUDPPort",
+          "proto_name": "serverUDPPort",
+          "type": "string"
+        },
+        "7": {
+          "name": "ActionMonster",
+          "proto_name": "actionMonster",
+          "type": "int32"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingReconnectRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSMiniGameActionMatchingReconnectResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "MatchingType",
+          "proto_name": "matchingType",
+          "type": "int32"
+        },
+        "3": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "4": {
+          "name": "ActionMatchingUserInfo",
+          "proto_name": "ActionMatchingUserInfo",
+          "type": "repeated:message:ActionMatchingClientInfo"
+        },
+        "5": {
+          "name": "ActionMonster",
+          "proto_name": "actionMonster",
+          "type": "int32"
+        }
+      }
+    },
+    "CSSquareEnterChannelRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        },
+        "3": {
+          "name": "RegionInfo",
+          "proto_name": "regionInfo",
+          "type": "repeated:message:ServerPingInfo"
+        },
+        "4": {
+          "name": "CharId",
+          "proto_name": "charId",
+          "type": "int32"
+        }
+      }
+    },
+    "CSSquareEnterChannelResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "ServerIp",
+          "proto_name": "serverIp",
+          "type": "string"
+        },
+        "4": {
+          "name": "ServerTCPPort",
+          "proto_name": "serverTCPPort",
+          "type": "string"
+        },
+        "5": {
+          "name": "ServerUDPPort",
+          "proto_name": "serverUDPPort",
+          "type": "string"
+        },
+        "6": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "7": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        }
+      }
+    },
+    "SSJoinRoomUserRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "message:MatchingClientInfo"
+        },
+        "3": {
+          "name": "GameClearType",
+          "proto_name": "gameClearType",
+          "type": "int32"
+        },
+        "4": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "5": {
+          "name": "MagicValue",
+          "proto_name": "magicValue",
+          "type": "string"
+        }
+      }
+    },
+    "SSJoinRoomUserResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "message:MatchingClientInfo"
+        },
+        "4": {
+          "name": "MagicValue",
+          "proto_name": "magicValue",
+          "type": "string"
+        }
+      }
+    },
+    "ChannelInfo": {
+      "fields": {
+        "1": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        },
+        "2": {
+          "name": "PlayerCount",
+          "proto_name": "playerCount",
+          "type": "int32"
+        }
+      }
+    },
+    "CSSquareChannelInfoRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSSquareChannelInfoResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "ChannelInfo",
+          "proto_name": "channelInfo",
+          "type": "repeated:message:ChannelInfo"
+        },
+        "3": {
+          "name": "MaxChannel",
+          "proto_name": "maxChannel",
+          "type": "int32"
+        }
+      }
+    },
+    "FishingMatchingClientInfo": {
+      "fields": {
+        "1": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "message:UserInfo"
+        },
+        "2": {
+          "name": "IsRoomMaster",
+          "proto_name": "isRoomMaster",
+          "type": "bool"
+        },
+        "3": {
+          "name": "EnterTime",
+          "proto_name": "enterTime",
+          "type": "int64"
+        },
+        "4": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "5": {
+          "name": "AvatarUseInfo",
+          "proto_name": "avatarUseInfo",
+          "type": "message:AvatarUseInfo"
+        },
+        "6": {
+          "name": "RodId",
+          "proto_name": "rodId",
+          "type": "int32"
+        }
+      }
+    },
+    "CSFishingMatchingCreateRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RegionInfo",
+          "proto_name": "regionInfo",
+          "type": "repeated:message:ServerPingInfo"
+        },
+        "3": {
+          "name": "BoatLevel",
+          "proto_name": "boatLevel",
+          "type": "int32"
+        },
+        "4": {
+          "name": "MapId",
+          "proto_name": "mapId",
+          "type": "int32"
+        },
+        "5": {
+          "name": "BoatSkinId",
+          "proto_name": "boatSkinId",
+          "type": "int32"
+        }
+      }
+    },
+    "CSFishingMatchingCreateRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "FishingMatchingUserInfo",
+          "proto_name": "fishingMatchingUserInfo",
+          "type": "repeated:message:FishingMatchingClientInfo"
+        },
+        "4": {
+          "name": "PenaltyEndTime",
+          "proto_name": "penaltyEndTime",
+          "type": "int64"
+        }
+      }
+    },
+    "CSFishingMatchingExitRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSFishingMatchingExitRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSFishingMatchingJoinRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        }
+      }
+    },
+    "CSFishingMatchingJoinRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "FishingMatchingUserInfo",
+          "proto_name": "fishingMatchingUserInfo",
+          "type": "repeated:message:FishingMatchingClientInfo"
+        },
+        "4": {
+          "name": "MapId",
+          "proto_name": "mapId",
+          "type": "int32"
+        },
+        "5": {
+          "name": "BoatLevel",
+          "proto_name": "boatLevel",
+          "type": "int32"
+        },
+        "6": {
+          "name": "BoatSkinId",
+          "proto_name": "boatSkinId",
+          "type": "int32"
+        }
+      }
+    },
+    "CSFishingMatchingStartRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSFishingMatchingStartRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSFishingMatchingAutoMatchRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "MapId",
+          "proto_name": "mapId",
+          "type": "int32"
+        }
+      }
+    },
+    "CSFishingMatchingAutoMatchResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "FishingMatchingUserInfo",
+          "proto_name": "fishingMatchingUserInfo",
+          "type": "repeated:message:FishingMatchingClientInfo"
+        },
+        "4": {
+          "name": "MapId",
+          "proto_name": "mapId",
+          "type": "int32"
+        },
+        "5": {
+          "name": "BoatLevel",
+          "proto_name": "boatLevel",
+          "type": "int32"
+        },
+        "6": {
+          "name": "BoatSkinId",
+          "proto_name": "boatSkinId",
+          "type": "int32"
+        }
+      }
+    },
+    "SCFishingMatchingJoinRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "FishingMatchingUserInfo",
+          "proto_name": "fishingMatchingUserInfo",
+          "type": "repeated:message:FishingMatchingClientInfo"
+        }
+      }
+    },
+    "SCFishingMatchingStartRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCFishingMatchingExitRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "ExitUser",
+          "proto_name": "exitUser",
+          "type": "int64"
+        }
+      }
+    },
+    "SCFishingMatchingClosedRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSFishingMatchingReconnectRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSFishingMatchingReconnectRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "FishingMatchingUserInfo",
+          "proto_name": "fishingMatchingUserInfo",
+          "type": "repeated:message:FishingMatchingClientInfo"
+        },
+        "4": {
+          "name": "MapId",
+          "proto_name": "mapId",
+          "type": "int32"
+        },
+        "5": {
+          "name": "BoatLevel",
+          "proto_name": "boatLevel",
+          "type": "int32"
+        },
+        "6": {
+          "name": "BoatSkinId",
+          "proto_name": "boatSkinId",
+          "type": "int32"
+        }
+      }
+    },
+    "SCFishingMatchingCompleteRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "FishingMatchingUserInfo",
+          "proto_name": "fishingMatchingUserInfo",
+          "type": "repeated:message:FishingMatchingClientInfo"
+        },
+        "4": {
+          "name": "ServerIp",
+          "proto_name": "serverIp",
+          "type": "string"
+        },
+        "5": {
+          "name": "ServerTCPPort",
+          "proto_name": "serverTCPPort",
+          "type": "string"
+        },
+        "6": {
+          "name": "ServerUDPPort",
+          "proto_name": "serverUDPPort",
+          "type": "string"
+        },
+        "7": {
+          "name": "MapId",
+          "proto_name": "mapId",
+          "type": "int32"
+        }
+      }
+    },
+    "FishingMessageInfo": {
+      "fields": {
+        "1": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "2": {
+          "name": "Type",
+          "proto_name": "type",
+          "type": "int32"
+        },
+        "3": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        },
+        "4": {
+          "name": "Text",
+          "proto_name": "text",
+          "type": "string"
+        },
+        "5": {
+          "name": "Timestamp",
+          "proto_name": "timestamp",
+          "type": "int64"
+        }
+      }
+    },
+    "CSFishingMatchingSendMessageRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "MessageInfo",
+          "proto_name": "messageInfo",
+          "type": "message:FishingMessageInfo"
+        }
+      }
+    },
+    "CSFishingMatchingSendMessageRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCFishingMatchingSendMessageRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "MessageInfo",
+          "proto_name": "messageInfo",
+          "type": "message:FishingMessageInfo"
+        }
+      }
+    },
+    "CSSquareAutoEnterChannelRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSSquareAutoEnterChannelResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "ServerIp",
+          "proto_name": "serverIp",
+          "type": "string"
+        },
+        "4": {
+          "name": "ServerTCPPort",
+          "proto_name": "serverTCPPort",
+          "type": "string"
+        },
+        "5": {
+          "name": "ServerUDPPort",
+          "proto_name": "serverUDPPort",
+          "type": "string"
+        },
+        "6": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "7": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        }
+      }
+    },
+    "MatchingRoomUserInfo": {
+      "fields": {
+        "1": {
+          "name": "OwnerName",
+          "proto_name": "ownerName",
+          "type": "string"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        }
+      }
+    },
+    "CSFishingGameMatchingRoomInfoRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        }
+      }
+    },
+    "CSFishingGameMatchingRoomInfoResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "MapId",
+          "proto_name": "mapId",
+          "type": "int32"
+        },
+        "3": {
+          "name": "BoatLevel",
+          "proto_name": "boatLevel",
+          "type": "int32"
+        },
+        "4": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "repeated:message:MatchingRoomUserInfo"
+        }
+      }
+    },
+    "CSDefenseGameMatchingRoomInfoRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        }
+      }
+    },
+    "CSDefenseGameMatchingRoomInfoResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "repeated:message:MatchingRoomUserInfo"
+        }
+      }
+    },
+    "CSActionGameMatchingRoomInfoRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        }
+      }
+    },
+    "CSActionGameMatchingRoomInfoResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "repeated:message:MatchingRoomUserInfo"
+        }
+      }
+    },
+    "PictorialBuffStatDBInfo": {
+      "fields": {
+        "1": {
+          "name": "StatType",
+          "proto_name": "stat_type",
+          "type": "int32"
+        },
+        "2": {
+          "name": "StatValue",
+          "proto_name": "stat_value",
+          "type": "double"
+        }
+      }
+    },
+    "CSDefenseStateUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "State",
+          "proto_name": "state",
+          "type": "int32"
+        },
+        "4": {
+          "name": "EnemyCount",
+          "proto_name": "enemyCount",
+          "type": "int32"
+        },
+        "5": {
+          "name": "Wave",
+          "proto_name": "wave",
+          "type": "int32"
+        },
+        "6": {
+          "name": "TotalEnemyKillCount",
+          "proto_name": "totalEnemyKillCount",
+          "type": "int32"
+        },
+        "7": {
+          "name": "NetworkPing",
+          "proto_name": "networkPing",
+          "type": "int32"
+        }
+      }
+    },
+    "DefenseUserInfo": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "State",
+          "proto_name": "state",
+          "type": "int32"
+        },
+        "3": {
+          "name": "EnemyCount",
+          "proto_name": "enemyCount",
+          "type": "int32"
+        },
+        "4": {
+          "name": "Wave",
+          "proto_name": "wave",
+          "type": "int32"
+        },
+        "5": {
+          "name": "TotalEnemyKillCount",
+          "proto_name": "totalEnemyKillCount",
+          "type": "int32"
+        },
+        "6": {
+          "name": "NetworkState",
+          "proto_name": "networkState",
+          "type": "int32"
+        },
+        "7": {
+          "name": "NetworkPing",
+          "proto_name": "networkPing",
+          "type": "int32"
+        }
+      }
+    },
+    "SCDefensePlayerStateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "repeated:message:DefenseUserInfo"
+        }
+      }
+    },
+    "SCDefenseGameEndRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "repeated:message:DefenseUserInfo"
+        }
+      }
+    },
+    "DefenseViewerSync": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "IsViewer",
+          "proto_name": "isViewer",
+          "type": "bool"
+        }
+      }
+    },
+    "DefenseMonsterInfo": {
+      "fields": {
+        "1": {
+          "name": "MonsterId",
+          "proto_name": "monsterId",
+          "type": "int32"
+        },
+        "2": {
+          "name": "MonsterIndex",
+          "proto_name": "monsterIndex",
+          "type": "int32"
+        },
+        "3": {
+          "name": "SpawnTicks",
+          "proto_name": "spawnTicks",
+          "type": "int64"
+        },
+        "4": {
+          "name": "DespwanTicks",
+          "proto_name": "despwanTicks",
+          "type": "int64"
+        },
+        "5": {
+          "name": "Health",
+          "proto_name": "health",
+          "type": "int32"
+        }
+      }
+    },
+    "DefenseMonsterBatchSync": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "MonsterInfos",
+          "proto_name": "monsterInfos",
+          "type": "repeated:message:DefenseMonsterInfo"
+        }
+      }
+    },
+    "DefenseMonsterSync": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "MonsterInfo",
+          "proto_name": "monsterInfo",
+          "type": "repeated:message:DefenseMonsterInfo"
+        }
+      }
+    },
+    "DefenseUnitInfo": {
+      "fields": {
+        "1": {
+          "name": "UnitId",
+          "proto_name": "unitId",
+          "type": "int32"
+        },
+        "2": {
+          "name": "UnitIndex",
+          "proto_name": "unitIndex",
+          "type": "int32"
+        },
+        "3": {
+          "name": "SpawnTicks",
+          "proto_name": "spawnTicks",
+          "type": "int64"
+        },
+        "4": {
+          "name": "DespwanTicks",
+          "proto_name": "despwanTicks",
+          "type": "int64"
+        },
+        "5": {
+          "name": "ElementLevel",
+          "proto_name": "elementLevel",
+          "type": "int32"
+        },
+        "6": {
+          "name": "CoolTime",
+          "proto_name": "coolTime",
+          "type": "float"
+        },
+        "7": {
+          "name": "GridIndex",
+          "proto_name": "gridIndex",
+          "type": "int32"
+        }
+      }
+    },
+    "DefenseUnitBatchSync": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "UnitInfos",
+          "proto_name": "unitInfos",
+          "type": "repeated:message:DefenseUnitInfo"
+        }
+      }
+    },
+    "DefenseUnitSync": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "UnitInfo",
+          "proto_name": "unitInfo",
+          "type": "message:DefenseUnitInfo"
+        }
+      }
+    },
+    "SCDefenseGameStartRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "StartTime",
+          "proto_name": "startTime",
+          "type": "int64"
+        },
+        "3": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "repeated:message:DefenseUserInfo"
+        },
+        "4": {
+          "name": "RoomUserInfo",
+          "proto_name": "roomUserInfo",
+          "type": "repeated:message:RoomClientInfo"
+        }
+      }
+    },
+    "DefenseEmoticonSync": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "EmoticonId",
+          "proto_name": "emoticonId",
+          "type": "int32"
+        }
+      }
+    },
+    "CSDefenseReconnectRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "CSDefenseReconnectResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Ip",
+          "proto_name": "ip",
+          "type": "string"
+        },
+        "3": {
+          "name": "Port",
+          "proto_name": "port",
+          "type": "string"
+        },
+        "4": {
+          "name": "ClientState",
+          "proto_name": "clientState",
+          "type": "int32"
+        },
+        "5": {
+          "name": "RoomState",
+          "proto_name": "roomState",
+          "type": "int32"
+        }
+      }
+    },
+    "DefenseReconnectSync": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        }
+      }
+    },
+    "CSRelayUDPRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "Bytes",
+          "proto_name": "bytes",
+          "type": "bytes"
+        }
+      }
+    },
+    "SCRelayUDPRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "Bytes",
+          "proto_name": "bytes",
+          "type": "bytes"
+        }
+      }
+    },
+    "CSRelayToUserUDPRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "RecvOwnerIndex",
+          "proto_name": "recvOwnerIndex",
+          "type": "int64"
+        },
+        "4": {
+          "name": "Bytes",
+          "proto_name": "bytes",
+          "type": "bytes"
+        }
+      }
+    },
+    "SCRelayToUserUDPRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "Bytes",
+          "proto_name": "bytes",
+          "type": "bytes"
+        }
+      }
+    },
+    "CSRelayRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "Bytes",
+          "proto_name": "bytes",
+          "type": "bytes"
+        }
+      }
+    },
+    "SCRelayRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "Bytes",
+          "proto_name": "bytes",
+          "type": "bytes"
+        }
+      }
+    },
+    "CSRelayToUserRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "RecvOwnerIndex",
+          "proto_name": "recvOwnerIndex",
+          "type": "int64"
+        },
+        "4": {
+          "name": "Bytes",
+          "proto_name": "bytes",
+          "type": "bytes"
+        }
+      }
+    },
+    "SCRelayToUserRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "Bytes",
+          "proto_name": "bytes",
+          "type": "bytes"
+        }
+      }
+    },
+    "SquareUserInfo": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "Position",
+          "proto_name": "position",
+          "type": "message:PlayerVector"
+        },
+        "3": {
+          "name": "Direction",
+          "proto_name": "direction",
+          "type": "message:PlayerVector"
+        },
+        "4": {
+          "name": "MoveState",
+          "proto_name": "moveState",
+          "type": "int32"
+        },
+        "5": {
+          "name": "MoveType",
+          "proto_name": "moveType",
+          "type": "int32"
+        },
+        "6": {
+          "name": "IsGrounded",
+          "proto_name": "isGrounded",
+          "type": "bool"
+        },
+        "7": {
+          "name": "MaxMoveSpeed",
+          "proto_name": "maxMoveSpeed",
+          "type": "double"
+        },
+        "8": {
+          "name": "CurrentSlope",
+          "proto_name": "CurrentSlope",
+          "type": "float"
+        },
+        "9": {
+          "name": "AccSpeed",
+          "proto_name": "accSpeed",
+          "type": "double"
+        },
+        "10": {
+          "name": "Speed",
+          "proto_name": "speed",
+          "type": "double"
+        },
+        "11": {
+          "name": "RefreshTime",
+          "proto_name": "refreshTime",
+          "type": "int64"
+        },
+        "12": {
+          "name": "JumpVector",
+          "proto_name": "jumpVector",
+          "type": "message:PlayerVector"
+        }
+      }
+    },
+    "CSSquareStateUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "message:SquareUserInfo"
+        }
+      }
+    },
+    "SCSqueareStateUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "repeated:message:SquareUserInfo"
+        }
+      }
+    },
+    "CSSquareEnterRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "4": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "message:AvatarStateInfo"
+        }
+      }
+    },
+    "CSSquareEnterRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "repeated:message:AvatarStateInfo"
+        },
+        "3": {
+          "name": "EnterUserInfo",
+          "proto_name": "enterUserInfo",
+          "type": "repeated:message:SquareUserEnterInfo"
+        },
+        "4": {
+          "name": "InteractionObj",
+          "proto_name": "interactionObj",
+          "type": "repeated:message:InteractionObject"
+        },
+        "5": {
+          "name": "SquarePartyInfo",
+          "proto_name": "squarePartyInfo",
+          "type": "repeated:message:SquarePartyInfo"
+        }
+      }
+    },
+    "SCSquareEnterUserRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "message:SquareUserEnterInfo"
+        }
+      }
+    },
+    "CSSquareExitUserRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "CSSquareExitUserResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCSquareExitUserRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        }
+      }
+    },
+    "CSTitleChangeRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSTitleChangeResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCTitleChangeRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SquareUserEnterInfo": {
+      "fields": {
+        "1": {
+          "name": "AvatarStateInfo",
+          "proto_name": "avatarStateInfo",
+          "type": "message:AvatarStateInfo"
+        },
+        "2": {
+          "name": "AvatarMotionInfo",
+          "proto_name": "avatarMotionInfo",
+          "type": "message:AvatarMotionInfo"
+        },
+        "3": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "message:UserInfo"
+        },
+        "4": {
+          "name": "AvatarUseInfo",
+          "proto_name": "avatarUseInfo",
+          "type": "message:AvatarUseInfo"
+        }
+      }
+    },
+    "CSSquareInteractionUseRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        }
+      }
+    },
+    "CSSquareInteractionUseResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        }
+      }
+    },
+    "SCSquareInteractionUseRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Obj",
+          "proto_name": "obj",
+          "type": "message:InteractionObject"
+        }
+      }
+    },
+    "InteractionObject": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        }
+      }
+    },
+    "CSSquareInteractionReturnRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Id",
+          "proto_name": "id",
+          "type": "int32"
+        }
+      }
+    },
+    "CSSquareInteractionReturnResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCSquareInteractionReturnRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Obj",
+          "proto_name": "obj",
+          "type": "message:InteractionObject"
+        }
+      }
+    },
+    "CSSquareReconnectRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "CSSquareReconnectResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "ClientState",
+          "proto_name": "clientState",
+          "type": "int32"
+        },
+        "3": {
+          "name": "RoomState",
+          "proto_name": "roomState",
+          "type": "int32"
+        },
+        "4": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "repeated:message:AvatarStateInfo"
+        },
+        "5": {
+          "name": "EnterUserInfo",
+          "proto_name": "enterUserInfo",
+          "type": "repeated:message:SquareUserEnterInfo"
+        },
+        "6": {
+          "name": "InteractionObj",
+          "proto_name": "interactionObj",
+          "type": "repeated:message:InteractionObject"
+        },
+        "7": {
+          "name": "SquarePartyInfo",
+          "proto_name": "squarePartyInfo",
+          "type": "repeated:message:SquarePartyInfo"
+        }
+      }
+    },
+    "SquarePartyInfo": {
+      "fields": {
+        "1": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "2": {
+          "name": "Introduce",
+          "proto_name": "introduce",
+          "type": "string"
+        },
+        "3": {
+          "name": "PlayerCount",
+          "proto_name": "playerCount",
+          "type": "int32"
+        },
+        "4": {
+          "name": "MasterOwnerIndex",
+          "proto_name": "masterOwnerIndex",
+          "type": "int64"
+        },
+        "5": {
+          "name": "ContentSettingId",
+          "proto_name": "contentSettingId",
+          "type": "int32"
+        },
+        "6": {
+          "name": "StageSettingId",
+          "proto_name": "stageSettingId",
+          "type": "int32"
+        },
+        "7": {
+          "name": "BoatLevel",
+          "proto_name": "boatLevel",
+          "type": "int32"
+        }
+      }
+    },
+    "CSSquarePartyUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "message:SquarePartyInfo"
+        }
+      }
+    },
+    "CSSquarePartyUpdateResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "SCSquarePartyUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Info",
+          "proto_name": "info",
+          "type": "message:SquarePartyInfo"
+        }
+      }
+    },
+    "EscapeMapData": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "Position",
+          "proto_name": "position",
+          "type": "message:PlayerVector"
+        }
+      }
+    },
+    "CSCreateSessionRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "NatType",
+          "proto_name": "natType",
+          "type": "int32"
+        }
+      }
+    },
+    "CSCreateSessionResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Ip",
+          "proto_name": "ip",
+          "type": "string"
+        },
+        "3": {
+          "name": "Port",
+          "proto_name": "port",
+          "type": "string"
+        },
+        "4": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "RoomUserInfo": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "Ip",
+          "proto_name": "ip",
+          "type": "string"
+        },
+        "3": {
+          "name": "Port",
+          "proto_name": "port",
+          "type": "string"
+        },
+        "4": {
+          "name": "NatType",
+          "proto_name": "natType",
+          "type": "int32"
+        }
+      }
+    },
+    "CSRoomUserUDPRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "CSRoomUserUDPResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "repeated:message:RoomUserInfo"
+        }
+      }
+    },
+    "SCRoomUserUDPRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "repeated:message:RoomUserInfo"
+        }
+      }
+    },
+    "CSStunUDPRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    },
+    "CSStunUDPResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Ip",
+          "proto_name": "ip",
+          "type": "string"
+        },
+        "3": {
+          "name": "Port",
+          "proto_name": "port",
+          "type": "string"
+        }
+      }
+    },
+    "CSNatUpdateUDPRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "NatType",
+          "proto_name": "natType",
+          "type": "int32"
+        }
+      }
+    },
+    "CSNatUpdateUDPResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "message:RoomUserInfo"
+        }
+      }
+    },
+    "SCNatUpdateUDPRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "UserInfo",
+          "proto_name": "userInfo",
+          "type": "message:RoomUserInfo"
+        }
+      }
+    },
+    "RoomClientInfo": {
+      "fields": {
+        "1": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "EnterTime",
+          "proto_name": "enterTime",
+          "type": "int64"
+        }
+      }
+    },
+    "CSCreateRoomRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "repeated:int64"
+        },
+        "3": {
+          "name": "GameClearType",
+          "proto_name": "gameClearType",
+          "type": "int32"
+        },
+        "4": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "5": {
+          "name": "MagicValue",
+          "proto_name": "magicValue",
+          "type": "string"
+        }
+      }
+    },
+    "CSCreateRoomResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "User",
+          "proto_name": "user",
+          "type": "repeated:message:RoomClientInfo"
+        }
+      }
+    },
+    "CSSetNetworkStateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "State",
+          "proto_name": "state",
+          "type": "int32"
+        }
+      }
+    },
+    "CSSetNetworkStateResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "State",
+          "proto_name": "state",
+          "type": "int32"
+        }
+      }
+    },
+    "CSGameReadyRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "SCStateUpdateRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "State",
+          "proto_name": "state",
+          "type": "int32"
+        }
+      }
+    },
+    "SCGameStartRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "StartTime",
+          "proto_name": "startTime",
+          "type": "int64"
+        }
+      }
+    },
+    "CSGameExitRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "CSGameExitResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "State",
+          "proto_name": "state",
+          "type": "int32"
+        }
+      }
+    },
+    "SCGameExitRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "State",
+          "proto_name": "state",
+          "type": "int32"
+        }
+      }
+    },
+    "SCGameReadyRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "OwnerIndex",
+          "proto_name": "ownerIndex",
+          "type": "int64"
+        },
+        "3": {
+          "name": "State",
+          "proto_name": "state",
+          "type": "int32"
+        }
+      }
+    },
+    "CSCreateSessionUDPRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "RoomCode",
+          "proto_name": "roomCode",
+          "type": "string"
+        },
+        "3": {
+          "name": "NatType",
+          "proto_name": "natType",
+          "type": "int32"
+        }
+      }
+    },
+    "CSCreateSessionUDPResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Ip",
+          "proto_name": "ip",
+          "type": "string"
+        },
+        "3": {
+          "name": "Port",
+          "proto_name": "port",
+          "type": "string"
+        },
+        "4": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "CSRelayServerPingRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "SendTime",
+          "proto_name": "sendTime",
+          "type": "int64"
+        }
+      }
+    },
+    "CSRelayServerPingResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "SendTime",
+          "proto_name": "sendTime",
+          "type": "int64"
+        }
+      }
+    },
+    "CSRelayServerPingUDPRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        },
+        "3": {
+          "name": "SendTime",
+          "proto_name": "sendTime",
+          "type": "int64"
+        }
+      }
+    },
+    "CSRelayServerPingUDPResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "SendTime",
+          "proto_name": "sendTime",
+          "type": "int64"
+        }
+      }
+    },
+    "CSUDPVerifyRequest": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        },
+        "2": {
+          "name": "Guid",
+          "proto_name": "guid",
+          "type": "string"
+        }
+      }
+    },
+    "CSUDPVerifyResponse": {
+      "fields": {
+        "1": {
+          "name": "Header",
+          "proto_name": "header",
+          "type": "message:CommonHeader"
+        }
+      }
+    }
+  }
+}
