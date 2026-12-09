@@ -15,8 +15,8 @@ Self-hosted local server, lossless client mode-switching toolchain, and zero-dep
 
 ## Features
 
-- **Local HTTPS Server + SQLite Persistence**: Pure-Python protocol router (`:443`) with AES-256-CBC envelope codec and multi-slot save state management.
-- **Web Admin Console**: Built-in dashboard (`http://127.0.0.1:8899/admin`) for save slot management, currency/item/mail delivery, gacha/event/pass configuration, and pack unlocks.
+- **Local HTTPS Server + Realtime TCP/UDP Gateway**: Pure-Python protocol router (`:443`) and multiplayer gateway (`:9900`) with AES-256-CBC envelope codec and SQLite persistence, covering singleplayer content as well as friends, supporters, guild raids, PvP, and chat.
+- **In-Game Account UI & RBAC Admin Console**: `BD2AuthBridge` provides a native in-game Login / Register / Remember Password / Account Switcher UI bound strictly to per-account saves; the Web Console (`http://127.0.0.1:8899/admin`) adds Admin/Player RBAC, cross-account management, mail/item delivery, Live-Ops controls, GM cheats panel, and **one-click server baseline snapshot/restore**.
 - **Lossless Dual-Mode Isolation**: Switches between **Private** and **Official** modes using `BepInEx` (`BD2HostRewrite` in-process URL rewriting, `BD2CacheRedirect` bundle cache isolation with hardlink reuse) and an NTFS Junction over `LocalLow`, **without modifying `hosts` or system proxy settings**.
 - **Zero-Dependency WPF GUI (`BD2Launcher.exe`)**: Auto-detects across registry/all fixed drives (or accepts manual overrides for) both **BD2 Install Path** and **Official Cache Path**, with a 7-point health check and on-demand UAC environment initializer.
 - **Self-Contained Release Packager**: Bundles a trimmed portable Python 3.12 runtime (`pycryptodome`), `dnlib.dll`, and BepInEx base into both a single-file self-extracting `.exe` and a portable `.zip`.
@@ -94,8 +94,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File server\server_ctrl.ps1 -Acti
 powershell -NoProfile -ExecutionPolicy Bypass -File client\restore_original.ps1 -Verify
 powershell -NoProfile -ExecutionPolicy Bypass -File client\launch.ps1 -Mode official -NoPause
 
-# Hotfix sync check / save slot management / admin API regression suite
+# Hotfix sync check / save slot management / admin & multiplayer regression suites
 python server\tools\sync_official_hotfix.py --check
 python server\tools\slot_ctl.py list
 python server\tools\verify_admin_all.py
+python server\tools\verify_multiplayer_all.py
 ```

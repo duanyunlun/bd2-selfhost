@@ -15,8 +15,8 @@
 
 ## 核心特性
 
-- **本地 HTTPS 服务端 + SQLite 持久化**：纯 Python 标准库实现协议分发、AES-256-CBC 加密信封与多槽位状态管理（`:443`）。
-- **Web 管理控制台**：内置管理后台（`http://127.0.0.1:8899/admin`），支持存档槽位切换/克隆/重置、资产与邮件发放、卡池/活动/通行证配置与全卡带解锁。
+- **本地 HTTPS 服务端 + 实时 TCP/UDP 网关**：纯 Python 标准库实现协议分发、AES-256-CBC 加密信封与多槽位 SQLite 状态管理（`:443` + `:9900`），覆盖单机全玩法与好友/助战/公会讨伐/PvP/房聊联机。
+- **游戏内原生账号系统与 RBAC 控制台**：`BD2AuthBridge` 提供游戏内账号密码登录/注册/记住密码/切换账号原生 UI，并严格按注册账号隔离游戏存档；内置 Web 控制台（`http://127.0.0.1:8899/admin`）支持管理员 RBAC、跨账号代管、邮件/资产发放、Live-Ops 配置、GM 8 项调试面板与**服务端基线快照一键还原**。
 - **官服 / 自建服无损双模式隔离**：基于 `BepInEx`（`BD2HostRewrite` 进程内域名改写、`BD2CacheRedirect` 资源缓存隔离与硬链接复用）与 NTFS Junction 隔离 `LocalLow` 数据，**不修改系统 `hosts` 与代理设置**。
 - **零依赖图形化启动器 (`BD2Launcher.exe`)**：原生 C# 5.0 WPF 实现，支持自动全盘检索或手动配置 **BD2 安装路径** 与 **官服缓存路径**、7 项环境自检、UAC 按需提权初始化。
 - **自包含发行打包**：支持一键构建内置便携 Python 3.12（含 `pycryptodome`）与 `dnlib.dll` 的单文件自解压 `.exe` 及绿色 `.zip`。
@@ -94,8 +94,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File server\server_ctrl.ps1 -Acti
 powershell -NoProfile -ExecutionPolicy Bypass -File client\restore_original.ps1 -Verify
 powershell -NoProfile -ExecutionPolicy Bypass -File client\launch.ps1 -Mode official -NoPause
 
-# 热更同步检查 / 存档槽位 / Admin 全端点回归校验
+# 热更同步检查 / 存档槽位 / Admin 与联机回归校验
 python server\tools\sync_official_hotfix.py --check
 python server\tools\slot_ctl.py list
 python server\tools\verify_admin_all.py
+python server\tools\verify_multiplayer_all.py
 ```
