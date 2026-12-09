@@ -15,6 +15,7 @@ import json
 import os
 import threading
 import time
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -23,6 +24,7 @@ import live_ops
 import projectors
 from config import config
 from domain import account as account_dom
+from domain import auth_accounts as auth_dom
 from domain import cheats as cheats_dom
 from domain import economy as economy_dom
 from domain import endgame as eg_dom
@@ -38,21 +40,126 @@ from store.repos import account_repo, economy_repo, mail_mission_repo, roster_re
 
 _srv = None
 UI_HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "admin_ui.html")
+AUTH_HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "auth_ui.html")
+SESSION_COOKIE = "bd2_admin_sid"
+_PLAYER_GET_PATHS = {"/admin/summary", "/admin/mail/catalog"}
+_PLAYER_POST_PATHS = {"/admin/send_mail", "/admin/auth/change_password"}
 
 
 def _active_id() -> int:
     return int(slots_dom.get_active_slot()["id"])
 
 
-def _load_ui_html() -> bytes | None:
-    if not os.path.exists(UI_HTML_PATH):
+def _load_html(path: str) -> bytes | None:
+    if not os.path.exists(path):
         return None
-    with open(UI_HTML_PATH, "rb") as f:
+    with open(path, "rb") as f:
         return f.read()
 
 
-def state_summary() -> dict:
-    acct = slots_dom.get_active_slot()
+def _load_ui_html() -> bytes | None:
+    return _load_html(UI_HTML_PATH)
+
+
+def _extract_session_id(headers) -> str:
+    raw = headers.get("Cookie") if headers else ""
+    if not raw:
+        return ""
+    try:
+        ck = SimpleCookie()
+        ck.load(raw)
+        m = ck.get(SESSION_COOKIE)
+        return m.value if m else ""
+    except Exception:
+        return ""
+
+
+def _current_web_user(headers) -> dict | None:
+    sid = _extract_session_id(headers)
+    if not sid:
+        return None
+    return auth_dom.resolve_web_session(sid)
+
+
+def _session_cookie_header(sid: str) -> tuple[str, str]:
+    return ("Set-Cookie", f"{SESSION_COOKIE}={sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800")
+
+
+def _clear_cookie_header() -> tuple[str, str]:
+    return ("Set-Cookie", f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")
+
+
+def try_handle_auth(method: str, raw_path: str, headers, body_bytes: bytes = b""):
+    """统一认证网关入口（同时供 8899 Admin 端与 443 HTTPS 端复用）。"""
+    parsed = urlparse(raw_path or "/")
+    p = parsed.path
+    if p not in ("/auth/login", "/auth/register", "/login", "/auth/api/me", "/auth/poll",
+                 "/auth/api/login", "/auth/api/register", "/auth/api/logout"):
+        return None
+    auth_dom.ensure_default_admin()
+
+    def _json_resp(obj: dict, status: int = 200, extra=None):
+        return status, "application/json; charset=utf-8", json.dumps(obj, ensure_ascii=False).encode("utf-8"), list(extra or [])
+
+    if method == "GET" and p in ("/auth/login", "/auth/register", "/login"):
+        auth_dom.ensure_default_admin()
+        html = _load_html(AUTH_HTML_PATH)
+        if html is None:
+            return 500, "text/plain; charset=utf-8", f"Missing auth template: {AUTH_HTML_PATH}".encode("utf-8"), []
+        return 200, "text/html; charset=utf-8", html, []
+
+    if method == "GET" and p == "/auth/api/me":
+        u = _current_web_user(headers)
+        return _json_resp({"ok": True, "authenticated": u is not None, "user": u})
+
+    if method == "GET" and p == "/auth/poll":
+        qs = parse_qs(parsed.query)
+        st = (qs.get("state") or [""])[0]
+        res = auth_dom.poll_login_state(st)
+        return _json_resp(res, status=200 if res.get("ok") else 400)
+
+    try:
+        b = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
+    except Exception:
+        b = {}
+
+    if method == "POST" and p == "/auth/api/login":
+        try:
+            u = auth_dom.authenticate(str(b.get("username") or ""), str(b.get("password") or ""))
+            sid = auth_dom.create_web_session(int(u["id"]))
+            if b.get("state"):
+                auth_dom.approve_login_state(str(b.get("state")), u)
+            return _json_resp({"ok": True, "user": u}, extra=[_session_cookie_header(sid)])
+        except ValueError as e:
+            return _json_resp({"ok": False, "error": str(e)}, status=401)
+
+    if method == "POST" and p == "/auth/api/register":
+        try:
+            u = auth_dom.register_user(
+                str(b.get("username") or ""),
+                str(b.get("password") or ""),
+                display_name=str(b.get("display_name") or ""),
+                role="player",
+            )
+            sid = auth_dom.create_web_session(int(u["id"]))
+            if b.get("state"):
+                auth_dom.approve_login_state(str(b.get("state")), u)
+            return _json_resp({"ok": True, "user": u}, extra=[_session_cookie_header(sid)])
+        except ValueError as e:
+            return _json_resp({"ok": False, "error": str(e)}, status=400)
+
+    if method == "POST" and p == "/auth/api/logout":
+        sid = _extract_session_id(headers)
+        auth_dom.logout_web_session(sid)
+        return _json_resp({"ok": True}, extra=[_clear_cookie_header()])
+
+    return _json_resp({"ok": False, "error": "method not allowed"}, status=405)
+
+
+def state_summary(account_id: int | None = None) -> dict:
+    acct = account_repo.get_account_by_id(int(account_id)) if account_id is not None else slots_dom.get_active_slot()
+    if acct is None:
+        acct = slots_dom.get_active_slot()
     aid = int(acct["id"])
     prof = account_repo.get_profile(aid)
     gold = max(int(prof.get("gold") or 0), economy_repo.item_count(aid, 4, 0))
@@ -123,29 +230,53 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         return
 
-    def _send(self, body: bytes, ctype="application/json; charset=utf-8", status=200):
+    def _send(self, body: bytes, ctype="application/json; charset=utf-8", status=200, extra_headers=None):
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        for hk, hv in (extra_headers or []):
+            self.send_header(hk, hv)
         self.end_headers()
         self.wfile.write(body)
 
-    def _json(self, obj, status=200):
-        self._send(json.dumps(obj, ensure_ascii=False).encode("utf-8"), status=status)
+    def _json(self, obj, status=200, extra_headers=None):
+        self._send(json.dumps(obj, ensure_ascii=False).encode("utf-8"), status=status, extra_headers=extra_headers)
 
-    def _body(self):
+    def _raw_body(self) -> bytes:
         n = int(self.headers.get("Content-Length") or 0)
         if not n:
+            return b""
+        return self.rfile.read(n)
+
+    def _body(self):
+        raw = self._raw_body()
+        if not raw:
             return {}
         try:
-            return json.loads(self.rfile.read(n).decode("utf-8"))
+            return json.loads(raw.decode("utf-8"))
         except Exception:
             return {}
 
+    def _require_access(self, path: str, allowed_player_paths: set[str]) -> dict | None:
+        u = _current_web_user(self.headers)
+        if u is None:
+            self._json({"ok": False, "error": "unauthorized"}, 401)
+            return None
+        if u["role"] != "admin" and path not in allowed_player_paths:
+            self._json({"ok": False, "error": "forbidden: admin only"}, 403)
+            return None
+        return u
+
     def do_GET(self):
+        auth_res = try_handle_auth("GET", self.path, self.headers)
+        if auth_res is not None:
+            st, ct, body, hdrs = auth_res
+            return self._send(body, ct, status=st, extra_headers=hdrs)
+
         p = urlparse(self.path).path
         if p in ("/", "/admin", "/admin/"):
+            auth_dom.ensure_default_admin()
             html_bytes = _load_ui_html()
             if html_bytes is None:
                 return self._send(
@@ -154,22 +285,31 @@ class Handler(BaseHTTPRequestHandler):
                     status=500,
                 )
             return self._send(html_bytes, "text/html; charset=utf-8")
+
+        if p == "/favicon.ico":
+            return self._send(b"", "image/x-icon", status=204)
+
+        u = self._require_access(p, _PLAYER_GET_PATHS)
+        if u is None:
+            return
+        aid = _active_id() if u["role"] == "admin" else int(u["account_id"])
+
         if p == "/admin/slots":
             return self._json({"ok": True, "slots": slots_dom.list_slots()})
         if p == "/admin/state":
             return self._json(export_state())
         if p == "/admin/summary":
-            return self._json(state_summary())
+            return self._json(state_summary(aid))
         if p == "/admin/accounts":
             return self._json({"current": account_repo.current_account_id(),
                                "accounts": account_repo.list_accounts()})
+        if p == "/admin/users":
+            return self._json({"ok": True, "users": auth_dom.list_users_with_progress()})
         if p == "/admin/chars":
-            aid = _active_id()
             have = {int(c.get("Id") or 0) for c in roster_repo.list_chars(aid)}
             rows = [dict(c, owned=c["Id"] in have) for c in gamedata.base_char_table()]
             return self._json(rows)
         if p == "/admin/costumes":
-            aid = _active_id()
             owned = {int(c.get("Id") or 0): int(c.get("Level") or 0)
                      for c in roster_repo.list_costumes(aid)}
             rows = [dict(c, owned=c["CostumeId"] in owned, level=owned.get(c["CostumeId"], -1))
@@ -182,7 +322,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "categories": gamedata.mail_catalog_meta()})
             items = gamedata.mail_catalog_items(cat)
             if cat == "costume":
-                aid = _active_id()
                 owned = {int(c.get("Id") or 0): int(c.get("Level") or 0)
                          for c in roster_repo.list_costumes(aid)}
                 for it in items:
@@ -215,16 +354,45 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"error": "not found"}, 404)
 
     def do_POST(self):
+        raw_b = self._raw_body()
+        auth_res = try_handle_auth("POST", self.path, self.headers, raw_b)
+        if auth_res is not None:
+            st, ct, body, hdrs = auth_res
+            return self._send(body, ct, status=st, extra_headers=hdrs)
+
         p = urlparse(self.path).path
-        b = self._body()
+        u = self._require_access(p, _PLAYER_POST_PATHS)
+        if u is None:
+            return
+        try:
+            b = json.loads(raw_b.decode("utf-8")) if raw_b else {}
+        except Exception:
+            b = {}
         try:
             with player.lock:
-                self._post(p, b)
+                self._post(p, b, u)
+        except ValueError as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
         except Exception as e:
             return self._json({"ok": False, "error": str(e)}, 500)
 
-    def _post(self, p: str, b: dict):
-        aid = _active_id()
+    def _post(self, p: str, b: dict, auth_user: dict):
+        aid = _active_id() if auth_user["role"] == "admin" else int(auth_user["account_id"])
+        if p == "/admin/auth/change_password":
+            auth_dom.change_password(int(auth_user["id"]), str(b.get("old_password") or ""), str(b.get("new_password") or ""))
+            return self._json({"ok": True})
+        if p == "/admin/users/role":
+            return self._json({"ok": True, "user": auth_dom.admin_set_role(int(b.get("id") or 0), str(b.get("role") or "player"))})
+        if p == "/admin/users/reset_password":
+            auth_dom.change_password(int(b.get("id") or 0), "", str(b.get("new_password") or ""), bypass_old=True)
+            return self._json({"ok": True})
+        if p == "/admin/users/delete":
+            res = auth_dom.admin_delete_user(
+                int(b.get("id") or 0),
+                actor_user_id=int(auth_user["id"]),
+                delete_save=bool(b.get("delete_save", True)),
+            )
+            return self._json({"ok": True, **res})
         if p == "/admin/slots/create":
             sl = slots_dom.create_fresh_slot(
                 str(b.get("slot_name") or ""),
@@ -386,6 +554,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def start_admin() -> ThreadingHTTPServer | None:
     global _srv
+    auth_dom.ensure_default_admin()
     if not config.get("admin.enabled", True):
         return None
     host = str(config.get("admin.host", "127.0.0.1"))

@@ -216,3 +216,36 @@ CREATE TABLE IF NOT EXISTS chat_message_log (
     extra_json          TEXT    NOT NULL DEFAULT '{}',
     created_at          INTEGER NOT NULL
 );
+
+-- ------------------------------------------------------------------ 统一认证与角色权限（Admin / 注册玩家）
+CREATE TABLE IF NOT EXISTS auth_user (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    username      TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT    NOT NULL,
+    role          TEXT    NOT NULL DEFAULT 'player', -- 'admin' | 'player'
+    account_id    INTEGER NOT NULL,
+    game_token    TEXT    NOT NULL UNIQUE,
+    display_name  TEXT    NOT NULL DEFAULT '',
+    created_at    INTEGER NOT NULL,
+    last_login    INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (account_id) REFERENCES account(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS auth_web_session (
+    session_id TEXT    PRIMARY KEY,
+    user_id    INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES auth_user(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS auth_login_ticket (
+    state      TEXT    PRIMARY KEY,
+    user_id    INTEGER NOT NULL DEFAULT 0,
+    game_token TEXT    NOT NULL DEFAULT '',
+    username   TEXT    NOT NULL DEFAULT '',
+    role       TEXT    NOT NULL DEFAULT 'player',
+    status     TEXT    NOT NULL DEFAULT 'pending', -- 'pending' | 'approved' | 'consumed'
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+);

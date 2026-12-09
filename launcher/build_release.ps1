@@ -158,7 +158,7 @@ New-Item -ItemType Directory -Force -Path $srvDst | Out-Null
 Get-ChildItem $srvSrc -File -Filter '*.py' | ForEach-Object {
   Copy-Item $_.FullName (Join-Path $srvDst $_.Name) -Force
 }
-foreach ($sf in @('admin_ui.html', 'server_ctrl.ps1')) {
+foreach ($sf in @('admin_ui.html', 'auth_ui.html', 'server_ctrl.ps1')) {
   Copy-Item (Join-Path $srvSrc $sf) (Join-Path $srvDst $sf) -Force
 }
 foreach ($sd in @('data', 'domain', 'projectors', 'routes', 'store')) {

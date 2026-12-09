@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BD2 自建服 · 统一账号登录与注册</title>
+<style>
+:root{
+  --bg:#0d1117; --bg-elev:#161b22; --bg-card:#1a2029; --bg-input:#212733;
+  --bd:#2c3442; --bd-strong:#3b4658;
+  --fg:#e6edf3; --fg-dim:#8b949e; --fg-soft:#b6c2cf;
+  --accent:#58a6ff; --green:#3fb950; --green-bg:#163322;
+  --red:#f85149; --red-bg:#3b1a1e;
+  --font:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+  padding:20px; background:radial-gradient(circle at top, #182234 0%, var(--bg) 60%);
+  color:var(--fg); font-family:var(--font); font-size:14px;
+}
+.card{
+  width:100%; max-width:420px; background:var(--bg-card); border:1px solid var(--bd);
+  border-radius:14px; padding:24px 26px; box-shadow:0 20px 50px rgba(0,0,0,.5);
+}
+.brand{display:flex; align-items:center; justify-content:space-between; margin-bottom:14px}
+.brand h1{margin:0; font-size:18px; color:#9fd0ff; font-weight:700}
+.pill{font-size:11.5px; padding:3px 9px; border-radius:999px; background:#1b293d; border:1px solid #2d4a70; color:#9fd0ff}
+.notice{
+  margin-bottom:14px; padding:10px 12px; border-radius:8px; font-size:12.5px; line-height:1.5;
+  background:#142235; border:1px solid #2a4a72; color:#bfe0ff; display:none;
+}
+.notice.show{display:block}
+.notice.ok{background:var(--green-bg); border-color:#2e7d47; color:#a8f0b8}
+.notice.err{background:var(--red-bg); border-color:#8a2c32; color:#ffb4b0}
+.tabs{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:16px; background:var(--bg-elev); padding:4px; border-radius:9px; border:1px solid var(--bd)}
+.tab{
+  padding:8px 0; border:0; border-radius:7px; background:transparent; color:var(--fg-dim);
+  font-size:13.5px; font-weight:600; cursor:pointer;
+}
+.tab.active{background:#1f487e; color:#eaf3ff}
+.field{margin-bottom:12px}
+.field label{display:block; font-size:12.5px; color:var(--fg-soft); margin-bottom:5px}
+.field input{
+  width:100%; padding:9px 11px; border-radius:8px; border:1px solid var(--bd-strong);
+  background:var(--bg-input); color:var(--fg); font-size:13.5px; font-family:inherit;
+}
+.field input:focus{outline:none; border-color:var(--accent)}
+.btn{
+  width:100%; padding:10px 14px; border-radius:8px; border:1px solid #356db8;
+  background:#1f487e; color:#eaf3ff; font-size:14px; font-weight:600; cursor:pointer;
+  margin-top:4px;
+}
+.btn:hover:not(:disabled){background:#275899}
+.btn:disabled{opacity:.5; cursor:not-allowed}
+.btn.secondary{
+  background:var(--bg-input); border-color:var(--bd-strong); color:var(--fg); margin-top:8px;
+}
+.hint{margin-top:14px; font-size:12px; color:var(--fg-dim); line-height:1.55; border-top:1px solid var(--bd); padding-top:12px}
+.hint code{background:var(--bg-input); padding:1px 5px; border-radius:4px; color:#9fd0ff}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="brand">
+    <h1>BD2 自建服通行证</h1>
+    <span class="pill" id="modePill">账号登录 / 注册</span>
+  </div>
+
+  <div class="notice" id="clientNotice">正在为游戏客户端授权登录，完成登录或注册后请直接切回游戏窗口。</div>
+  <div class="notice" id="msgBox"></div>
+
+  <div class="tabs" id="tabBar">
+    <button type="button" class="tab active" id="tabLogin" onclick="setMode('login')">登录</button>
+    <button type="button" class="tab" id="tabReg" onclick="setMode('register')">注册新账号</button>
+  </div>
+
+  <form id="authForm" onsubmit="submitAuth(event)">
+    <div class="field">
+      <label for="fUser">用户名（3~32 位字母/数字/_.-）</label>
+      <input id="fUser" autocomplete="username" required minlength="3" maxlength="32" placeholder="例如 player01 或 admin">
+    </div>
+    <div class="field" id="displayWrap" style="display:none">
+      <label for="fDisplay">游戏昵称 / 店长名（可选）</label>
+      <input id="fDisplay" maxlength="24" placeholder="留空则默认使用用户名">
+    </div>
+    <div class="field">
+      <label for="fPass">密码（至少 4 位）</label>
+      <input id="fPass" type="password" autocomplete="current-password" required minlength="4" placeholder="请输入密码">
+    </div>
+    <button type="submit" class="btn" id="submitBtn">登录并授权</button>
+  </form>
+
+  <div id="doneBox" style="display:none">
+    <p id="doneText" style="margin:6px 0 12px;line-height:1.6"></p>
+    <button type="button" class="btn" onclick="location.href='/admin'">进入网页控制台（邮件 / 管理）</button>
+    <button type="button" class="btn secondary" onclick="resetForSwitch()">切换或登录其他账号</button>
+  </div>
+
+  <div class="hint">
+    <div>· 管理员默认账号：<code>admin</code> / 初始密码 <code>admin123</code>（登录后可改密），拥有全部控制台与多端存档管理权限。</div>
+    <div>· 注册普通玩家账号：自动创建独立联机游戏存档，网页端仅开放所属账号的「邮件发放」与改密功能。</div>
+  </div>
+</div>
+
+<script>
+const qs = new URLSearchParams(location.search);
+const STATE = (qs.get('state') || '').trim();
+const NEXT_URL = (qs.get('next') || '').trim() || '/admin';
+let MODE = location.pathname.includes('register') ? 'register' : 'login';
+
+if (STATE) {
+  document.getElementById('clientNotice').classList.add('show');
+  document.getElementById('modePill').textContent = '客户端授权登录';
+}
+
+function setMode(m) {
+  MODE = m === 'register' ? 'register' : 'login';
+  document.getElementById('tabLogin').classList.toggle('active', MODE === 'login');
+  document.getElementById('tabReg').classList.toggle('active', MODE === 'register');
+  document.getElementById('displayWrap').style.display = MODE === 'register' ? '' : 'none';
+  document.getElementById('submitBtn').textContent = MODE === 'register'
+    ? (STATE ? '注册并自动登录游戏' : '注册并进入控制台')
+    : (STATE ? '登录并授权游戏' : '登录控制台');
+  document.getElementById('msgBox').className = 'notice';
+}
+
+function showMsg(txt, isErr) {
+  const el = document.getElementById('msgBox');
+  el.textContent = txt;
+  el.className = 'notice show ' + (isErr ? 'err' : 'ok');
+}
+
+function resetForSwitch() {
+  document.getElementById('authForm').style.display = '';
+  document.getElementById('tabBar').style.display = '';
+  document.getElementById('doneBox').style.display = 'none';
+  document.getElementById('msgBox').className = 'notice';
+}
+
+async function submitAuth(ev) {
+  ev.preventDefault();
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true;
+  try {
+    const body = {
+      username: document.getElementById('fUser').value.trim(),
+      password: document.getElementById('fPass').value,
+      display_name: document.getElementById('fDisplay').value.trim(),
+      state: STATE,
+    };
+    const url = MODE === 'register' ? '/auth/api/register' : '/auth/api/login';
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    });
+    const d = await r.json();
+    if (!r.ok || d.ok === false) {
+      showMsg(d.error || '认证失败', true);
+      return;
+    }
+    const u = d.user || {};
+    if (STATE) {
+      showMsg(`授权成功！账号 ${u.username}（OwnerIndex ${u.owner_index}）已同步至游戏客户端，请切回游戏。`, false);
+      document.getElementById('authForm').style.display = 'none';
+      document.getElementById('tabBar').style.display = 'none';
+      document.getElementById('doneBox').style.display = '';
+      document.getElementById('doneText').textContent =
+        `已绑定角色：${u.display_name || u.username}（${u.role === 'admin' ? '管理员' : '普通玩家'}）。可直接返回游戏，或点击下方进入控制台。`;
+    } else {
+      location.href = NEXT_URL.startsWith('/') ? NEXT_URL : '/admin';
+    }
+  } catch (e) {
+    showMsg('网络请求失败：' + e, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+setMode(MODE);
+</script>
+</body>
+</html>

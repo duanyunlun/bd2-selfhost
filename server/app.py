@@ -114,6 +114,16 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith(STATIC_PREFIXES):
             return self._serve_static(path)
 
+        if path.startswith("/auth/") or path == "/login":
+            import admin as _admin_mod
+            auth_res = _admin_mod.try_handle_auth(method, self.path, self.headers, body)
+            if auth_res is not None:
+                st, ct, rbody, hdrs = auth_res
+                rh = {"Content-Type": ct}
+                for hk, hv in hdrs:
+                    rh[hk] = hv
+                return self._send(Response(rbody, rh, status=st))
+
         if method in ("GET", "HEAD") and path.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")):
             return self._send(Response(_TRANSPARENT_PNG if method == "GET" else b"", {"Content-Type": "image/png"}))
 

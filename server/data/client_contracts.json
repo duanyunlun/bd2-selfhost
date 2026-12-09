@@ -3,7 +3,7 @@
     "cs_files_scanned": 5372,
     "total_endpoints": 699,
     "referenced_endpoints": 661,
-    "implemented_endpoints": 668,
+    "implemented_endpoints": 669,
     "non_null_submsg_hazards": 194,
     "crud_pair_endpoints": 46,
     "by_category": {
@@ -16490,7 +16490,7 @@
       ]
     },
     "LogoutUser": {
-      "implemented": false,
+      "implemented": true,
       "subsystem": "Social/Guild/Friend/Chat",
       "category": "pure_ack",
       "has_request_schema": true,

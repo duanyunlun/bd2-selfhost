@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import http.cookiejar
 import json
 import os
 import re
@@ -59,6 +60,12 @@ port = srv.server_port
 th = threading.Thread(target=srv.serve_forever, daemon=True)
 th.start()
 BASE = f"http://127.0.0.1:{port}"
+cj = http.cookiejar.CookieJar()
+opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+
+
+def reset_cookies() -> None:
+    cj.clear()
 
 
 def http_req(method: str, path: str, body: dict | None = None, headers: dict | None = None) -> tuple[int, str, bytes]:
@@ -69,7 +76,7 @@ def http_req(method: str, path: str, body: dict | None = None, headers: dict | N
         hdr.setdefault("Content-Type", "application/json")
     req = urllib.request.Request(BASE + path, data=data, method=method, headers=hdr)
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with opener.open(req, timeout=10) as r:
             return r.status, r.headers.get("Content-Type", ""), r.read()
     except urllib.error.HTTPError as e:
         return e.code, e.headers.get("Content-Type", ""), e.read()
@@ -95,6 +102,69 @@ try:
     missing_paths = sorted(ui_paths - py_paths)
     check(len(ui_paths) >= 35 and not missing_paths,
           f"admin_ui.html 全部 {len(ui_paths)} 条路径均在 admin.py 中定义 (missing={missing_paths})")
+
+    # 0b. 统一认证、注册票据与 RBAC 权限隔离验证
+    print("\n[0b] 统一认证、注册票据轮询与 RBAC 权限隔离")
+    reset_cookies()
+    st_lg, ct_lg, raw_lg = http_req("GET", "/auth/login")
+    check(st_lg == 200 and "text/html" in ct_lg and b"/auth/api/login" in raw_lg, "GET /auth/login 返回登录页面 HTML")
+    st_me0, rme0 = jget("/auth/api/me")
+    st_401g, _ = jget("/admin/slots")
+    st_401p, _ = jpost("/admin/send_mail", {"title": "unauth", "items": []})
+    check(st_me0 == 200 and rme0.get("authenticated") is False and st_401g == 401 and st_401p == 401,
+          "未登录访问 /admin/* 全部返回 401")
+
+    st_p0, rp0 = jget("/auth/poll?state=verify_st_001")
+    st_reg, rreg = jpost("/auth/api/register", {
+        "username": "alice_test", "password": "pass1234", "display_name": "Alice Test", "state": "verify_st_001",
+    })
+    st_p1, rp1 = jget("/auth/poll?state=verify_st_001")
+    st_p2, rp2 = jget("/auth/poll?state=verify_st_001")
+    check(
+        st_p0 == 200 and rp0.get("status") == "pending"
+        and st_reg == 200 and rreg.get("ok") and (rreg.get("user") or {}).get("role") == "player"
+        and st_p1 == 200 and rp1.get("status") == "ok" and bool(rp1.get("game_token"))
+        and st_p2 == 200 and rp2.get("status") == "consumed",
+        "注册账号 + ?state= 票据轮询与单次消费通过",
+    )
+
+    alice_u = rreg.get("user") or {}
+    alice_uid = int(alice_u.get("id") or 0)
+    alice_aid = int(alice_u.get("account_id") or 0)
+    st_as, ras = jget("/admin/summary")
+    st_am, ram = jget("/admin/mail/catalog?category=meta")
+    orig_active_aid = int(slots_dom.get_active_slot()["id"])
+    orig_active_mail = int(admin.state_summary(orig_active_aid)["counts"]["mails"])
+    st_sm, _ = jpost("/admin/send_mail", {"title": "玩家自发测试", "items": [{"Type": 3, "Id": 0, "Count": 123}]})
+    _, ras2 = jget("/admin/summary")
+    now_active_mail = int(admin.state_summary(orig_active_aid)["counts"]["mails"])
+    check(
+        st_as == 200 and (ras.get("slot") or {}).get("id") == alice_aid
+        and st_am == 200 and ram.get("ok")
+        and st_sm == 200 and ras2["counts"]["mails"] == ras["counts"]["mails"] + 1
+        and now_active_mail == orig_active_mail,
+        "普通注册玩家仅可操作自己存档的邮件目录与发送邮件",
+    )
+
+    fb_gets = ("/admin/slots", "/admin/state", "/admin/accounts", "/admin/users",
+               "/admin/ops/config", "/admin/cheats/state", "/admin/chars", "/admin/costumes")
+    fb_posts = ("/admin/set_currency", "/admin/unlock_all", "/admin/slots/create",
+                "/admin/users/role", "/admin/cheats/life_regen")
+    all_403 = all(jget(gp)[0] == 403 for gp in fb_gets) and all(jpost(pp, {})[0] == 403 for pp in fb_posts)
+    check(all_403, f"普通玩家访问 {len(fb_gets) + len(fb_posts)} 个管理员端点全部返回 403")
+
+    st_cp, rcp = jpost("/admin/auth/change_password", {"old_password": "pass1234", "new_password": "pass5678"})
+    jpost("/auth/api/logout", {})
+    st_badpw, _ = jpost("/auth/api/login", {"username": "alice_test", "password": "pass1234"})
+    st_newpw, _ = jpost("/auth/api/login", {"username": "alice_test", "password": "pass5678"})
+    jpost("/auth/api/logout", {})
+    check(st_cp == 200 and rcp.get("ok") and st_badpw == 401 and st_newpw == 200,
+          "玩家改密、登出与新密码重新登录通过")
+
+    admin_pw = admin.config.get("auth.default_admin_password", "admin123")
+    st_adm, radm = jpost("/auth/api/login", {"username": "admin", "password": admin_pw})
+    check(st_adm == 200 and radm.get("ok") and (radm.get("user") or {}).get("role") == "admin",
+          "管理员 admin 登录成功并获取最高权限")
 
     # 1. GET 接口全覆盖 (15 路由)
     print("\n[1] 全部 15 个 GET 接口")
@@ -161,7 +231,7 @@ try:
     check(st == 200 and (pr_res.get("slot") or {}).get("is_protected") is True, "POST /admin/slots/protect=True")
 
     st_del_blk, del_blk = jpost("/admin/slots/delete", {"id": clone_id})
-    check(st_del_blk == 500 and not del_blk.get("ok"), "受保护槽位删除被阻止")
+    check(st_del_blk in (400, 500) and not del_blk.get("ok"), "受保护槽位删除被阻止")
 
     st, pr_off = jpost("/admin/slots/protect", {"id": clone_id, "protected": False})
     check(st == 200 and (pr_off.get("slot") or {}).get("is_protected") is False, "POST /admin/slots/protect=False")
@@ -304,6 +374,25 @@ try:
           and int((cs_after.get("fishing") or {}).get("forced_fish_id") or 0) == 5
           and int(((cs_after.get("evil_castle") or {}).get("last_ping") or {}).get("StageIndex") or 0) == 3,
           "重连 SQLite 与重载 live_ops.json 后全部配置及作弊状态持久化保留")
+
+    # 6. 注册玩家账号管理闭环 (/admin/users*)
+    print("\n[6] 管理员用户与进度管理端点 (/admin/users*)")
+    st_lu, rlu = jget("/admin/users")
+    unames = {u.get("username") for u in (rlu.get("users") or [])}
+    st_r1, rr1 = jpost("/admin/users/role", {"id": alice_uid, "role": "admin"})
+    st_r2, rr2 = jpost("/admin/users/role", {"id": alice_uid, "role": "player"})
+    st_rp, rrp = jpost("/admin/users/reset_password", {"id": alice_uid, "new_password": "reset999"})
+    st_del, rdel = jpost("/admin/users/delete", {"id": alice_uid, "delete_save": True})
+    st_lu2, rlu2 = jget("/admin/users")
+    unames2 = {u.get("username") for u in (rlu2.get("users") or [])}
+    check(
+        st_lu == 200 and "admin" in unames and "alice_test" in unames
+        and st_r1 == 200 and (rr1.get("user") or {}).get("role") == "admin"
+        and st_r2 == 200 and (rr2.get("user") or {}).get("role") == "player"
+        and st_rp == 200 and rrp.get("ok")
+        and st_del == 200 and rdel.get("ok") and "alice_test" not in unames2,
+        "管理员用户列表、升降权、重置密码及删除账号与存档全部通过",
+    )
 finally:
     srv.shutdown()
     srv.server_close()

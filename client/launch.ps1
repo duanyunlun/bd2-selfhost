@@ -111,7 +111,7 @@ try {
     Write-Host '  hosts = 干净  OK'
   }
   else {
-    foreach ($need in 'BD2CefFix', 'BD2HostRewrite', 'BD2Trace') {
+    foreach ($need in 'BD2CefFix', 'BD2HostRewrite', 'BD2Trace', 'BD2AuthBridge') {
       if ($plugins -notcontains $need) { throw "自建服缺少插件 $need" }
     }
     Write-Host ("  插件 = {0}  OK" -f ($plugins -join ', '))

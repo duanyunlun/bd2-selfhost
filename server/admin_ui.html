@@ -144,48 +144,54 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
       <div class="kpi"><span>角色/服装</span><b id="kRoster">-</b></div>
       <div class="kpi"><span>装备</span><b id="kEquip">-</b></div>
       <div class="kpi"><span>未领邮件</span><b id="kMail">-</b></div>
-      <div class="kpi"><span>生效卡池</span><b id="kBanner">-</b></div>
-      <div class="kpi"><span>生效活动</span><b id="kEvent">-</b></div>
+      <div class="kpi" data-admin-only="1"><span>生效卡池</span><b id="kBanner">-</b></div>
+      <div class="kpi" data-admin-only="1"><span>生效活动</span><b id="kEvent">-</b></div>
     </div>
     <div class="top-actions">
+      <span class="slot-pill" id="authUserPill" style="background:#16241b;border-color:#2b5438;color:#9de8b0">未登录</span>
+      <button class="sm" onclick="openChangePw()" title="修改当前登录密码">改密</button>
+      <button class="sm" onclick="doWebLogout()" title="退出登录并返回认证页">退出</button>
       <button onclick="refreshAll()" title="重新拉取全部状态">刷新全部</button>
     </div>
   </header>
 
   <!-- 左侧模块导航 -->
   <aside class="sidebar">
-    <div class="nav-group">总览</div>
-    <button class="nav-item active" data-tab="overview" onclick="switchTab('overview')">
+    <div class="nav-group" data-admin-only="1">总览</div>
+    <button class="nav-item active" data-tab="overview" data-admin-only="1" onclick="switchTab('overview')">
       <span>总览看板</span><span class="nav-count">1屏</span>
     </button>
 
     <div class="nav-group">存档与玩家</div>
-    <button class="nav-item" data-tab="saves" onclick="switchTab('saves')">
+    <button class="nav-item" data-tab="saves" data-admin-only="1" onclick="switchTab('saves')">
       <span>存档槽位</span><span class="nav-count" id="navCntSlots">0</span>
+    </button>
+    <button class="nav-item" data-tab="users" data-admin-only="1" onclick="switchTab('users')">
+      <span>注册玩家</span><span class="nav-count" id="navCntUsers">0</span>
     </button>
     <button class="nav-item" data-tab="mail" onclick="switchTab('mail')">
       <span>邮件发放</span><span class="nav-count" id="navCntMails">0</span>
     </button>
 
-    <div class="nav-group">Live-Ops 运营</div>
-    <button class="nav-item" data-tab="gacha" onclick="switchTab('gacha')">
+    <div class="nav-group" data-admin-only="1">Live-Ops 运营</div>
+    <button class="nav-item" data-tab="gacha" data-admin-only="1" onclick="switchTab('gacha')">
       <span>抽卡卡池</span><span class="nav-count" id="navCntGacha">0</span>
     </button>
-    <button class="nav-item" data-tab="events" onclick="switchTab('events')">
+    <button class="nav-item" data-tab="events" data-admin-only="1" onclick="switchTab('events')">
       <span>限时活动</span><span class="nav-count" id="navCntEvents">0</span>
     </button>
-    <button class="nav-item" data-tab="ops_misc" onclick="switchTab('ops_misc')">
+    <button class="nav-item" data-tab="ops_misc" data-admin-only="1" onclick="switchTab('ops_misc')">
       <span>通行证与公告</span><span class="nav-count" id="navCntPass">0</span>
     </button>
-    <button class="nav-item" data-tab="unlocks" onclick="switchTab('unlocks')">
+    <button class="nav-item" data-tab="unlocks" data-admin-only="1" onclick="switchTab('unlocks')">
       <span>功能开放</span><span class="nav-count" id="navCntUnlocks">-</span>
     </button>
 
-    <div class="nav-group">调试</div>
-    <button class="nav-item" data-tab="cheats" onclick="switchTab('cheats')">
+    <div class="nav-group" data-admin-only="1">调试</div>
+    <button class="nav-item" data-tab="cheats" data-admin-only="1" onclick="switchTab('cheats')">
       <span>GM 调试作弊</span><span class="nav-count">8</span>
     </button>
-    <button class="nav-item" data-tab="export" onclick="switchTab('export')">
+    <button class="nav-item" data-tab="export" data-admin-only="1" onclick="switchTab('export')">
       <span>快照导出</span><span class="nav-count">JSON</span>
     </button>
 
@@ -317,6 +323,33 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
               <tr><th>#</th><th>槽位名称与状态</th><th>Owner / Pack</th><th class="num">角色/服装</th><th class="num">道具</th><th class="num">金币 / 免费钻</th><th class="act">操作</th></tr>
             </thead>
             <tbody id="slotsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2.5 注册玩家与多人进度管理（仅 Admin 可见） -->
+    <section class="view" id="view-users">
+      <div class="card" style="flex:1;min-height:0">
+        <div class="card-head">
+          <div class="row">
+            <h2 class="card-title">注册玩家账号与联机进度一览</h2>
+            <span class="badge" id="usersCountBadge">0 个账号</span>
+          </div>
+          <div class="row">
+            <button class="sm" onclick="loadUsers()">刷新列表</button>
+          </div>
+        </div>
+        <div class="scroll-box">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th><th>用户名 / 角色名</th><th>权限</th><th>OwnerIndex / 档号</th>
+                <th class="num">主线包</th><th class="num">角色 / 服装</th><th class="num">金币 / 钻石</th>
+                <th>最近登录</th><th class="act">管理操作</th>
+              </tr>
+            </thead>
+            <tbody id="usersBody"></tbody>
           </table>
         </div>
       </div>
@@ -915,7 +948,7 @@ let UNLOCKS_DATA=null, UNLOCK_CAT_FILTER='all';
 let OPS_CFG={}, GACHA_CAT=[], EVENT_CAT=[], PASS_CAT=[], GACHA_STATE={}, SLOTS=[], SUMMARY={};
 let EVENT_TYPES=[], EVENT_DEFS=[], HUB_CAT=[];
 let EVENT_DEF_MAP=new Map(), EVENT_TYPE_MAP=new Map(), HUB_CAT_MAP=new Map(), GACHA_CAT_MAP=new Map();
-let STATE_SNAPSHOT=null, EXPORT_KEY='all', CHEATS_STATE=null;
+let STATE_SNAPSHOT=null, EXPORT_KEY='all', CHEATS_STATE=null, CURRENT_USER=null, USERS_LIST=[];
 let GACHA_CAT_FILTER={ov:'all', gb:'all', gc:'all'};
 let ACTIVE_TAB = localStorage.getItem('bd2_admin_tab') || 'overview';
 let ACTIVE_EV_SUB = localStorage.getItem('bd2_admin_ev_sub') || 'schedule';
@@ -2147,24 +2180,125 @@ function cheatWriteLog(){
 }
 
 async function refreshActiveAccount(){
-  await Promise.all([loadSlots(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks(),loadCheats()]);
+  if(CURRENT_USER && CURRENT_USER.role !== 'admin'){
+    await Promise.all([loadSummary(),refreshMailCostumeState()]);
+    return;
+  }
+  await Promise.all([loadSlots(),loadUsers(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks(),loadCheats()]);
   if(ACTIVE_TAB==='export' || STATE_SNAPSHOT) await loadState();
 }
 async function refreshAll(){
   delete MAIL_CAT_CACHE.costume;
-  await Promise.all([loadSlots(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks(),loadCheats()]);
+  if(CURRENT_USER && CURRENT_USER.role !== 'admin'){
+    await Promise.all([loadSummary(),refreshMailCostumeState()]);
+    toast('已刷新我的邮件数据');
+    return;
+  }
+  await Promise.all([loadSlots(),loadUsers(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks(),loadCheats()]);
   if(ACTIVE_TAB==='export') await loadState();
   toast('已刷新全部控制台数据');
 }
 
-switchTab(ACTIVE_TAB);
-switchEventSub(ACTIVE_EV_SUB);
-renderMailCart();
-loadOpsCatalogs().then(async ()=>{
-  await loadMailMeta();
-  await Promise.all([loadSlots(),loadSummary(),ensureMailCatLoaded(ACTIVE_MAIL_CAT,true),loadOps(),loadUnlocks(),loadCheats()]);
-  renderMailCatalog();
-});
+async function loadUsers(){
+  if(!CURRENT_USER || CURRENT_USER.role !== 'admin') return;
+  const r=await jget('/admin/users');
+  if(r.ok===false) return;
+  USERS_LIST=r.users||[];
+  const cntEl=document.getElementById('navCntUsers');
+  if(cntEl) cntEl.textContent=String(USERS_LIST.length);
+  const badge=document.getElementById('usersCountBadge');
+  if(badge) badge.textContent=USERS_LIST.length+' 个账号';
+  const tb=document.getElementById('usersBody');
+  if(!tb) return;
+  tb.innerHTML=USERS_LIST.map(u=>{
+    const isAdmin=u.role==='admin';
+    const isSelf=CURRENT_USER && Number(CURRENT_USER.id)===Number(u.id);
+    const nextRole=isAdmin?'player':'admin';
+    return `<tr>
+      <td class="num">${u.id}</td>
+      <td><b>${escHtml(u.username)}</b><div class="sub">${escHtml(u.display_name||'')}</div></td>
+      <td><span class="badge ${isAdmin?'active':''}">${isAdmin?'管理员':'普通玩家'}</span></td>
+      <td class="num">${u.owner_index}<div class="sub">account#${u.account_id}</div></td>
+      <td class="num">Pack ${u.pack}</td>
+      <td class="num">${u.char_count} / ${u.costume_count}</td>
+      <td class="num">${Number(u.gold||0).toLocaleString()} / ${Number(u.diamonds||0).toLocaleString()}</td>
+      <td>${u.last_login?escHtml(fmtTime(u.last_login)):'<span class="muted">未登录</span>'}</td>
+      <td class="act">
+        <button class="sm" onclick="userSetRole(${u.id},'${nextRole}')" ${isSelf?'disabled':''}>${isAdmin?'降为玩家':'设为管理员'}</button>
+        <button class="sm" onclick="userResetPw(${u.id},${escJs(u.username)})">改密</button>
+        <button class="sm danger" onclick="userDelete(${u.id},${escJs(u.username)})" ${isSelf?'disabled':''}>删除</button>
+      </td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="9" class="muted" style="text-align:center;padding:14px">暂无注册账号</td></tr>';
+}
+async function userSetRole(uid, role){
+  const r=await jpost('/admin/users/role',{id:uid, role});
+  toast(r.ok!==false?`已更新账号权限为 ${role}`:(r.error||'修改失败'), r.ok===false);
+  await loadUsers();
+}
+async function userResetPw(uid, uname){
+  const np=prompt(`输入用户 ${uname} 的新密码（至少4位）：`);
+  if(!np) return;
+  const r=await jpost('/admin/users/reset_password',{id:uid, new_password:np});
+  toast(r.ok!==false?`已重置 ${uname} 密码`:(r.error||'重置失败'), r.ok===false);
+}
+async function userDelete(uid, uname){
+  if(!confirm(`确认删除注册账号 ${uname} 及其独立联机存档？`)) return;
+  const r=await jpost('/admin/users/delete',{id:uid, delete_save:true});
+  toast(r.ok!==false?`已删除账号 ${uname}`:(r.error||'删除失败'), r.ok===false);
+  await Promise.all([loadUsers(),loadSlots()]);
+}
+async function openChangePw(){
+  const op=prompt('请输入当前原密码：');
+  if(op===null) return;
+  const np=prompt('请输入新密码（至少4位）：');
+  if(!np) return;
+  const r=await jpost('/admin/auth/change_password',{old_password:op, new_password:np});
+  toast(r.ok!==false?'密码修改成功':(r.error||'修改失败'), r.ok===false);
+}
+async function doWebLogout(){
+  await jpost('/auth/api/logout',{});
+  location.href='/auth/login?next=/admin';
+}
+
+(async function bootAdminPortal(){
+  try{
+    const me=await jget('/auth/api/me');
+    if(!me || !me.authenticated || !me.user){
+      location.href='/auth/login?next='+encodeURIComponent(location.pathname||'/admin');
+      return;
+    }
+    CURRENT_USER=me.user;
+    const isAdmin=CURRENT_USER.role==='admin';
+    const pill=document.getElementById('authUserPill');
+    if(pill){
+      pill.textContent=`${CURRENT_USER.username} · ${isAdmin?'管理员':'普通玩家'}`;
+      if(!isAdmin){pill.style.background='#1c2638';pill.style.borderColor='#35537c';pill.style.color='#9fd0ff';}
+    }
+    document.querySelectorAll('[data-admin-only="1"]').forEach(el=>{
+      el.style.display=isAdmin?'':'none';
+    });
+    if(!isAdmin){
+      const titleEl=document.querySelector('.brand h1');
+      if(titleEl) titleEl.textContent='BD2 玩家邮件自助台';
+      switchTab('mail');
+      renderMailCart();
+      await loadMailMeta();
+      await Promise.all([loadSummary(),ensureMailCatLoaded(ACTIVE_MAIL_CAT,true)]);
+      renderMailCatalog();
+      return;
+    }
+    switchTab(ACTIVE_TAB);
+    switchEventSub(ACTIVE_EV_SUB);
+    renderMailCart();
+    await loadOpsCatalogs();
+    await loadMailMeta();
+    await Promise.all([loadSlots(),loadUsers(),loadSummary(),ensureMailCatLoaded(ACTIVE_MAIL_CAT,true),loadOps(),loadUnlocks(),loadCheats()]);
+    renderMailCatalog();
+  }catch(e){
+    toast('控制台初始化失败: '+e, true);
+  }
+})();
 </script>
 </body>
 </html>

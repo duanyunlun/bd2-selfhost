@@ -31,7 +31,8 @@
     "owner_index": 32000001,
     "user_id": "Guest_32000001",
     "user_key": "0123456789abcdef0123456789abcdef",
-    "needs_age_verification": false
+    "needs_age_verification": false,
+    "default_admin_password": "admin123"
   },
   "gacha": {
     "enabled": true,

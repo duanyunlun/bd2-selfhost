@@ -124,7 +124,7 @@ def notice_detail_info(req: Request) -> Response:
 # ------------------------------------------------------------------ 登录（单机绑定当前槽位；联机支持按 AccessToken 隔离多账号）
 def _resolve_login_account(req: Request, ep: str) -> dict:
     from protocol import FIXED_KEY
-    from store.repos import multiplayer_repo
+    from store.repos import auth_repo, multiplayer_repo
     access_token = ""
     if req and req.body:
         try:
@@ -133,6 +133,15 @@ def _resolve_login_account(req: Request, ep: str) -> dict:
         except Exception:
             access_token = ""
     if access_token:
+        # 1) 优先匹配统一认证系统签发的 game_token
+        auth_u = auth_repo.get_by_game_token(access_token)
+        if auth_u is not None:
+            if auth_u["role"] == "admin":
+                return slots.get_active_slot()
+            acct = account_repo.get_account_by_id(int(auth_u["account_id"]))
+            if acct is not None:
+                return acct
+        # 2) 兼容多账号映射或测试用 multi: 前缀
         mapped = multiplayer_repo.resolve_account_by_token(access_token)
         if mapped is not None:
             return mapped
@@ -140,6 +149,11 @@ def _resolve_login_account(req: Request, ep: str) -> dict:
             uid = access_token[6:] if access_token.startswith("multi:") else ""
             return slots.create_peer_account(access_token, user_id=uid)
     return slots.get_active_slot()
+
+
+@route("LogoutUser")
+def logout_user(req: Request) -> Response:
+    return reply(req, "LogoutUser", {})
 
 
 @route("LoginUser")

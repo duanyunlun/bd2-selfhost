@@ -50,6 +50,7 @@ DEFAULTS = {
         "session": "",             # 空 = 随机
         "needs_age_verification": False,
         "multi_account": False,
+        "default_admin_password": "admin123",
     },
     "state": {
         # template = 状态没动就回官方字节（保底）
