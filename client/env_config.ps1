@@ -50,6 +50,12 @@ function Save-BD2LauncherConfig {
 }
 
 function Get-BD2PsExe {
+  try {
+    $selfExe = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+    if ($selfExe -and (Test-Path $selfExe) -and ($selfExe -match '(?i)\\(pwsh|powershell)\.exe$')) {
+      return $selfExe
+    }
+  } catch {}
   $pwsh = Get-Command 'pwsh.exe' -ErrorAction SilentlyContinue
   if (-not $pwsh) { $pwsh = Get-Command 'pwsh' -ErrorAction SilentlyContinue }
   if ($pwsh -and $pwsh.Source) { return $pwsh.Source }

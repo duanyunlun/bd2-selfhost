@@ -106,10 +106,60 @@ namespace BD2Launcher
             return exeDir;
         }
 
+        public static string GetWinPowerShellExe()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
+        }
+
+        private static bool CanLaunchDirect(string exePath)
+        {
+            if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath)) return false;
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = exePath;
+                psi.Arguments = "-NoProfile -NonInteractive -Command exit 0";
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                using (Process p = Process.Start(psi))
+                {
+                    if (p == null) return false;
+                    if (!p.WaitForExit(3000))
+                    {
+                        try { p.Kill(); } catch { }
+                    }
+                    return true;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void AddUniqueCandidate(List<string> list, HashSet<string> seen, string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            if (seen.Add(path)) list.Add(path);
+        }
+
         public static string ResolvePsExe()
         {
-            string pfPwsh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PowerShell", "7", "pwsh.exe");
-            if (File.Exists(pfPwsh)) return pfPwsh;
+            List<string> candidates = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            try
+            {
+                string pw64 = Environment.GetEnvironmentVariable("ProgramW6432");
+                if (!string.IsNullOrEmpty(pw64))
+                {
+                    AddUniqueCandidate(candidates, seen, Path.Combine(pw64, @"PowerShell\7\pwsh.exe"));
+                }
+            }
+            catch { }
+
+            AddUniqueCandidate(candidates, seen, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"PowerShell\7\pwsh.exe"));
+
             string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
             string[] parts = pathEnv.Split(';');
             for (int i = 0; i < parts.Length; i++)
@@ -118,12 +168,16 @@ namespace BD2Launcher
                 if (dir.Length == 0) continue;
                 try
                 {
-                    string cand = Path.Combine(dir, "pwsh.exe");
-                    if (File.Exists(cand)) return cand;
+                    AddUniqueCandidate(candidates, seen, Path.Combine(dir, "pwsh.exe"));
                 }
                 catch { }
             }
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                if (CanLaunchDirect(candidates[i])) return candidates[i];
+            }
+            return GetWinPowerShellExe();
         }
 
         public static void LoadLocalConfig(string rootDir, out string gameDir, out string cacheDir, out string pythonExe, out bool skipSync)
@@ -264,11 +318,12 @@ namespace BD2Launcher
             return "-NoProfile -ExecutionPolicy Bypass -Command " + EscapeWinArgv(psCmd);
         }
 
-        public static int RunPsCapture(string psExe, string scriptPath, string args, out string stdout, out string stderr)
+        private static ProcessStartInfo BuildPsStartInfo(string psExe, string scriptPath, string args, string workDir)
         {
             ProcessStartInfo psi = new ProcessStartInfo();
             psi.FileName = psExe;
             psi.Arguments = BuildUtf8PsArgs(scriptPath, args);
+            if (!string.IsNullOrEmpty(workDir)) psi.WorkingDirectory = workDir;
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
             psi.RedirectStandardOutput = true;
@@ -277,12 +332,42 @@ namespace BD2Launcher
             psi.StandardErrorEncoding = Encoding.UTF8;
             psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
             psi.EnvironmentVariables["PYTHONUTF8"] = "1";
+            return psi;
+        }
 
+        private static Process StartPsWithFallback(string psExe, string scriptPath, string args, string workDir)
+        {
+            string winPs = GetWinPowerShellExe();
+            ProcessStartInfo psi = BuildPsStartInfo(psExe, scriptPath, args, workDir);
+            Process proc = new Process();
+            proc.StartInfo = psi;
+            try
+            {
+                proc.Start();
+                return proc;
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                proc.Dispose();
+                if (string.Equals(psExe, winPs, StringComparison.OrdinalIgnoreCase)) throw;
+                Process fallbackProc = new Process();
+                fallbackProc.StartInfo = BuildPsStartInfo(winPs, scriptPath, args, workDir);
+                fallbackProc.Start();
+                return fallbackProc;
+            }
+            catch
+            {
+                proc.Dispose();
+                throw;
+            }
+        }
+
+        public static int RunPsCapture(string psExe, string scriptPath, string args, out string stdout, out string stderr)
+        {
             StringBuilder outSb = new StringBuilder();
             StringBuilder errSb = new StringBuilder();
-            using (Process proc = new Process())
+            using (Process proc = StartPsWithFallback(psExe, scriptPath, args, null))
             {
-                proc.StartInfo = psi;
                 proc.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
                 {
                     if (e.Data != null) outSb.AppendLine(e.Data);
@@ -291,7 +376,6 @@ namespace BD2Launcher
                 {
                     if (e.Data != null) errSb.AppendLine(e.Data);
                 };
-                proc.Start();
                 proc.BeginOutputReadLine();
                 proc.BeginErrorReadLine();
                 proc.WaitForExit();
@@ -303,22 +387,8 @@ namespace BD2Launcher
 
         public static int RunPsStreaming(string psExe, string scriptPath, string args, string workDir, Action<string> onLine)
         {
-            ProcessStartInfo psi = new ProcessStartInfo();
-            psi.FileName = psExe;
-            psi.Arguments = BuildUtf8PsArgs(scriptPath, args);
-            psi.WorkingDirectory = workDir;
-            psi.UseShellExecute = false;
-            psi.CreateNoWindow = true;
-            psi.RedirectStandardOutput = true;
-            psi.RedirectStandardError = true;
-            psi.StandardOutputEncoding = Encoding.UTF8;
-            psi.StandardErrorEncoding = Encoding.UTF8;
-            psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
-            psi.EnvironmentVariables["PYTHONUTF8"] = "1";
-
-            using (Process proc = new Process())
+            using (Process proc = StartPsWithFallback(psExe, scriptPath, args, workDir))
             {
-                proc.StartInfo = psi;
                 proc.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
                 {
                     if (e.Data != null && onLine != null) onLine(e.Data);
@@ -327,7 +397,6 @@ namespace BD2Launcher
                 {
                     if (e.Data != null && onLine != null) onLine("[ERR] " + e.Data);
                 };
-                proc.Start();
                 proc.BeginOutputReadLine();
                 proc.BeginErrorReadLine();
                 proc.WaitForExit();
@@ -648,6 +717,18 @@ namespace BD2Launcher
             if (_onRefreshParent != null) _onRefreshParent();
         }
 
+        private void ReportSettingsFailure(string prefix, Exception ex)
+        {
+            if (_appendLog != null) _appendLog("[ERR] " + prefix + ": " + ex);
+            Dispatcher.BeginInvoke(new Action(delegate
+            {
+                _btnInit.IsEnabled = true;
+                _btnSave.IsEnabled = true;
+                _lblStatus.Text = prefix + "：" + ex.Message;
+                MessageBox.Show(this, prefix + "失败：\n\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            }));
+        }
+
         private void AutoDetectPathsAsync()
         {
             _txtGameDir.Text = "";
@@ -657,17 +738,24 @@ namespace BD2Launcher
             _lblStatus.Text = "正在全盘检索游戏与缓存目录...";
             ThreadPool.QueueUserWorkItem(delegate
             {
-                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
-                Dispatcher.BeginInvoke(new Action(delegate
+                try
                 {
-                    if (!string.IsNullOrEmpty(fresh.GameDir)) _txtGameDir.Text = fresh.GameDir;
-                    if (!string.IsNullOrEmpty(fresh.CacheDir)) _txtCacheDir.Text = fresh.CacheDir;
-                    RenderChecks(fresh);
-                    _lblStatus.Text = (fresh.GameDirOk && fresh.CacheDirOk)
-                        ? "已自动检索到游戏与缓存路径。"
-                        : (fresh.GameDirOk ? "已检索到游戏路径，缓存目录尚未生成（启动官服更新后生成）。" : "未自动检索到目录，请手动点击「浏览...」指定。");
-                    if (_onRefreshParent != null) _onRefreshParent();
-                }));
+                    LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        if (!string.IsNullOrEmpty(fresh.GameDir)) _txtGameDir.Text = fresh.GameDir;
+                        if (!string.IsNullOrEmpty(fresh.CacheDir)) _txtCacheDir.Text = fresh.CacheDir;
+                        RenderChecks(fresh);
+                        _lblStatus.Text = (fresh.GameDirOk && fresh.CacheDirOk)
+                            ? "已自动检索到游戏与缓存路径。"
+                            : (fresh.GameDirOk ? "已检索到游戏路径，缓存目录尚未生成（启动官服更新后生成）。" : "未自动检索到目录，请手动点击「浏览...」指定。");
+                        if (_onRefreshParent != null) _onRefreshParent();
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    ReportSettingsFailure("自动检索路径", ex);
+                }
             });
         }
 
@@ -677,13 +765,20 @@ namespace BD2Launcher
             _lblStatus.Text = "正在检测环境...";
             ThreadPool.QueueUserWorkItem(delegate
             {
-                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
-                Dispatcher.BeginInvoke(new Action(delegate
+                try
                 {
-                    RenderChecks(fresh);
-                    _lblStatus.Text = fresh.AllReady ? "所有检查项已就绪。" : "存在待修复项，可点击「一键初始化 / 修复环境」。";
-                    if (_onRefreshParent != null) _onRefreshParent();
-                }));
+                    LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        RenderChecks(fresh);
+                        _lblStatus.Text = fresh.AllReady ? "所有检查项已就绪。" : "存在待修复项，可点击「一键初始化 / 修复环境」。";
+                        if (_onRefreshParent != null) _onRefreshParent();
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    ReportSettingsFailure("环境检测", ex);
+                }
             });
         }
 
@@ -699,38 +794,45 @@ namespace BD2Launcher
             string py = _txtPython.Text.Trim();
             ThreadPool.QueueUserWorkItem(delegate
             {
-                string setupScript = Path.Combine(_rootDir, "launcher", "setup_env.ps1");
-                string args = string.Format("-Action init -GameDir \"{0}\"", gd);
-                if (!string.IsNullOrEmpty(cd)) args += string.Format(" -CacheDir \"{0}\"", cd);
-                if (!string.IsNullOrEmpty(py)) args += string.Format(" -PythonExe \"{0}\"", py);
-
-                int code = Backend.RunPsStreaming(_psExe, setupScript, args, _rootDir, delegate(string line)
+                try
                 {
-                    if (_appendLog != null) _appendLog(line);
-                });
-                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                    string setupScript = Path.Combine(_rootDir, "launcher", "setup_env.ps1");
+                    string args = string.Format("-Action init -GameDir \"{0}\"", gd);
+                    if (!string.IsNullOrEmpty(cd)) args += string.Format(" -CacheDir \"{0}\"", cd);
+                    if (!string.IsNullOrEmpty(py)) args += string.Format(" -PythonExe \"{0}\"", py);
 
-                Dispatcher.BeginInvoke(new Action(delegate
+                    int code = Backend.RunPsStreaming(_psExe, setupScript, args, _rootDir, delegate(string line)
+                    {
+                        if (_appendLog != null) _appendLog(line);
+                    });
+                    LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        _btnInit.IsEnabled = true;
+                        _btnSave.IsEnabled = true;
+                        if (!string.IsNullOrEmpty(fresh.GameDir)) _txtGameDir.Text = fresh.GameDir;
+                        if (!string.IsNullOrEmpty(fresh.CacheDir)) _txtCacheDir.Text = fresh.CacheDir;
+                        RenderChecks(fresh);
+                        if (code == 0 && fresh.AllReady)
+                        {
+                            _lblStatus.Text = "环境初始化完成，全部检查通过！";
+                        }
+                        else if (code == 0)
+                        {
+                            _lblStatus.Text = "初始化已执行，请确认游戏目录与 Python 项状态。";
+                        }
+                        else
+                        {
+                            _lblStatus.Text = "初始化失败（退出码 " + code + "），请查看主窗口运行日志。";
+                        }
+                        if (_onRefreshParent != null) _onRefreshParent();
+                    }));
+                }
+                catch (Exception ex)
                 {
-                    _btnInit.IsEnabled = true;
-                    _btnSave.IsEnabled = true;
-                    if (!string.IsNullOrEmpty(fresh.GameDir)) _txtGameDir.Text = fresh.GameDir;
-                    if (!string.IsNullOrEmpty(fresh.CacheDir)) _txtCacheDir.Text = fresh.CacheDir;
-                    RenderChecks(fresh);
-                    if (code == 0 && fresh.AllReady)
-                    {
-                        _lblStatus.Text = "环境初始化完成，全部检查通过！";
-                    }
-                    else if (code == 0)
-                    {
-                        _lblStatus.Text = "初始化已执行，请确认游戏目录与 Python 项状态。";
-                    }
-                    else
-                    {
-                        _lblStatus.Text = "初始化失败（退出码 " + code + "），请查看主窗口运行日志。";
-                    }
-                    if (_onRefreshParent != null) _onRefreshParent();
-                }));
+                    ReportSettingsFailure("环境初始化", ex);
+                }
             });
         }
 
@@ -875,7 +977,7 @@ namespace BD2Launcher
 
             Loaded += delegate
             {
-                AppendLog("启动器已就绪 · 根目录: " + _rootDir);
+                AppendLog("启动器已就绪 · 根目录: " + _rootDir + " · PS: " + _psExe);
                 RefreshStatusAsync();
                 _pollTimer = new DispatcherTimer();
                 _pollTimer.Interval = TimeSpan.FromSeconds(3.0);
@@ -1276,8 +1378,9 @@ namespace BD2Launcher
             ThreadPool.QueueUserWorkItem(delegate
             {
                 LauncherEnv env = null;
+                string errMsg = null;
                 try { env = Backend.QueryEnv(_rootDir, _psExe); }
-                catch { }
+                catch (Exception ex) { errMsg = ex.Message; }
                 Dispatcher.BeginInvoke(new Action(delegate
                 {
                     _refreshInFlight = false;
@@ -1285,6 +1388,18 @@ namespace BD2Launcher
                     {
                         _env = env;
                         ApplyEnvToUi(env);
+                    }
+                    else if (!string.IsNullOrEmpty(errMsg))
+                    {
+                        AppendLog("[状态检测异常] " + errMsg);
+                        if (_env == null)
+                        {
+                            _pillMode.Text = "模式：检测异常";
+                            _pillServer.Text = "服务端：检测异常";
+                            _pillGame.Text = "游戏：检测异常";
+                        }
+                        _lblSummary.Text = "环境检测失败：" + errMsg;
+                        _lblSummary.Foreground = Palette.Amber;
                     }
                 }));
             });
@@ -1454,85 +1569,103 @@ namespace BD2Launcher
             return 0;
         }
 
+        private void ReportBgFailure(string actionName, Exception ex)
+        {
+            AppendLog("[ERR] " + actionName + ": " + ex);
+            Dispatcher.BeginInvoke(new Action(delegate
+            {
+                SetBusy(false, actionName + "失败：" + ex.Message);
+                ToggleLogDrawer(true);
+                MessageBox.Show(this, actionName + "失败：\n\n" + ex.Message, actionName + "失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            }));
+        }
+
         private void OnLaunchPrivate()
         {
             if (_busy) return;
             SetBusy(true, "正在检测运行环境...");
             ThreadPool.QueueUserWorkItem(delegate
             {
-                if (_env == null)
+                try
                 {
-                    LauncherEnv pre = Backend.QueryEnv(_rootDir, _psExe);
-                    Dispatcher.Invoke(new Action(delegate { _env = pre; ApplyEnvToUi(pre); }));
-                }
-
-                int promptChoice = 0;
-                Dispatcher.Invoke(new Action(delegate { promptChoice = PromptEnvironmentBeforePrivateLaunch(); }));
-                if (promptChoice == 2)
-                {
-                    LauncherEnv afterPick = Backend.QueryEnv(_rootDir, _psExe);
-                    Dispatcher.Invoke(new Action(delegate
+                    if (_env == null)
                     {
-                        _env = afterPick;
-                        ApplyEnvToUi(afterPick);
-                        promptChoice = PromptEnvironmentBeforePrivateLaunch();
-                    }));
-                }
-                if (promptChoice < 0)
-                {
-                    SetBusy(false, "就绪");
-                    return;
-                }
+                        LauncherEnv pre = Backend.QueryEnv(_rootDir, _psExe);
+                        Dispatcher.Invoke(new Action(delegate { _env = pre; ApplyEnvToUi(pre); }));
+                    }
 
-                if (promptChoice == 1)
-                {
-                    SetBusy(true, "正在执行环境初始化...");
-                    AppendLog("=== 首次使用：执行一键环境初始化 ===");
-                    string setupScript = Path.Combine(_rootDir, "launcher", "setup_env.ps1");
-                    string initArgs = string.Format("-Action init -GameDir \"{0}\"", _env.GameDir);
-                    if (!string.IsNullOrEmpty(_env.CacheDir)) initArgs += string.Format(" -CacheDir \"{0}\"", _env.CacheDir);
-                    if (!string.IsNullOrEmpty(_env.PythonExe)) initArgs += string.Format(" -PythonExe \"{0}\"", _env.PythonExe);
-                    int initCode = Backend.RunPsStreaming(_psExe, setupScript, initArgs, _rootDir, delegate(string l) { AppendLog(l); });
-                    LauncherEnv postInit = Backend.QueryEnv(_rootDir, _psExe);
-                    Dispatcher.Invoke(new Action(delegate { _env = postInit; ApplyEnvToUi(postInit); }));
-                    if (initCode != 0)
+                    int promptChoice = 0;
+                    Dispatcher.Invoke(new Action(delegate { promptChoice = PromptEnvironmentBeforePrivateLaunch(); }));
+                    if (promptChoice == 2)
                     {
-                        Dispatcher.BeginInvoke(new Action(delegate
+                        LauncherEnv afterPick = Backend.QueryEnv(_rootDir, _psExe);
+                        Dispatcher.Invoke(new Action(delegate
                         {
-                            SetBusy(false, "初始化未完全通过，请查看日志");
-                            ToggleLogDrawer(true);
-                            MessageBox.Show(this, "环境初始化返回错误（退出码 " + initCode + "），请查看下方运行日志。", "初始化失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                            _env = afterPick;
+                            ApplyEnvToUi(afterPick);
+                            promptChoice = PromptEnvironmentBeforePrivateLaunch();
                         }));
+                    }
+                    if (promptChoice < 0)
+                    {
+                        SetBusy(false, "就绪");
                         return;
                     }
-                }
 
-                SetBusy(true, "正在切换至自建服并启动客户端...");
-                AppendLog("=== 开始启动自建服客户端 ===");
-                string script = Path.Combine(_rootDir, "client", "launch.ps1");
-                string gd = (_env != null && !string.IsNullOrEmpty(_env.GameDir)) ? _env.GameDir : "";
-                string args = string.IsNullOrEmpty(gd) ? "-Mode private -NoPause" : string.Format("-Mode private -NoPause -GameDir \"{0}\"", gd);
-                int code = Backend.RunPsStreaming(_psExe, script, args, _rootDir, delegate(string l)
-                {
-                    AppendLog(l);
-                    string trimmed = l.Trim();
-                    if (trimmed.Length > 0 && trimmed.Length < 80)
+                    if (promptChoice == 1)
                     {
-                        Dispatcher.BeginInvoke(new Action(delegate { _lblStatus.Text = trimmed; }));
+                        SetBusy(true, "正在执行环境初始化...");
+                        AppendLog("=== 首次使用：执行一键环境初始化 ===");
+                        string setupScript = Path.Combine(_rootDir, "launcher", "setup_env.ps1");
+                        string initArgs = string.Format("-Action init -GameDir \"{0}\"", _env.GameDir);
+                        if (!string.IsNullOrEmpty(_env.CacheDir)) initArgs += string.Format(" -CacheDir \"{0}\"", _env.CacheDir);
+                        if (!string.IsNullOrEmpty(_env.PythonExe)) initArgs += string.Format(" -PythonExe \"{0}\"", _env.PythonExe);
+                        int initCode = Backend.RunPsStreaming(_psExe, setupScript, initArgs, _rootDir, delegate(string l) { AppendLog(l); });
+                        LauncherEnv postInit = Backend.QueryEnv(_rootDir, _psExe);
+                        Dispatcher.Invoke(new Action(delegate { _env = postInit; ApplyEnvToUi(postInit); }));
+                        if (initCode != 0)
+                        {
+                            Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                SetBusy(false, "初始化未完全通过，请查看日志");
+                                ToggleLogDrawer(true);
+                                MessageBox.Show(this, "环境初始化返回错误（退出码 " + initCode + "），请查看下方运行日志。", "初始化失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                            }));
+                            return;
+                        }
                     }
-                });
-                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
-                Dispatcher.BeginInvoke(new Action(delegate
-                {
-                    _env = fresh;
-                    ApplyEnvToUi(fresh);
-                    SetBusy(false, code == 0 ? "自建服客户端已启动！" : "启动自建服失败（退出码 " + code + "）");
-                    if (code != 0)
+
+                    SetBusy(true, "正在切换至自建服并启动客户端...");
+                    AppendLog("=== 开始启动自建服客户端 ===");
+                    string script = Path.Combine(_rootDir, "client", "launch.ps1");
+                    string gd = (_env != null && !string.IsNullOrEmpty(_env.GameDir)) ? _env.GameDir : "";
+                    string args = string.IsNullOrEmpty(gd) ? "-Mode private -NoPause" : string.Format("-Mode private -NoPause -GameDir \"{0}\"", gd);
+                    int code = Backend.RunPsStreaming(_psExe, script, args, _rootDir, delegate(string l)
                     {
-                        ToggleLogDrawer(true);
-                        MessageBox.Show(this, "启动自建服客户端失败（退出码 " + code + "），请查看下方运行日志。", "启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
-                    }
-                }));
+                        AppendLog(l);
+                        string trimmed = l.Trim();
+                        if (trimmed.Length > 0 && trimmed.Length < 80)
+                        {
+                            Dispatcher.BeginInvoke(new Action(delegate { _lblStatus.Text = trimmed; }));
+                        }
+                    });
+                    LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        _env = fresh;
+                        ApplyEnvToUi(fresh);
+                        SetBusy(false, code == 0 ? "自建服客户端已启动！" : "启动自建服失败（退出码 " + code + "）");
+                        if (code != 0)
+                        {
+                            ToggleLogDrawer(true);
+                            MessageBox.Show(this, "启动自建服客户端失败（退出码 " + code + "），请查看下方运行日志。", "启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    ReportBgFailure("启动自建服客户端", ex);
+                }
             });
         }
 
@@ -1548,30 +1681,37 @@ namespace BD2Launcher
             AppendLog("=== 开始启动官服客户端 ===");
             ThreadPool.QueueUserWorkItem(delegate
             {
-                string script = Path.Combine(_rootDir, "client", "launch.ps1");
-                string gd = (_env != null && !string.IsNullOrEmpty(_env.GameDir)) ? _env.GameDir : "";
-                string args = string.IsNullOrEmpty(gd) ? "-Mode official -NoPause" : string.Format("-Mode official -NoPause -GameDir \"{0}\"", gd);
-                int code = Backend.RunPsStreaming(_psExe, script, args, _rootDir, delegate(string l)
+                try
                 {
-                    AppendLog(l);
-                    string trimmed = l.Trim();
-                    if (trimmed.Length > 0 && trimmed.Length < 80)
+                    string script = Path.Combine(_rootDir, "client", "launch.ps1");
+                    string gd = (_env != null && !string.IsNullOrEmpty(_env.GameDir)) ? _env.GameDir : "";
+                    string args = string.IsNullOrEmpty(gd) ? "-Mode official -NoPause" : string.Format("-Mode official -NoPause -GameDir \"{0}\"", gd);
+                    int code = Backend.RunPsStreaming(_psExe, script, args, _rootDir, delegate(string l)
                     {
-                        Dispatcher.BeginInvoke(new Action(delegate { _lblStatus.Text = trimmed; }));
-                    }
-                });
-                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
-                Dispatcher.BeginInvoke(new Action(delegate
+                        AppendLog(l);
+                        string trimmed = l.Trim();
+                        if (trimmed.Length > 0 && trimmed.Length < 80)
+                        {
+                            Dispatcher.BeginInvoke(new Action(delegate { _lblStatus.Text = trimmed; }));
+                        }
+                    });
+                    LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        _env = fresh;
+                        ApplyEnvToUi(fresh);
+                        SetBusy(false, code == 0 ? "官服客户端已启动！" : "启动官服失败（退出码 " + code + "）");
+                        if (code != 0)
+                        {
+                            ToggleLogDrawer(true);
+                            MessageBox.Show(this, "启动官服客户端失败（退出码 " + code + "），请查看下方运行日志。", "启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+                    }));
+                }
+                catch (Exception ex)
                 {
-                    _env = fresh;
-                    ApplyEnvToUi(fresh);
-                    SetBusy(false, code == 0 ? "官服客户端已启动！" : "启动官服失败（退出码 " + code + "）");
-                    if (code != 0)
-                    {
-                        ToggleLogDrawer(true);
-                        MessageBox.Show(this, "启动官服客户端失败（退出码 " + code + "），请查看下方运行日志。", "启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
-                    }
-                }));
+                    ReportBgFailure("启动官服客户端", ex);
+                }
             });
         }
 
@@ -1581,49 +1721,56 @@ namespace BD2Launcher
             SetBusy(true, "正在检查本地服务端与管理后台...");
             ThreadPool.QueueUserWorkItem(delegate
             {
-                int code = 0;
-                if (!Backend.IsPortOpen("127.0.0.1", 8899, 250) || !Backend.IsPortOpen("127.0.0.1", 443, 250))
+                try
                 {
-                    AppendLog("=== 自动启动本地服务端（443 + 8899）===");
-                    string srvCtrl = Path.Combine(_rootDir, "server", "server_ctrl.ps1");
-                    code = Backend.RunPsStreaming(_psExe, srvCtrl, "-Action start", _rootDir, delegate(string l) { AppendLog(l); });
-                }
+                    int code = 0;
+                    if (!Backend.IsPortOpen("127.0.0.1", 8899, 250) || !Backend.IsPortOpen("127.0.0.1", 443, 250))
+                    {
+                        AppendLog("=== 自动启动本地服务端（443 + 8899）===");
+                        string srvCtrl = Path.Combine(_rootDir, "server", "server_ctrl.ps1");
+                        code = Backend.RunPsStreaming(_psExe, srvCtrl, "-Action start", _rootDir, delegate(string l) { AppendLog(l); });
+                    }
 
-                bool up = false;
-                if (code == 0)
-                {
-                    for (int i = 0; i < 20; i++)
+                    bool up = false;
+                    if (code == 0)
                     {
-                        if (Backend.IsPortOpen("127.0.0.1", 8899, 300)) { up = true; break; }
-                        Thread.Sleep(250);
+                        for (int i = 0; i < 20; i++)
+                        {
+                            if (Backend.IsPortOpen("127.0.0.1", 8899, 300)) { up = true; break; }
+                            Thread.Sleep(250);
+                        }
                     }
+                    LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        _env = fresh;
+                        ApplyEnvToUi(fresh);
+                        if (up)
+                        {
+                            try
+                            {
+                                Process.Start(new ProcessStartInfo("http://127.0.0.1:8899/admin") { UseShellExecute = true });
+                                AppendLog("已在浏览器打开管理后台: http://127.0.0.1:8899/admin");
+                                SetBusy(false, "已打开服务端管理后台");
+                            }
+                            catch (Exception ex)
+                            {
+                                AppendLog("打开浏览器失败: " + ex.Message);
+                                SetBusy(false, "打开浏览器失败");
+                            }
+                        }
+                        else
+                        {
+                            SetBusy(false, "服务端启动失败，请查看日志");
+                            ToggleLogDrawer(true);
+                            MessageBox.Show(this, "本地服务端未能监听 8899 端口，请检查运行日志或 server\\logs\\stderr443.log。", "服务端启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+                    }));
                 }
-                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
-                Dispatcher.BeginInvoke(new Action(delegate
+                catch (Exception ex)
                 {
-                    _env = fresh;
-                    ApplyEnvToUi(fresh);
-                    if (up)
-                    {
-                        try
-                        {
-                            Process.Start(new ProcessStartInfo("http://127.0.0.1:8899/admin") { UseShellExecute = true });
-                            AppendLog("已在浏览器打开管理后台: http://127.0.0.1:8899/admin");
-                            SetBusy(false, "已打开服务端管理后台");
-                        }
-                        catch (Exception ex)
-                        {
-                            AppendLog("打开浏览器失败: " + ex.Message);
-                            SetBusy(false, "打开浏览器失败");
-                        }
-                    }
-                    else
-                    {
-                        SetBusy(false, "服务端启动失败，请查看日志");
-                        ToggleLogDrawer(true);
-                        MessageBox.Show(this, "本地服务端未能监听 8899 端口，请检查运行日志或 server\\logs\\stderr443.log。", "服务端启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
-                    }
-                }));
+                    ReportBgFailure("打开管理后台", ex);
+                }
             });
         }
 
@@ -1634,16 +1781,23 @@ namespace BD2Launcher
             AppendLog("=== 启动 / 重启服务端 ===");
             ThreadPool.QueueUserWorkItem(delegate
             {
-                string srvCtrl = Path.Combine(_rootDir, "server", "server_ctrl.ps1");
-                int code = Backend.RunPsStreaming(_psExe, srvCtrl, "-Action restart", _rootDir, delegate(string l) { AppendLog(l); });
-                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
-                Dispatcher.BeginInvoke(new Action(delegate
+                try
                 {
-                    _env = fresh;
-                    ApplyEnvToUi(fresh);
-                    SetBusy(false, code == 0 ? "服务端已就绪 (443 + 8899)" : "服务端重启失败（退出码 " + code + "）");
-                    if (code != 0) ToggleLogDrawer(true);
-                }));
+                    string srvCtrl = Path.Combine(_rootDir, "server", "server_ctrl.ps1");
+                    int code = Backend.RunPsStreaming(_psExe, srvCtrl, "-Action restart", _rootDir, delegate(string l) { AppendLog(l); });
+                    LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        _env = fresh;
+                        ApplyEnvToUi(fresh);
+                        SetBusy(false, code == 0 ? "服务端已就绪 (443 + 8899)" : "服务端重启失败（退出码 " + code + "）");
+                        if (code != 0) ToggleLogDrawer(true);
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    ReportBgFailure("启动/重启服务端", ex);
+                }
             });
         }
 
@@ -1654,15 +1808,22 @@ namespace BD2Launcher
             AppendLog("=== 停止服务端 ===");
             ThreadPool.QueueUserWorkItem(delegate
             {
-                string srvCtrl = Path.Combine(_rootDir, "server", "server_ctrl.ps1");
-                int code = Backend.RunPsStreaming(_psExe, srvCtrl, "-Action stop", _rootDir, delegate(string l) { AppendLog(l); });
-                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
-                Dispatcher.BeginInvoke(new Action(delegate
+                try
                 {
-                    _env = fresh;
-                    ApplyEnvToUi(fresh);
-                    SetBusy(false, code == 0 ? "服务端已停止" : "停止服务端失败");
-                }));
+                    string srvCtrl = Path.Combine(_rootDir, "server", "server_ctrl.ps1");
+                    int code = Backend.RunPsStreaming(_psExe, srvCtrl, "-Action stop", _rootDir, delegate(string l) { AppendLog(l); });
+                    LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        _env = fresh;
+                        ApplyEnvToUi(fresh);
+                        SetBusy(false, code == 0 ? "服务端已停止" : "停止服务端失败");
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    ReportBgFailure("停止服务端", ex);
+                }
             });
         }
 
@@ -1672,23 +1833,30 @@ namespace BD2Launcher
             SetBusy(true, "正在创建桌面快捷方式...");
             ThreadPool.QueueUserWorkItem(delegate
             {
-                string scScript = Path.Combine(_rootDir, "launcher", "create_launcher_shortcut.ps1");
-                string stdout, stderr;
-                int code = Backend.RunPsCapture(_psExe, scScript, "", out stdout, out stderr);
-                AppendLog(stdout);
-                if (!string.IsNullOrEmpty(stderr)) AppendLog("[ERR] " + stderr);
-                Dispatcher.BeginInvoke(new Action(delegate
+                try
                 {
-                    SetBusy(false, code == 0 ? "已创建桌面快捷方式「棕色尘埃2 启动器」" : "创建快捷方式失败");
-                    if (code == 0)
+                    string scScript = Path.Combine(_rootDir, "launcher", "create_launcher_shortcut.ps1");
+                    string stdout, stderr;
+                    int code = Backend.RunPsCapture(_psExe, scScript, "", out stdout, out stderr);
+                    AppendLog(stdout);
+                    if (!string.IsNullOrEmpty(stderr)) AppendLog("[ERR] " + stderr);
+                    Dispatcher.BeginInvoke(new Action(delegate
                     {
-                        MessageBox.Show(this, "已在桌面创建快捷方式「棕色尘埃2 启动器」。\n以后只需双击这一个图标即可切换与启动！", "创建成功", MessageBoxButton.OK, MessageBoxImage.Information);
-                    }
-                    else
-                    {
-                        ToggleLogDrawer(true);
-                    }
-                }));
+                        SetBusy(false, code == 0 ? "已创建桌面快捷方式「棕色尘埃2 启动器」" : "创建快捷方式失败");
+                        if (code == 0)
+                        {
+                            MessageBox.Show(this, "已在桌面创建快捷方式「棕色尘埃2 启动器」。\n以后只需双击这一个图标即可切换与启动！", "创建成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                        }
+                        else
+                        {
+                            ToggleLogDrawer(true);
+                        }
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    ReportBgFailure("创建桌面快捷方式", ex);
+                }
             });
         }
 
