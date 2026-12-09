@@ -47,13 +47,19 @@ if (-not (Test-Path (Join-Path $bepSrc 'winhttp.dll'))) {
 
 # ---------- 1) 重编最新 BD2Launcher.exe 与 SFX Stub ----------
 Write-Host '=== 1) 编译启动器与单文件自解压壳 ==='
-& (Join-Path $PSScriptRoot 'build.ps1') | Out-Null
-
 foreach ($d in @($StageParent, $WorkDir)) {
   if (Test-Path $d) { Remove-Item $d -Recurse -Force }
   New-Item -ItemType Directory -Force -Path $d | Out-Null
 }
 New-Item -ItemType Directory -Force -Path $StageRoot | Out-Null
+
+$builtLauncher = Join-Path $WorkDir 'BD2Launcher.exe'
+& (Join-Path $PSScriptRoot 'build.ps1') -OutExe $builtLauncher | Out-Null
+try {
+  Copy-Item $builtLauncher (Join-Path $RootDir 'BD2Launcher.exe') -Force -ErrorAction Stop
+} catch {
+  Write-Host '  [!] 根目录 BD2Launcher.exe 正在运行中被占用，跳过覆盖，发布包内已使用最新编译版本'
+}
 
 $stubExe = Join-Path $WorkDir 'BD2SelfHostPackStub.exe'
 $stubSrc = Join-Path $PSScriptRoot 'BD2SelfHostPackStub.cs'
@@ -117,7 +123,7 @@ function Copy-FilteredTree {
 }
 
 # 2a) 根目录与 launcher
-Copy-Item (Join-Path $RootDir 'BD2Launcher.exe') (Join-Path $StageRoot 'BD2Launcher.exe') -Force
+Copy-Item $builtLauncher (Join-Path $StageRoot 'BD2Launcher.exe') -Force
 Copy-Item (Join-Path $RootDir 'README.md') (Join-Path $StageRoot 'README.md') -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $StageRoot 'launcher') | Out-Null
 foreach ($lf in @('setup_env.ps1', 'create_launcher_shortcut.ps1', 'README.md')) {

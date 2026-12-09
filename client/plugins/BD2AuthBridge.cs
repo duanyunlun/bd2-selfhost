@@ -34,6 +34,9 @@ namespace BD2AuthBridge
         private static bool _forceLogin;
         private static Coroutine _pollCoroutine;
         private static MonoBehaviour _activeIntro;
+        private static PropertyInfo _loginAccessTokenProp;
+        private static PropertyInfo _joinAccessTokenProp;
+        private static string _lastLoggedPrefix = "";
 
         private void Awake()
         {
@@ -79,20 +82,29 @@ namespace BD2AuthBridge
                 }
             }
 
-            // Obfuscated Data/Session holder & AccessToken property getter
+            // 1) Primary obfuscation-proof hook: Protobuf LoginUserRequest / JoinUserRequest AccessToken
+            PatchProtobufAccessToken(harmony, "Proto.Net.LoginUserRequest", ref _loginAccessTokenProp);
+            PatchProtobufAccessToken(harmony, "Proto.Net.JoinUserRequest", ref _joinAccessTokenProp);
+
+            // 2) Secondary hook: obfuscated Session holder property getter
             string tokTypeName = "\u1f69\u1f63\u1f66\u1f6e\u1f61\u1f6c\u1f66\u1f6e\u1f66\u1f6d\u1f62";
-            string tokGetterName = "get_\u1f6b\u1f65\u1f62\u1f62\u1f63\u1f6a\u1f62\u1f63\u1f63\u1f61\u1f68";
+            string tokPropName = "\u1f6b\u1f65\u1f62\u1f62\u1f63\u1f6a\u1f62\u1f63\u1f63\u1f61\u1f68";
+            string tokGetterFallback = "\u1f6d\u1f65\u1f6d\u1f66\u1f6a\u1f61\u1f6b\u1f63\u1f6d\u1f62\u1f67";
             Type tokType = AccessTools.TypeByName(tokTypeName);
             if (tokType != null)
             {
-                MethodInfo getter = AccessTools.Method(tokType, tokGetterName);
+                MethodInfo getter = AccessTools.PropertyGetter(tokType, tokPropName);
+                if (getter == null)
+                {
+                    getter = AccessTools.Method(tokType, tokGetterFallback);
+                }
                 if (getter != null)
                 {
                     harmony.Patch(
                         getter,
                         postfix: new HarmonyMethod(typeof(AuthBridgePlugin), "AccessTokenGetterPostfix")
                     );
-                    Log.LogInfo("Patched AccessToken getter");
+                    Log.LogInfo("Patched AccessToken getter: " + tokType.Name + "." + getter.Name);
                 }
                 else
                 {
@@ -175,12 +187,101 @@ namespace BD2AuthBridge
             return false;
         }
 
+        private static void PatchProtobufAccessToken(Harmony harmony, string typeName, ref PropertyInfo cachedProp)
+        {
+            Type t = AccessTools.TypeByName(typeName);
+            if (t == null)
+            {
+                Log.LogWarning("BD2AuthBridge: type not found: " + typeName);
+                return;
+            }
+            cachedProp = AccessTools.Property(t, "AccessToken");
+            MethodInfo setter = AccessTools.PropertySetter(t, "AccessToken");
+            if (setter != null)
+            {
+                harmony.Patch(setter, prefix: new HarmonyMethod(typeof(AuthBridgePlugin), "ProtoSetAccessTokenPrefix"));
+            }
+            MethodInfo getter = AccessTools.PropertyGetter(t, "AccessToken");
+            if (getter != null)
+            {
+                harmony.Patch(getter, postfix: new HarmonyMethod(typeof(AuthBridgePlugin), "AccessTokenGetterPostfix"));
+            }
+            MethodInfo calc = AccessTools.Method(t, "CalculateSize");
+            if (calc != null)
+            {
+                harmony.Patch(calc, prefix: new HarmonyMethod(typeof(AuthBridgePlugin), "ProtoEnsureTokenPrefix"));
+            }
+            MethodInfo writeTo = AccessTools.Method(t, "WriteTo");
+            if (writeTo != null)
+            {
+                harmony.Patch(writeTo, prefix: new HarmonyMethod(typeof(AuthBridgePlugin), "ProtoEnsureTokenPrefix"));
+            }
+            Log.LogInfo("Patched Protobuf AccessToken hooks on " + typeName);
+        }
+
+        private static string GetSavedAuthToken()
+        {
+            return PlayerPrefs.GetString(PrefAuthToken, "");
+        }
+
+        private static void LogInjectedPrefix(string tok)
+        {
+            if (string.IsNullOrEmpty(tok))
+            {
+                return;
+            }
+            string prefix = tok.Length > 12 ? tok.Substring(0, 12) : tok;
+            if (_lastLoggedPrefix != prefix)
+            {
+                _lastLoggedPrefix = prefix;
+                Log.LogInfo("BD2AuthBridge: using AuthToken prefix=" + prefix + "...");
+            }
+        }
+
+        private static void ProtoSetAccessTokenPrefix(ref string __0)
+        {
+            string tok = GetSavedAuthToken();
+            if (!string.IsNullOrEmpty(tok))
+            {
+                __0 = tok;
+                LogInjectedPrefix(tok);
+            }
+        }
+
+        private static void ProtoEnsureTokenPrefix(object __instance)
+        {
+            if (__instance == null)
+            {
+                return;
+            }
+            string tok = GetSavedAuthToken();
+            if (string.IsNullOrEmpty(tok))
+            {
+                return;
+            }
+            PropertyInfo prop = _loginAccessTokenProp;
+            if (prop == null || prop.DeclaringType != __instance.GetType())
+            {
+                prop = _joinAccessTokenProp;
+            }
+            if (prop == null || prop.DeclaringType != __instance.GetType())
+            {
+                prop = AccessTools.Property(__instance.GetType(), "AccessToken");
+            }
+            if (prop != null)
+            {
+                prop.SetValue(__instance, tok, null);
+                LogInjectedPrefix(tok);
+            }
+        }
+
         private static void AccessTokenGetterPostfix(ref string __result)
         {
-            string tok = PlayerPrefs.GetString(PrefAuthToken, "");
+            string tok = GetSavedAuthToken();
             if (!string.IsNullOrEmpty(tok))
             {
                 __result = tok;
+                LogInjectedPrefix(tok);
             }
         }
 

@@ -132,23 +132,39 @@ def _resolve_login_account(req: Request, ep: str) -> dict:
             access_token = str(parsed.get("AccessToken") or "").strip()
         except Exception:
             access_token = ""
+    tok_prefix = (access_token[:12] + "...") if len(access_token) > 12 else (access_token or "<empty>")
+    resolved = None
+    source = "active_slot"
     if access_token:
         # 1) 优先匹配统一认证系统签发的 game_token
         auth_u = auth_repo.get_by_game_token(access_token)
         if auth_u is not None:
             if auth_u["role"] == "admin":
-                return slots.get_active_slot()
-            acct = account_repo.get_account_by_id(int(auth_u["account_id"]))
-            if acct is not None:
-                return acct
+                resolved = slots.get_active_slot()
+                source = f"auth:{auth_u['username']}(admin->active)"
+            else:
+                acct = account_repo.get_account_by_id(int(auth_u["account_id"]))
+                if acct is not None:
+                    resolved = acct
+                    source = f"auth:{auth_u['username']}"
         # 2) 兼容多账号映射或测试用 multi: 前缀
-        mapped = multiplayer_repo.resolve_account_by_token(access_token)
-        if mapped is not None:
-            return mapped
-        if bool(config.get("auth.multi_account", False)) or access_token.startswith("multi:"):
+        if resolved is None:
+            mapped = multiplayer_repo.resolve_account_by_token(access_token)
+            if mapped is not None:
+                resolved = mapped
+                source = "multiplayer_map"
+        if resolved is None and (bool(config.get("auth.multi_account", False)) or access_token.startswith("multi:")):
             uid = access_token[6:] if access_token.startswith("multi:") else ""
-            return slots.create_peer_account(access_token, user_id=uid)
-    return slots.get_active_slot()
+            resolved = slots.create_peer_account(access_token, user_id=uid)
+            source = "multi_prefix"
+    if resolved is None:
+        resolved = slots.get_active_slot()
+    print(
+        f"[{ep}] token={tok_prefix} source={source} -> "
+        f"account_id={resolved['id']} owner={resolved['owner_index']} "
+        f"user={resolved['user_id']} pack={resolved.get('last_play_pack')}"
+    )
+    return resolved
 
 
 @route("LogoutUser")
