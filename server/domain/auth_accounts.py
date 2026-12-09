@@ -51,7 +51,7 @@ def public_user_view(user: dict | None) -> dict | None:
     if not user:
         return None
     acct = account_repo.get_account_by_id(int(user["account_id"]))
-    if user["role"] == "admin":
+    if acct is None and user["role"] == "admin":
         try:
             acct = slots.get_active_slot()
         except Exception:
@@ -74,7 +74,12 @@ def ensure_default_admin() -> dict:
     store.init_db()
     if auth_repo.count_admins() > 0:
         admins = [u for u in auth_repo.list_users() if u.get("role") == "admin"]
-        return public_user_view(admins[0]) or {}
+        adm = admins[0]
+        conn = store.get_conn()
+        conn.execute("UPDATE account SET auth_user_id=? WHERE id=? AND auth_user_id=0", (int(adm["id"]), int(adm["account_id"])))
+        conn.execute("UPDATE account SET auth_user_id=? WHERE auth_user_id=0 AND slot_tag!='peer'", (int(adm["id"]),))
+        conn.commit()
+        return public_user_view(adm) or {}
     active = slots.get_active_slot()
     default_pw = str(config.get("auth.default_admin_password", "admin123") or "admin123")
     tok = "bd2u_" + secrets.token_hex(20)
@@ -86,6 +91,10 @@ def ensure_default_admin() -> dict:
         game_token=tok,
         display_name="管理员",
     )
+    account_repo.set_account_owner(int(active["id"]), int(u["id"]))
+    conn = store.get_conn()
+    conn.execute("UPDATE account SET auth_user_id=? WHERE auth_user_id=0 AND slot_tag!='peer'", (int(u["id"]),))
+    conn.commit()
     multiplayer_repo.bind_account_token(tok, int(active["id"]))
     return public_user_view(u) or {}
 
@@ -110,6 +119,7 @@ def register_user(username: str, password: str, *, display_name: str = "", role:
         game_token=tok,
         display_name=dname,
     )
+    account_repo.set_account_owner(int(acct["id"]), int(u["id"]))
     return public_user_view(u) or {}
 
 
@@ -198,6 +208,27 @@ def poll_login_state(state: str) -> dict:
     }
 
 
+def validate_game_token(token: str) -> dict:
+    ensure_default_admin()
+    tok = str(token or "").strip()
+    if not tok:
+        return {"ok": True, "valid": False, "reason": "empty token"}
+    u = auth_repo.get_by_game_token(tok)
+    if u is None:
+        return {"ok": True, "valid": False, "reason": "unknown token"}
+    acct = account_repo.get_account_by_id(int(u["account_id"]))
+    if acct is None:
+        return {"ok": True, "valid": False, "reason": "missing account"}
+    return {
+        "ok": True,
+        "valid": True,
+        "username": str(u["username"]),
+        "role": str(u["role"]),
+        "account_id": int(acct["id"]),
+        "owner_index": int(acct["owner_index"]),
+    }
+
+
 def change_password(user_id: int, old_password: str, new_password: str, *, bypass_old: bool = False) -> None:
     u = auth_repo.get_by_id(int(user_id))
     if u is None:
@@ -260,17 +291,23 @@ def admin_delete_user(target_user_id: int, *, actor_user_id: int = 0, delete_sav
         raise ValueError("不能删除当前登录账号")
     if u["role"] == "admin" and auth_repo.count_admins() <= 1:
         raise ValueError("不能删除最后一个管理员账号")
+    uid_int = int(u["id"])
     aid = int(u["account_id"])
     tok = str(u["game_token"])
-    auth_repo.delete_user(int(u["id"]))
+    auth_repo.delete_user(uid_int)
     conn = store.get_conn()
     conn.execute("DELETE FROM account_token_map WHERE access_token=?", (tok,))
     conn.commit()
-    if delete_save and aid != account_repo.current_account_id():
-        acct = account_repo.get_account_by_id(aid)
-        if acct is not None and int(acct.get("is_protected") or 0) == 0:
-            try:
-                slots.delete_slot(aid)
-            except Exception:
-                pass
-    return {"deleted": True, "id": int(u["id"]), "username": str(u["username"])}
+    if delete_save:
+        owned = account_repo.list_accounts_for_user(uid_int)
+        owned_ids = [int(a["id"]) for a in owned] or [aid]
+        for target_aid in owned_ids:
+            if target_aid == account_repo.current_account_id():
+                continue
+            acct = account_repo.get_account_by_id(target_aid)
+            if acct is not None and int(acct.get("is_protected") or 0) == 0:
+                try:
+                    account_repo.delete_account(target_aid)
+                except Exception:
+                    pass
+    return {"deleted": True, "id": uid_int, "username": str(u["username"])}

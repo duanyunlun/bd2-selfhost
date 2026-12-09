@@ -33,6 +33,7 @@ namespace BD2AuthBridge
         private static bool _resuming;
         private static bool _forceLogin;
         private static Coroutine _pollCoroutine;
+        private static Coroutine _validateCoroutine;
         private static MonoBehaviour _activeIntro;
         private static PropertyInfo _loginAccessTokenProp;
         private static PropertyInfo _joinAccessTokenProp;
@@ -139,12 +140,6 @@ namespace BD2AuthBridge
                 return true;
             }
 
-            string tok = PlayerPrefs.GetString(PrefAuthToken, "");
-            if (!string.IsNullOrEmpty(tok) && !_forceLogin)
-            {
-                return true;
-            }
-
             MonoBehaviour intro = __instance as MonoBehaviour;
             if (intro == null)
             {
@@ -157,9 +152,65 @@ namespace BD2AuthBridge
                 intro.StopCoroutine(_pollCoroutine);
                 _pollCoroutine = null;
             }
+            if (_validateCoroutine != null)
+            {
+                intro.StopCoroutine(_validateCoroutine);
+                _validateCoroutine = null;
+            }
+
+            string tok = PlayerPrefs.GetString(PrefAuthToken, "");
+            if (!string.IsNullOrEmpty(tok) && !_forceLogin)
+            {
+                _validateCoroutine = intro.StartCoroutine(ValidateSavedTokenRoutine(intro, tok));
+                return false;
+            }
 
             ShowUnifiedLoginScreen(intro);
             return false;
+        }
+
+        private static IEnumerator ValidateSavedTokenRoutine(MonoBehaviour intro, string tok)
+        {
+            string url = GetPortalBaseUrl() + "/auth/validate?token=" + Uri.EscapeDataString(tok);
+            bool valid = false;
+            using (UnityWebRequest req = UnityWebRequest.Get(url))
+            {
+                req.timeout = 3;
+                yield return req.SendWebRequest();
+                if (req.responseCode >= 200 && req.responseCode < 300 && req.downloadHandler != null)
+                {
+                    string body = req.downloadHandler.text;
+                    if (!string.IsNullOrEmpty(body) && Regex.IsMatch(body, "\"valid\"\\s*:\\s*true", RegexOptions.IgnoreCase))
+                    {
+                        valid = true;
+                    }
+                }
+            }
+
+            _validateCoroutine = null;
+            if (intro == null)
+            {
+                yield break;
+            }
+
+            if (valid)
+            {
+                _forceLogin = false;
+                Log.LogInfo("BD2AuthBridge: saved token validated on server, resuming IntroUI.SendMaintenanceInfo");
+                if (_sendMaintenanceMethod != null)
+                {
+                    _resuming = true;
+                    _sendMaintenanceMethod.Invoke(intro, new object[] { true });
+                }
+                yield break;
+            }
+
+            Log.LogWarning("BD2AuthBridge: saved token invalid or deleted, clearing cache and showing login screen");
+            PlayerPrefs.DeleteKey(PrefAuthToken);
+            PlayerPrefs.DeleteKey(PrefAccessToken);
+            PlayerPrefs.Save();
+            _forceLogin = true;
+            ShowUnifiedLoginScreen(intro);
         }
 
         private static bool OnClickSignInPrefix(object __instance)

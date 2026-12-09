@@ -75,6 +75,23 @@ def init_db(path: str | None = None) -> sqlite3.Connection:
         if os.path.isfile(MP_SCHEMA_PATH):
             with open(MP_SCHEMA_PATH, encoding="utf-8") as mf:
                 conn.executescript(mf.read())
+        cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(account)").fetchall()}
+        if "auth_user_id" not in cols:
+            conn.execute("ALTER TABLE account ADD COLUMN auth_user_id INTEGER NOT NULL DEFAULT 0")
+        conn.execute(
+            "UPDATE account SET auth_user_id = ("
+            "  SELECT id FROM auth_user WHERE auth_user.account_id = account.id LIMIT 1"
+            ") WHERE auth_user_id = 0 AND EXISTS ("
+            "  SELECT 1 FROM auth_user WHERE auth_user.account_id = account.id"
+            ")"
+        )
+        adm = conn.execute("SELECT id FROM auth_user WHERE role='admin' ORDER BY id LIMIT 1").fetchone()
+        if adm is not None:
+            conn.execute(
+                "UPDATE account SET auth_user_id=? WHERE auth_user_id=0 AND slot_tag!='peer'",
+                (int(adm["id"]),),
+            )
+        conn.commit()
         _initialized_paths.add(target)
         return conn
 

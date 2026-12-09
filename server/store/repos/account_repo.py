@@ -28,6 +28,22 @@ def list_accounts() -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def list_accounts_for_user(auth_user_id: int) -> list[dict]:
+    rows = get_conn().execute(
+        "SELECT * FROM account WHERE auth_user_id=? ORDER BY id",
+        (int(auth_user_id),),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def set_account_owner(account_id: int, auth_user_id: int) -> None:
+    with tx() as conn:
+        conn.execute(
+            "UPDATE account SET auth_user_id=? WHERE id=?",
+            (int(auth_user_id), int(account_id)),
+        )
+
+
 def count_accounts() -> int:
     return int(get_conn().execute("SELECT COUNT(*) FROM account").fetchone()[0])
 
@@ -93,7 +109,8 @@ def create_account(owner_index: int, user_id: str, user_key: str,
 
 def create_slot(*, owner_index: int, user_id: str, user_key: str,
                 slot_name: str, slot_tag: str = "fresh",
-                is_protected: int = 0, last_play_pack: int = 21) -> dict:
+                is_protected: int = 0, last_play_pack: int = 21,
+                auth_user_id: int = 0) -> dict:
     ts = _now()
     with tx() as conn:
         cur = conn.execute(
@@ -101,11 +118,12 @@ def create_slot(*, owner_index: int, user_id: str, user_key: str,
                 owner_index, user_id, user_key, created_at, last_login,
                 last_play_pack, position_json, schema_version,
                 slot_name, slot_tag, is_protected, next_inven_index,
-                field_char_control_deck_type, is_fresh
-            ) VALUES(?,?,?,?,?,?,'',2,?,?,?,552133984,2,1)""",
+                field_char_control_deck_type, is_fresh, auth_user_id
+            ) VALUES(?,?,?,?,?,?,'',2,?,?,?,552133984,2,1,?)""",
             (
                 int(owner_index), str(user_id), str(user_key), ts, ts,
                 int(last_play_pack), str(slot_name), str(slot_tag), int(bool(is_protected)),
+                int(auth_user_id),
             ),
         )
         aid = int(cur.lastrowid)

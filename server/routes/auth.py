@@ -122,7 +122,7 @@ def notice_detail_info(req: Request) -> Response:
 
 
 # ------------------------------------------------------------------ 登录（单机绑定当前槽位；联机支持按 AccessToken 隔离多账号）
-def _resolve_login_account(req: Request, ep: str) -> dict:
+def _resolve_login_account(req: Request, ep: str) -> dict | None:
     from protocol import FIXED_KEY
     from store.repos import auth_repo, multiplayer_repo
     access_token = ""
@@ -136,23 +136,25 @@ def _resolve_login_account(req: Request, ep: str) -> dict:
     resolved = None
     source = "active_slot"
     if access_token:
-        # 1) 优先匹配统一认证系统签发的 game_token
+        # 1) 优先匹配统一认证系统签发的 game_token（无论角色一律进入其名下绑定存档）
         auth_u = auth_repo.get_by_game_token(access_token)
         if auth_u is not None:
-            if auth_u["role"] == "admin":
+            acct = account_repo.get_account_by_id(int(auth_u["account_id"]))
+            if acct is not None:
+                resolved = acct
+                source = f"auth:{auth_u['username']}"
+            elif auth_u["role"] == "admin":
                 resolved = slots.get_active_slot()
-                source = f"auth:{auth_u['username']}(admin->active)"
-            else:
-                acct = account_repo.get_account_by_id(int(auth_u["account_id"]))
-                if acct is not None:
-                    resolved = acct
-                    source = f"auth:{auth_u['username']}"
+                source = f"auth:{auth_u['username']}(fallback)"
         # 2) 兼容多账号映射或测试用 multi: 前缀
         if resolved is None:
             mapped = multiplayer_repo.resolve_account_by_token(access_token)
             if mapped is not None:
                 resolved = mapped
                 source = "multiplayer_map"
+        if resolved is None and access_token.startswith("bd2u_"):
+            print(f"[{ep}] REJECTED stale/unknown bd2u_ token={tok_prefix}")
+            return None
         if resolved is None and (bool(config.get("auth.multi_account", False)) or access_token.startswith("multi:")):
             uid = access_token[6:] if access_token.startswith("multi:") else ""
             resolved = slots.create_peer_account(access_token, user_id=uid)
@@ -176,6 +178,8 @@ def logout_user(req: Request) -> Response:
 def login_user(req: Request) -> Response:
     from domain import events_daily as ed_dom
     acct = _resolve_login_account(req, "LoginUser")
+    if acct is None:
+        return Response(build_envelope("LoginUser", obj={}, error_type=2), dict(JSON_HDR))
     aid = int(acct["id"])
     ed_dom.ensure_daily_reset(aid)
     user = store.user_for_account(acct)
@@ -189,6 +193,8 @@ def login_user(req: Request) -> Response:
 @route("JoinUser")
 def join_user(req: Request) -> Response:
     acct = _resolve_login_account(req, "JoinUser")
+    if acct is None:
+        return Response(build_envelope("JoinUser", obj={}, error_type=2), dict(JSON_HDR))
     user = store.user_for_account(acct)
     store.touch_login(user)
     account_repo.touch_login(int(acct["id"]))

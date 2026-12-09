@@ -50,6 +50,14 @@ def _active_id() -> int:
     return int(slots_dom.get_active_slot()["id"])
 
 
+def _user_aid(auth_user: dict | None) -> int:
+    if auth_user is not None:
+        uaid = int(auth_user.get("account_id") or 0)
+        if uaid > 0 and account_repo.get_account_by_id(uaid) is not None:
+            return uaid
+    return _active_id()
+
+
 def _load_html(path: str) -> bytes | None:
     if not os.path.exists(path):
         return None
@@ -94,7 +102,7 @@ def try_handle_auth(method: str, raw_path: str, headers, body_bytes: bytes = b""
     parsed = urlparse(raw_path or "/")
     p = parsed.path
     if p not in ("/auth/login", "/auth/register", "/login", "/auth/api/me", "/auth/poll",
-                 "/auth/api/login", "/auth/api/register", "/auth/api/logout"):
+                 "/auth/validate", "/auth/api/login", "/auth/api/register", "/auth/api/logout"):
         return None
     auth_dom.ensure_default_admin()
 
@@ -117,6 +125,11 @@ def try_handle_auth(method: str, raw_path: str, headers, body_bytes: bytes = b""
         st = (qs.get("state") or [""])[0]
         res = auth_dom.poll_login_state(st)
         return _json_resp(res, status=200 if res.get("ok") else 400)
+
+    if method == "GET" and p == "/auth/validate":
+        qs = parse_qs(parsed.query)
+        tok = (qs.get("token") or [""])[0]
+        return _json_resp(auth_dom.validate_game_token(tok))
 
     try:
         b = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
@@ -199,8 +212,10 @@ def state_summary(account_id: int | None = None) -> dict:
     }
 
 
-def export_state() -> dict:
-    acct = slots_dom.get_active_slot()
+def export_state(account_id: int | None = None) -> dict:
+    acct = account_repo.get_account_by_id(int(account_id)) if account_id is not None else slots_dom.get_active_slot()
+    if acct is None:
+        acct = slots_dom.get_active_slot()
     aid = int(acct["id"])
     return {
         "slot": dict(acct),
@@ -292,17 +307,18 @@ class Handler(BaseHTTPRequestHandler):
         u = self._require_access(p, _PLAYER_GET_PATHS)
         if u is None:
             return
-        aid = _active_id() if u["role"] == "admin" else int(u["account_id"])
+        uid = int(u["id"])
+        aid = _user_aid(u)
 
         if p == "/admin/slots":
-            return self._json({"ok": True, "slots": slots_dom.list_slots()})
+            return self._json({"ok": True, "slots": slots_dom.list_slots(auth_user_id=uid, active_id=aid)})
         if p == "/admin/state":
-            return self._json(export_state())
+            return self._json(export_state(aid))
         if p == "/admin/summary":
             return self._json(state_summary(aid))
         if p == "/admin/accounts":
-            return self._json({"current": account_repo.current_account_id(),
-                               "accounts": account_repo.list_accounts()})
+            return self._json({"current": aid,
+                               "accounts": account_repo.list_accounts_for_user(uid)})
         if p == "/admin/users":
             return self._json({"ok": True, "users": auth_dom.list_users_with_progress()})
         if p == "/admin/chars":
@@ -335,7 +351,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/admin/ops/gacha/catalog":
             return self._json({"ok": True, "catalog": gamedata.gacha_catalog()})
         if p == "/admin/ops/gacha/state":
-            return self._json({"ok": True, "state": gacha_dom.get_account_gacha_state(_active_id())})
+            return self._json({"ok": True, "state": gacha_dom.get_account_gacha_state(aid)})
         if p == "/admin/ops/events/catalog":
             return self._json({"ok": True, "catalog": gamedata.event_catalog()})
         if p == "/admin/ops/events/meta":
@@ -348,9 +364,9 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/admin/ops/passes/catalog":
             return self._json({"ok": True, "catalog": gamedata.pass_catalog()})
         if p == "/admin/ops/unlocks":
-            return self._json({"ok": True, **economy_dom.get_content_open_status(_active_id())})
+            return self._json({"ok": True, **economy_dom.get_content_open_status(aid)})
         if p == "/admin/cheats/state":
-            return self._json({"ok": True, **cheats_dom.get_cheat_state(_active_id())})
+            return self._json({"ok": True, **cheats_dom.get_cheat_state(aid)})
         return self._json({"error": "not found"}, 404)
 
     def do_POST(self):
@@ -377,7 +393,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": str(e)}, 500)
 
     def _post(self, p: str, b: dict, auth_user: dict):
-        aid = _active_id() if auth_user["role"] == "admin" else int(auth_user["account_id"])
+        uid = int(auth_user["id"])
+        aid = _user_aid(auth_user)
         if p == "/admin/auth/change_password":
             auth_dom.change_password(int(auth_user["id"]), str(b.get("old_password") or ""), str(b.get("new_password") or ""))
             return self._json({"ok": True})
@@ -398,6 +415,7 @@ class Handler(BaseHTTPRequestHandler):
                 str(b.get("slot_name") or ""),
                 slot_tag=str(b.get("slot_tag") or "fresh"),
                 activate=bool(b.get("activate")),
+                auth_user_id=uid,
             )
             return self._json({"ok": True, "slot": sl})
         if p == "/admin/slots/clone":
@@ -405,22 +423,23 @@ class Handler(BaseHTTPRequestHandler):
                 int(b.get("id") or aid),
                 str(b.get("slot_name") or ""),
                 activate=bool(b.get("activate")),
+                auth_user_id=uid,
             )
             return self._json({"ok": True, "slot": sl})
         if p == "/admin/slots/switch":
-            sl = slots_dom.switch_slot(int(b.get("id") or 0))
+            sl = slots_dom.switch_user_slot(uid, int(b.get("id") or 0))
             return self._json({"ok": True, "slot": sl})
         if p == "/admin/slots/rename":
-            sl = slots_dom.rename_slot(int(b.get("id") or aid), str(b.get("slot_name") or ""))
+            sl = slots_dom.rename_slot(int(b.get("id") or aid), str(b.get("slot_name") or ""), auth_user_id=uid)
             return self._json({"ok": True, "slot": sl})
         if p == "/admin/slots/protect":
-            sl = slots_dom.set_protected(int(b.get("id") or aid), bool(b.get("protected")))
+            sl = slots_dom.set_protected(int(b.get("id") or aid), bool(b.get("protected")), auth_user_id=uid)
             return self._json({"ok": True, "slot": sl})
         if p == "/admin/slots/delete":
-            res = slots_dom.delete_slot(int(b.get("id") or 0))
+            res = slots_dom.delete_slot(int(b.get("id") or 0), auth_user_id=uid, active_account_id=aid)
             return self._json({"ok": True, **res})
         if p == "/admin/reset_save":
-            return self._reset_save(b)
+            return self._reset_save(b, auth_user)
         if p == "/admin/send_mail":
             return self._json(mail_dom.send_admin_mail(aid, b))
         if p == "/admin/grant_item":
@@ -436,7 +455,9 @@ class Handler(BaseHTTPRequestHandler):
             acct = account_repo.get_account(owner)
             if acct is None:
                 return self._json({"ok": False, "error": f"no account {owner}"}, 404)
-            sl = slots_dom.switch_slot(int(acct["id"]))
+            if int(acct.get("auth_user_id") or 0) != uid:
+                return self._json({"ok": False, "error": "无权切换到其他账号的存档"}, 403)
+            sl = slots_dom.switch_user_slot(uid, int(acct["id"]))
             return self._json({"ok": True, "owner_index": owner, "account_id": acct["id"], "slot": sl})
         if p == "/admin/unlock_all":
             return self._json({"ok": True, "packs": world_dom.unlock_all_packs(aid)})
@@ -532,7 +553,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "state": cheats_dom.get_cheat_state(aid)})
         return self._json({"error": "not found"}, 404)
 
-    def _reset_save(self, body: dict):
+    def _reset_save(self, body: dict, auth_user: dict):
+        uid = int(auth_user["id"])
+        aid = _user_aid(auth_user)
         port = self.server.server_port
         hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
         host = self.headers.get("Host", "").lower()
@@ -544,12 +567,12 @@ class Handler(BaseHTTPRequestHandler):
                 or not isinstance(body, dict) or body.get("confirm") is not True):
             return self._json({"ok": False, "error": "需要确认重置。"}, 400)
         try:
-            slots_dom.reset_slot(_active_id(), check_game_running=True)
+            slots_dom.reset_slot(aid, check_game_running=True, auth_user_id=uid)
         except RuntimeError as e:
             return self._json({"ok": False, "error": str(e)}, 409)
         except ValueError as e:
             return self._json({"ok": False, "error": str(e)}, 400)
-        return self._json({"ok": True, "counts": state_summary()["counts"]})
+        return self._json({"ok": True, "counts": state_summary(aid)["counts"]})
 
 
 def start_admin() -> ThreadingHTTPServer | None:

@@ -131,6 +131,10 @@ try:
     alice_u = rreg.get("user") or {}
     alice_uid = int(alice_u.get("id") or 0)
     alice_aid = int(alice_u.get("account_id") or 0)
+    alice_tok = str(rp1.get("game_token") or "")
+    st_val1, rval1 = jget(f"/auth/validate?token={alice_tok}")
+    check(st_val1 == 200 and rval1.get("valid") is True and int(rval1.get("account_id") or 0) == alice_aid,
+          "GET /auth/validate 确认有效玩家令牌通过")
     st_as, ras = jget("/admin/summary")
     st_am, ram = jget("/admin/mail/catalog?category=meta")
     orig_active_aid = int(slots_dom.get_active_slot()["id"])
@@ -162,6 +166,9 @@ try:
           "玩家改密、登出与新密码重新登录通过")
 
     admin_pw = admin.config.get("auth.default_admin_password", "admin123")
+    # 临时测试库可能继承了用户自己改过密的 live DB，仅在 TMP_DB 上重置测试管理员密码以便自动化登录
+    adm_rec = admin.auth_dom.ensure_default_admin()
+    admin.auth_dom.change_password(int(adm_rec["id"]), "", admin_pw, bypass_old=True)
     st_adm, radm = jpost("/auth/api/login", {"username": "admin", "password": admin_pw})
     check(st_adm == 200 and radm.get("ok") and (radm.get("user") or {}).get("role") == "admin",
           "管理员 admin 登录成功并获取最高权限")
@@ -173,7 +180,9 @@ try:
         check(st == 200 and "text/html" in ct and b"admin" in raw.lower(), f"GET {p} 返回 HTML ({len(raw)} B)")
 
     st, r_slots = jget("/admin/slots")
-    check(st == 200 and r_slots.get("ok") and len(r_slots.get("slots") or []) >= 1, "GET /admin/slots")
+    slot_ids = {int(s.get("id") or 0) for s in (r_slots.get("slots") or [])}
+    check(st == 200 and r_slots.get("ok") and len(slot_ids) >= 1 and alice_aid not in slot_ids,
+          "GET /admin/slots 严格按当前管理员归属隔离（不含 alice_test 存档）")
     st, r_state = jget("/admin/state")
     check(st == 200 and "slot" in r_state and "profile" in r_state and "gacha" in r_state, "GET /admin/state")
     st, r_sum = jget("/admin/summary")
@@ -375,23 +384,42 @@ try:
           and int(((cs_after.get("evil_castle") or {}).get("last_ping") or {}).get("StageIndex") or 0) == 3,
           "重连 SQLite 与重载 live_ops.json 后全部配置及作弊状态持久化保留")
 
-    # 6. 注册玩家账号管理闭环 (/admin/users*)
-    print("\n[6] 管理员用户与进度管理端点 (/admin/users*)")
+    # 6. 注册玩家账号管理闭环 (/admin/users* + 提权管理员视角存档严格隔离)
+    print("\n[6] 管理员用户与进度管理端点 (/admin/users* & 多账号存档隔离)")
     st_lu, rlu = jget("/admin/users")
     unames = {u.get("username") for u in (rlu.get("users") or [])}
     st_r1, rr1 = jpost("/admin/users/role", {"id": alice_uid, "role": "admin"})
+
+    # 以被提权为 admin 的 alice_test 登录，确认她看到的 /admin/slots、summary、state 仅属于她自己，绝不会串档到默认 admin
+    jpost("/auth/api/logout", {})
+    st_al, _ = jpost("/auth/api/login", {"username": "alice_test", "password": "pass5678"})
+    _, al_slots = jget("/admin/slots")
+    _, al_sum = jget("/admin/summary")
+    _, al_state = jget("/admin/state")
+    al_slot_ids = {int(s.get("id") or 0) for s in (al_slots.get("slots") or [])}
+    check(
+        st_al == 200 and al_slot_ids == {alice_aid}
+        and int((al_sum.get("slot") or {}).get("id") or 0) == alice_aid
+        and int((al_state.get("slot") or {}).get("id") or 0) == alice_aid,
+        "多账号管理员视角严格绑定本人名下存档（不串档至系统默认 admin 槽位）",
+    )
+    jpost("/auth/api/logout", {})
+    jpost("/auth/api/login", {"username": "admin", "password": admin_pw})
+
     st_r2, rr2 = jpost("/admin/users/role", {"id": alice_uid, "role": "player"})
     st_rp, rrp = jpost("/admin/users/reset_password", {"id": alice_uid, "new_password": "reset999"})
     st_del, rdel = jpost("/admin/users/delete", {"id": alice_uid, "delete_save": True})
     st_lu2, rlu2 = jget("/admin/users")
     unames2 = {u.get("username") for u in (rlu2.get("users") or [])}
+    st_val2, rval2 = jget(f"/auth/validate?token={alice_tok}")
     check(
         st_lu == 200 and "admin" in unames and "alice_test" in unames
         and st_r1 == 200 and (rr1.get("user") or {}).get("role") == "admin"
         and st_r2 == 200 and (rr2.get("user") or {}).get("role") == "player"
         and st_rp == 200 and rrp.get("ok")
-        and st_del == 200 and rdel.get("ok") and "alice_test" not in unames2,
-        "管理员用户列表、升降权、重置密码及删除账号与存档全部通过",
+        and st_del == 200 and rdel.get("ok") and "alice_test" not in unames2
+        and st_val2 == 200 and rval2.get("valid") is False,
+        "管理员用户列表、升降权、重置密码、删除账号及令牌失效校验全部通过",
     )
 finally:
     srv.shutdown()

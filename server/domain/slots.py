@@ -118,6 +118,7 @@ def _slot_summary(acct: dict, active_id: int, slot_no: int | None = None) -> dic
         "is_fresh": bool(acct.get("is_fresh")),
         "owner_index": int(acct["owner_index"]),
         "user_id": str(acct["user_id"]),
+        "auth_user_id": int(acct.get("auth_user_id") or 0),
         "last_play_pack": int(acct.get("last_play_pack") or 21),
         "last_login": int(acct.get("last_login") or 0),
         "created_at": int(acct.get("created_at") or 0),
@@ -138,12 +139,17 @@ def _slot_summary(acct: dict, active_id: int, slot_no: int | None = None) -> dic
     }
 
 
-def list_slots() -> list[dict]:
+def list_slots(auth_user_id: int | None = None, active_id: int | None = None) -> list[dict]:
     init_db()
-    active_id = account_repo.current_account_id()
+    if auth_user_id is not None:
+        accounts = account_repo.list_accounts_for_user(int(auth_user_id))
+        cur_id = int(active_id) if active_id is not None else 0
+    else:
+        accounts = account_repo.list_accounts()
+        cur_id = int(active_id) if active_id is not None else account_repo.current_account_id()
     return [
-        _slot_summary(a, active_id, slot_no=idx)
-        for idx, a in enumerate(account_repo.list_accounts(), 1)
+        _slot_summary(a, cur_id, slot_no=idx)
+        for idx, a in enumerate(accounts, 1)
     ]
 
 
@@ -263,10 +269,21 @@ def seed_fresh_slot(account_id: int, owner_index: int | None = None, user_id: st
     return _slot_summary(account_repo.get_account_by_id(aid), account_repo.current_account_id())
 
 
+def _require_slot_owner(account_id: int, auth_user_id: int | None) -> dict:
+    acct = account_repo.get_account_by_id(int(account_id))
+    if acct is None:
+        raise ValueError(f"存档不存在: {account_id}")
+    if auth_user_id is not None and int(acct.get("auth_user_id") or 0) != int(auth_user_id):
+        raise ValueError("无权操作其他账号的存档槽位")
+    return acct
+
+
 def create_fresh_slot(slot_name: str, *, slot_tag: str = "fresh",
-                      activate: bool = False, is_protected: bool = False) -> dict:
+                      activate: bool = False, is_protected: bool = False,
+                      auth_user_id: int = 0) -> dict:
     init_db()
-    name = str(slot_name or "").strip() or f"新档 {account_repo.count_accounts() + 1}"
+    existing_cnt = len(account_repo.list_accounts_for_user(auth_user_id)) if auth_user_id else account_repo.count_accounts()
+    name = str(slot_name or "").strip() or f"新档 {existing_cnt + 1}"
     owner = account_repo.next_owner_index()
     uid = f"Guest_{owner}"
     key = str(config.get("auth.user_key") or _derive_key(owner))
@@ -278,12 +295,16 @@ def create_fresh_slot(slot_name: str, *, slot_tag: str = "fresh",
         slot_tag=slot_tag,
         is_protected=1 if is_protected else 0,
         last_play_pack=21,
+        auth_user_id=int(auth_user_id),
     )
     aid = int(acct["id"])
     seed_fresh_slot(aid, owner, uid)
     if activate:
+        if auth_user_id:
+            return switch_user_slot(auth_user_id, aid)
         return switch_slot(aid)
-    return _slot_summary(account_repo.get_account_by_id(aid), account_repo.current_account_id())
+    cur_active = account_repo.current_account_id()
+    return _slot_summary(account_repo.get_account_by_id(aid), cur_active)
 
 
 def create_peer_account(access_token: str, *, user_id: str = "", slot_name: str = "") -> dict:
@@ -312,11 +333,11 @@ def create_peer_account(access_token: str, *, user_id: str = "", slot_name: str 
     return account_repo.get_account_by_id(aid)
 
 
-def clone_slot(src_account_id: int, slot_name: str = "", *, activate: bool = False) -> dict:
+def clone_slot(src_account_id: int, slot_name: str = "", *, activate: bool = False,
+               auth_user_id: int | None = None) -> dict:
     init_db()
-    src = account_repo.get_account_by_id(int(src_account_id))
-    if src is None:
-        raise ValueError(f"源存档不存在: {src_account_id}")
+    src = _require_slot_owner(src_account_id, auth_user_id)
+    target_owner_user = int(auth_user_id) if auth_user_id is not None else int(src.get("auth_user_id") or 0)
     name = str(slot_name or "").strip() or f"{src.get('slot_name') or '存档'} · 副本"
     owner = account_repo.next_owner_index()
     uid = f"Guest_{owner}"
@@ -329,11 +350,14 @@ def clone_slot(src_account_id: int, slot_name: str = "", *, activate: bool = Fal
         slot_tag="clone",
         is_protected=0,
         last_play_pack=int(src.get("last_play_pack") or 21),
+        auth_user_id=target_owner_user,
     )
     dst_id = int(dst["id"])
     with UnitOfWork(dst_id):
         account_repo.clone_account_data(int(src["id"]), dst_id, dst_owner_index=owner, dst_user_id=uid)
     if activate:
+        if target_owner_user:
+            return switch_user_slot(target_owner_user, dst_id)
         return switch_slot(dst_id)
     return _slot_summary(account_repo.get_account_by_id(dst_id), account_repo.current_account_id())
 
@@ -352,7 +376,23 @@ def switch_slot(account_id: int) -> dict:
     return summary
 
 
-def rename_slot(account_id: int, slot_name: str) -> dict:
+def switch_user_slot(auth_user_id: int, account_id: int) -> dict:
+    init_db()
+    from store.repos import auth_repo
+    acct = _require_slot_owner(account_id, auth_user_id)
+    aid = int(acct["id"])
+    auth_repo.update_account_id(int(auth_user_id), aid)
+    admins = [u for u in auth_repo.list_users() if u.get("role") == "admin"]
+    if admins and int(admins[0]["id"]) == int(auth_user_id):
+        return switch_slot(aid)
+    store.user_for_account(acct)
+    summary = _slot_summary(acct, aid)
+    summary["game_running"] = is_game_running()
+    return summary
+
+
+def rename_slot(account_id: int, slot_name: str, *, auth_user_id: int | None = None) -> dict:
+    _require_slot_owner(account_id, auth_user_id)
     name = str(slot_name or "").strip()
     if not name:
         raise ValueError("存档名称不能为空")
@@ -362,18 +402,18 @@ def rename_slot(account_id: int, slot_name: str) -> dict:
     return _slot_summary(acct, account_repo.current_account_id())
 
 
-def set_protected(account_id: int, protected: bool) -> dict:
+def set_protected(account_id: int, protected: bool, *, auth_user_id: int | None = None) -> dict:
+    _require_slot_owner(account_id, auth_user_id)
     acct = account_repo.update_slot(int(account_id), is_protected=1 if protected else 0)
     if acct is None:
         raise ValueError(f"存档不存在: {account_id}")
     return _slot_summary(acct, account_repo.current_account_id())
 
 
-def reset_slot(account_id: int, *, check_game_running: bool = False) -> dict:
+def reset_slot(account_id: int, *, check_game_running: bool = False,
+               auth_user_id: int | None = None) -> dict:
     aid = int(account_id)
-    acct = account_repo.get_account_by_id(aid)
-    if acct is None:
-        raise ValueError(f"存档不存在: {aid}")
+    acct = _require_slot_owner(aid, auth_user_id)
     if bool(acct.get("is_protected")):
         raise ValueError(f"存档「{acct.get('slot_name')}」已启用保护锁，禁止重置（请先克隆或解锁后再操作）。")
     if check_game_running and is_game_running():
@@ -381,16 +421,17 @@ def reset_slot(account_id: int, *, check_game_running: bool = False) -> dict:
     return seed_fresh_slot(aid, int(acct["owner_index"]), str(acct["user_id"]))
 
 
-def delete_slot(account_id: int) -> dict:
+def delete_slot(account_id: int, *, auth_user_id: int | None = None,
+                active_account_id: int | None = None) -> dict:
     aid = int(account_id)
-    acct = account_repo.get_account_by_id(aid)
-    if acct is None:
-        raise ValueError(f"存档不存在: {aid}")
+    acct = _require_slot_owner(aid, auth_user_id)
     if bool(acct.get("is_protected")):
         raise ValueError(f"存档「{acct.get('slot_name')}」已启用保护锁，禁止删除。")
-    if aid == account_repo.current_account_id():
+    cur_active = int(active_account_id) if active_account_id is not None else account_repo.current_account_id()
+    if aid == cur_active or aid == account_repo.current_account_id():
         raise ValueError("不能删除当前正在激活的存档，请先切换到其它槽位。")
-    if account_repo.count_accounts() <= 1:
+    cnt = len(account_repo.list_accounts_for_user(auth_user_id)) if auth_user_id is not None else account_repo.count_accounts()
+    if cnt <= 1:
         raise ValueError("不能删除最后一个存档。")
     account_repo.delete_account(aid)
-    return {"deleted": aid, "slots": list_slots()}
+    return {"deleted": aid, "slots": list_slots(auth_user_id=auth_user_id, active_id=cur_active)}
