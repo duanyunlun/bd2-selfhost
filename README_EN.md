@@ -3,6 +3,7 @@
 [简体中文](./README.md) | **English**
 
 [![Release](https://img.shields.io/github/v/release/duanyunlun/bd2-selfhost)](https://github.com/duanyunlun/bd2-selfhost/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-blue)](https://github.com/duanyunlun/bd2-selfhost)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://github.com/duanyunlun/bd2-selfhost)
 [![Launcher](https://img.shields.io/badge/.NET%20Framework-4.x%20WPF-512BD4)](./launcher/BD2Launcher.cs)
@@ -100,3 +101,10 @@ python server\tools\slot_ctl.py list
 python server\tools\verify_admin_all.py
 python server\tools\verify_multiplayer_all.py
 ```
+
+---
+
+## License & Third-Party Notices
+
+- **Project License**: All original source code in this repository is licensed under the [MIT License](./LICENSE) for non-commercial learning and offline research. Official game executables, proprietary DLLs, and copyrighted assets are strictly excluded.
+- **Originality & Dependencies**: The server, BepInEx client plugins, IL patchers, and WPF launcher are written independently from scratch without copying third-party BD2 private-server projects. Bundled and referenced open-source components (`BepInEx` & `UnityDoorstop` under `LGPL-2.1`, `CPython` under `PSF-2.0`, `PyCryptodome` under `BSD-2-Clause`, `dnlib` / `HarmonyX` / `MonoMod` / `Mono.Cecil` under `MIT`) are credited with upstream links in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

@@ -3,6 +3,7 @@
 **简体中文** | [English](./README_EN.md)
 
 [![Release](https://img.shields.io/github/v/release/duanyunlun/bd2-selfhost)](https://github.com/duanyunlun/bd2-selfhost/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-blue)](https://github.com/duanyunlun/bd2-selfhost)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://github.com/duanyunlun/bd2-selfhost)
 [![Launcher](https://img.shields.io/badge/.NET%20Framework-4.x%20WPF-512BD4)](./launcher/BD2Launcher.cs)
@@ -100,3 +101,10 @@ python server\tools\slot_ctl.py list
 python server\tools\verify_admin_all.py
 python server\tools\verify_multiplayer_all.py
 ```
+
+---
+
+## 开源协议与第三方声明
+
+- **原创代码协议**：本项目所有原创源码采用 [MIT License](./LICENSE) 开源（仅作非商业学习与研究用途，禁止附带任何官方客户端二进制或专有资产）。
+- **独立原创与第三方组件**：本项目服务端、客户端插件与启动器均为独立实现，未抄袭或搬运其他 BD2 私有服项目源码；所使用/随附的第三方开源组件（`BepInEx` / `UnityDoorstop` [LGPL-2.1]、`CPython` [PSF-2.0]、`PyCryptodome` [BSD-2-Clause]、`dnlib` / `HarmonyX` / `MonoMod` / `Mono.Cecil` [MIT]）详见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
