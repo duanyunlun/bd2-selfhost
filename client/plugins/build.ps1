@@ -34,7 +34,9 @@ $extraRefs = @{
   BD2AuthBridge = @(
     "$m\UnityEngine.UI.dll",
     "$m\UnityEngine.UIModule.dll",
-    "$m\Unity.TextMeshPro.dll"
+    "$m\Unity.TextMeshPro.dll",
+    "$m\UnityEngine.TextRenderingModule.dll",
+    "$m\UnityEngine.TextCoreTextEngineModule.dll"
   )
 }
 
