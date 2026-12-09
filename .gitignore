@@ -50,6 +50,17 @@ desktop.ini
 
 tools/bin/
 
+# ---- 铁律：严禁任何官服游戏本体或官方 DLL/EXE 入库 ----
+*.dll
+*.exe
+!BD2Launcher.exe
+Assembly-CSharp*.dll
+BrownDust II.exe
+UnityPlayer.dll
+GameAssembly.dll
+Neo.Unity.*.dll
+mono-2.0-*.dll
+
 # 客户端配置档（含账号令牌，绝不入库）
 client/profiles/
 

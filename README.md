@@ -1,137 +1,131 @@
 # BD2 自建服研究仓（BrownDust II Self-Host）
 
-棕色尘埃2（Brown Dust II，PC 2.40.16）**单机自建服务端**与**GUI 一键启动器**仓库。
+棕色尘埃2（Brown Dust II，PC 2.40.16）**单机自建服务端**、**双模式无损切换系统**与**零依赖桌面 GUI 启动器**仓库。
 
-## 极简上手（推荐给不懂代码的朋友）
+> **合规与安全声明（铁律）**：本仓库及打包脚本产物中**严禁也不包含任何官方游戏客户端本体文件（`.exe` / `Assembly-CSharp.dll` / `UnityPlayer.dll` 等受版权保护的官服二进制文件或音画资源）**；仅包含自建服务端源码、自研开源插件、`BD2Launcher.exe` 启动器源码与运行工具，并通过 `.gitignore` 及 `build_release.ps1` 打包前自动门禁双重拦截。使用者须自行通过官方渠道安装正版游戏客户端，仅用于个人学习与离线研究。
 
-### 方式一：单文件即玩包 / 绿色免安装包（内置 Python，零环境依赖）
-直接把打包好的 **`dist\BD2SelfHost-单文件版.exe`** 或 **`dist\BD2SelfHost-绿色免安装版.zip`** 发给朋友，无需安装 Python 或任何运行库：
-1. **单文件版**：双击 `BD2SelfHost-单文件版.exe`，首次运行会自动释放独立环境到 `%LocalAppData%\BD2SelfHost\app` 并弹出启动器。
-2. **绿色免安装版**：解压任意目录后双击 `BD2Launcher.exe`。
-3. 如未自动识别到游戏目录，点一次「打开自建服客户端」时会自动弹窗选择包含 `BrownDust II.exe` 的文件夹，随后一键完成证书信任与双模式存档隔离（弹出管理员授权请点「是」）并进入游戏。
+---
+
+## 极简上手（零代码 · 朋友即玩）
+
+### 方式一：单文件即玩包 / 绿色免安装包（推荐发给朋友，免装 Python）
+通过打包脚本会在 `dist\` 生成两份完全自包含的发行包（已内置精简便携 Python 3.12 + `pycryptodome`、BepInEx 基础运行时、`dnlib.dll` 与全部静态配表，不含本机个人存档与隐私路径）：
+
+1. **单文件版 (`dist\BD2SelfHost-单文件版.exe`)**：
+   - 发给朋友单个 `.exe` 即可，双击后自动释放独立运行环境到 `%LocalAppData%\BD2SelfHost\app` 并拉起启动器。
+   - 二次运行直接秒开；日后覆盖新版 `.exe` 升级时，会自动保留朋友自己的服务端存档、客户端缓存/配置与 `launcher\config.json`。
+2. **绿色免安装版 (`dist\BD2SelfHost-绿色免安装版.zip`)**：
+   - 解压到任意文件夹，双击里面的 `BD2Launcher.exe` 即可。
 
 ### 方式二：在本仓库直接运行
-直接运行根目录下的图形化启动器 **`BD2Launcher.exe`**（或点击界面内「创建桌面快捷方式」），即可完成全部操作：
+直接双击根目录的 **`BD2Launcher.exe`**（无需额外安装 .NET SDK 或 PowerShell 7）：
 
-1. **环境自检与一键初始化**（首次换新电脑时执行一次）：在启动器点 **「环境自检与设置」->「一键初始化 / 修复环境」**，自动识别游戏路径、导入本地证书、建立双模式存档隔离、修正目录权限。
-2. **三大核心按钮**：
-   - **打开自建服客户端**：自动切换自建服补丁与独立存档、启动本地服务端 `443/8899` 并打开游戏。
-   - **打开官服客户端**：自动还原原版官方 DLL 并切回官服存档，不影响官服更新与登录。
-   - **服务端管理后台**：自动启动服务端并在浏览器打开 `http://127.0.0.1:8899/admin`（改存档/发邮件/调抽卡/开活动/解锁全卡带）。
+1. **三大核心按钮**
+   - **打开自建服客户端**：自动全盘检索游戏目录（若未找到会弹窗引导选择含 `BrownDust II.exe` 的目录）、首次运行一键完成环境初始化（信任本地证书 / 双模式存档目录隔离 / 目录权限）、增量同步官服热更内容并拉起本地服务端 `443/8899`，随后启动游戏。
+   - **打开官服客户端**：自动调用 `client\switch_official.ps1` 还原官方原版 `Assembly-CSharp.dll`、停用本地拦截插件并切回官服存档目录，安全登录与更新。
+   - **服务端管理后台**：若本地服务端未运行会自动拉起，并在浏览器打开 `http://127.0.0.1:8899/admin`（支持存档槽位管理、角色/服装/道具发放、邮件投递、卡池/活动/通行证/公告运营控制）。
+2. **路径与环境设置（自动检索 + 手动覆盖）**
+   - 启动器默认通过注册表与全固定磁盘自动检索以下两个路径，通常**留空即可自动识别**；如果朋友电脑把游戏或缓存装在了非常规目录，也可点击 **「路径与环境设置」** 手动「浏览...」指定（或点「自动检索路径」恢复全盘检测）：
+     - **BD2 游戏安装路径**：包含 `BrownDust II.exe` 的目录（对应 `launcher\config.json` 的 `game_dir`）。
+     - **BD2 官服缓存路径**：官方资源缓存目录，通常为 `<盘符>:\Gamfs_BrownDust II`（对应 `cache_dir`）。
+   - 同时展示 7 项环境自检（游戏目录 / 官服资源缓存目录 / Python 运行时 / 本地 HTTPS 证书 / 双模式存档隔离 / 目录完整性权限 / `hosts` 纯净度）与 **「一键初始化 / 修复环境」** 按钮。
+3. **日常辅助工具栏**
+   - 支持一键 **启动 / 重启服务端**、**停止服务端**、**创建桌面快捷方式**（「棕色尘埃2 启动器」）以及实时查看 UTF-8 **运行日志**。
 
-如需重新编译启动器或重新生成朋友发行包：
+---
+
+## 打包 GUI 与制作朋友发行包
+
+所有编译与打包工具仅依赖 Windows 自带 `.NET Framework 4.x csc.exe` 与系统自带 `powershell.exe` 5.1：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File launcher\build.ps1          # 仅编译 BD2Launcher.exe
-powershell -NoProfile -ExecutionPolicy Bypass -File launcher\build_release.ps1  # 生成单文件 EXE 与免安装 ZIP
+# 1) 仅重新编译启动器 BD2Launcher.exe（修改 launcher\BD2Launcher.cs 后执行）
+powershell -NoProfile -ExecutionPolicy Bypass -File launcher\build.ps1
+
+# 2) 一键打包「单文件版 EXE」+「绿色免安装版 ZIP」（输出至 dist\）
+powershell -NoProfile -ExecutionPolicy Bypass -File launcher\build_release.ps1
+#    或直接在资源管理器双击：launcher\build_release.bat（命令行可加 --no-pause）
 ```
+
+**打包前置与可选参数：**
+- 前置要求：本机已有可用的 Python 3.10+（已安装 `pycryptodome`，会自动裁切拷贝至发行包内）、`tools\bin\dnlib\lib\net45\dnlib.dll`、`backups\bepinex`（或已安装 BepInEx 的游戏目录）与 `analysis\export\` 静态配表。
+- 可选参数：`build_release.ps1 -OutDir <输出目录> -PythonSourceDir <自定义 Python 目录>`。
+- 输出产物：`dist\BD2SelfHost-单文件版.exe` 与 `dist\BD2SelfHost-绿色免安装版.zip`（`dist\` 已加入 `.gitignore`，不会提交入库）。
 
 ---
 
 ## 目录结构
 
 ```
-D:\BD2SelfHost\
-├─ server\              自建服务端（Python，HTTPS 443，调试台 8899）
-│   ├─ app.py           入口（ThreadingHTTPServer）
-│   ├─ routes\          按业务域拆分的接口实现
-│   ├─ store\           SQLite 存储层（schema/repo/migrate）
-│   ├─ data\templates\  官方响应字节模板（161 个）
-│   ├─ data\profile\    官方响应解码样本
-│   ├─ state\           运行状态 bd2.sqlite3（不进 git）
-│   ├─ docs\            PROGRESS / LOGIN_CHAIN / DYNAMIC_COVERAGE / RUNBOOK
-│   └─ tools\           自测与运维脚本（golden/fresh_boot/scan_templates…）
-│
-├─ client\              客户端侧全部改动（可回滚）
-│   ├─ patches\         IL 补丁脚本（dnlib）：Neon 短路 / IAP / 登录兜底 / 令牌
-│   ├─ plugins\         BepInEx 插件源码与编译产物（BD2CefFix、抓包插件）
-│   ├─ tools\           启动、点击、DPI 辅助脚本
-│   ├─ env\             hosts / 代理 备份
-│   └─ scratch\         临时分析脚本
-│
-├─ docs\                项目文档（协议、交接、评估结论）
-│   └─ eval\            早期评估阶段文档
-│
-├─ data\
-│   ├─ fixtures\        每接口官方 JSON 样本（169 个，不进 git）
-│   └─ protocol\        协议清单 / 资源清单
-│
-├─ analysis\            导出的游戏数据表 QuestTable/CharTable 等（不进 git）
-├─ decompiled\          ILSpy 反编译源码（不进 git，参考用副本在 D:\Work\Unity\...）
-├─ cdn\
-│   ├─ official\        官方资源镜像（16 GB，客户端 CDN 根目录，不进 git）
-│   ├─ local-flat\      旧版扁平命名镜像（备用，不进 git）
-│   └─ offline_cdn\     早期离线模式资源（不进 git）
-├─ backups\             DLL / 客户端 / 账号存档备份（不进 git）
-├─ legacy\              历史方案归档（offline / webfix / server-v1）
-├─ tools\bin\           dnlib 等第三方工具
-└─ _trash\              待删（社区服遗留）
-```
-
-**游戏本体不在本仓**：`D:\Neowiz\Browndust2\BrownDust2_10000002`（移动会破坏缓存路径，故保持原位）。
-
----
-
-## 运行自建服
-
-```powershell
-# 1) 服务端（HTTPS 443；调试台 http://127.0.0.1:8899/admin）
-cd D:\BD2SelfHost\server
-python -u app.py --tls --port 443
-
-# 2) 客户端前置（每次切换客户端状态后执行）
-pwsh D:\BD2SelfHost\client\patches\patch_only_neon.ps1   # Neon 登录短路
-pwsh D:\BD2SelfHost\client\patches\patch_iap.ps1         # 内购接口立即成功
-pwsh D:\BD2SelfHost\client\patches\patch_login_bypass.ps1 # AES key 兜底（登录前置）
-
-# 3) 网络：hosts 指向本机
-pwsh D:\BD2SelfHost\server\tools\enable_hosts.ps1
-#    系统代理必须关闭（否则 Hiddify 远端解析会绕过 hosts）
-
-# 4) 启动客户端
-explorer.exe "D:\Neowiz\Browndust2\BrownDust2_10000002\BrownDust II.exe"
-```
-
-一键自检：
-
-```powershell
-python D:\BD2SelfHost\server\tools\golden_test.py          # 模板比对
-python D:\BD2SelfHost\server\tools\fresh_boot_check.py     # 新号引导链路
-python D:\BD2SelfHost\server\tools\scan_templates.py       # 跨包模板污染扫描
+BD2SelfHost\
+├─ BD2Launcher.exe           零依赖 WPF GUI 启动器（官服/自建服切换、后台、路径设置）
+├─ launcher\                 启动器源码、环境自检与单文件打包工具（详情见 launcher\README.md）
+│   ├─ BD2Launcher.cs        启动器源码（C# 5.0 / .NET 4.x WPF）
+│   ├─ BD2SelfHostPackStub.cs 单文件自解压壳源码（BD2SFX01 + SHA-256 校验）
+│   ├─ build.ps1             编译 BD2Launcher.exe
+│   ├─ build_release.ps1/.bat 一键生成单文件 EXE 与绿色免安装 ZIP
+│   ├─ setup_env.ps1         7 项环境自检与 UAC 按需提权一键初始化
+│   └─ create_launcher_shortcut.ps1 创建桌面快捷方式
+├─ dist\                     发行打包输出（单文件 EXE + 绿色免安装 ZIP，不进 git）
+├─ server\                   本地服务端（Python，游戏端 HTTPS 443 + Admin 后台 8899）
+│   ├─ app.py                主入口（ThreadingHTTPServer + TLS/HTTP 双端口）
+│   ├─ admin.py / admin_ui.html Web 管理后台后端与控制台界面
+│   ├─ server_ctrl.ps1       独立后台进程启停控制（WMI 脱离终端生命周期）
+│   ├─ routes\               按业务域拆分的协议路由
+│   ├─ domain\ / projectors\ / store\ 状态机、投影层与 SQLite 持久化层
+│   ├─ gamedata\ / packdata.py / starter.py 静态配表加载与新号模板
+│   ├─ state\                运行状态 bd2.sqlite3 等（不进 git，仅保留 *.py 源码）
+│   └─ tools\                热更同步 (sync_official_hotfix.py)、存档管理 (slot_ctl.py)、回归校验 (verify_admin_all.py)
+├─ client\                   客户端切换脚本、IL 补丁与 BepInEx 插件（可无损回滚）
+│   ├─ env_config.ps1        跨机器动态路径解析（注册表 + 全盘自动检索安装目录与缓存目录）
+│   ├─ launch.ps1            模式切换 + 热更同步 + 启动客户端一体化脚本
+│   ├─ switch_private.ps1 / switch_official.ps1 / profile_lib.ps1 双模式存档与 PlayerPrefs 隔离切换
+│   ├─ apply_private.ps1 / restore_original.ps1 / deploy_plugins.ps1 / fix_integrity.ps1
+│   ├─ patches\              dnlib IL 补丁（patch_only_neon / patch_iap / patch_login_bypass）
+│   ├─ plugins\              BepInEx 插件（BD2CacheRedirect / BD2CefFix / BD2HostRewrite / BD2Trace / BD2UiBridge 等）
+│   ├─ bepinex-base\         可选本地 BepInEx 基础备份（打包时自动从 backups\bepinex 提取）
+│   ├─ profiles\ / state\    官服与自建服隔离注册表存档 / LocalLow 目录（不进 git）
+│   └─ manifest.json         官方客户端基准哈希清单
+├─ analysis\                 导出的游戏配置表 JSONL 与 db-index.csv（不进 git；打包时打入发行包）
+├─ data\                     协议定义与官方样本（部分大型样本不进 git）
+├─ backups\                  原版 Assembly-CSharp.dll 与 BepInEx 备份（不进 git）
+└─ tools\bin\                dnlib 等构建工具（不进 git）
 ```
 
 ---
 
-## 关键结论（踩过的坑）
+## 命令行运维与自检
 
-| 主题 | 结论 |
+一般玩家直接双击 [BD2Launcher.exe](file:///D:/BD2SelfHost/BD2Launcher.exe) 即可；开发与排障也可直接用命令行（兼容 PowerShell 5.1 与 PowerShell 7）：
+
+```powershell
+# 切换到自建服并启动游戏
+powershell -NoProfile -ExecutionPolicy Bypass -File client\launch.ps1 -Mode private -NoPause
+
+# 还原官方原版 DLL、清理拦截插件并切回官服存档
+powershell -NoProfile -ExecutionPolicy Bypass -File client\launch.ps1 -Mode official -NoPause
+# 仅校验官方原版还原状态（不修改文件）
+powershell -NoProfile -ExecutionPolicy Bypass -File client\restore_original.ps1 -Verify
+
+# 独立控制本地服务端（443 + 8899）
+powershell -NoProfile -ExecutionPolicy Bypass -File server\server_ctrl.ps1 -Action status
+powershell -NoProfile -ExecutionPolicy Bypass -File server\server_ctrl.ps1 -Action restart
+
+# 增量同步官服热更配置表与资源缓存（自动遵循 BD2_GAME_DIR / BD2_CACHE_DIR）
+python server\tools\sync_official_hotfix.py --check
+
+# 管理多存档槽位与 Admin 全端点回归校验
+python server\tools\slot_ctl.py list
+python server\tools\verify_admin_all.py
+```
+
+---
+
+## 关键技术结论
+
+| 主题 | 说明 |
 |---|---|
-| 线路格式 | `PUT /<Endpoint>`，body = Base64(protobuf)；响应 `data = Base64(AES-256-CBC(Base64(protobuf)))`，IV 全 0 |
-| 固定密钥 | `LoginUser` / `JoinUser` 用 `abcdefghijkrstuv024680wxyzlmnopq`，其余用 `UserKey` |
-| 空消息陷阱 | proto3 空消息序列化为 0 字节 → 客户端解析为 null → NRE。**必须填内容** |
-| 新号初始 | `CharInfo` = 官方 5 角色（卡森/黎迪雅/莉兹内/比阿特丽丝/威格）；`DeckInfo` 初始为空，客户端自己补 5 人并 `DeckSave` |
-| 引导主控 | 场上"小人"由**引导/演出**决定，与 `DeckInfo` 无关；塞拉德尔/店长都会错 |
-| 150 钻石 | 来自 `PackInGameInfo.RewardInfoBundle`（不是 PackPreviewInfo），需幂等 |
-| 地图激活 | `ActiveMap` 是**写接口**，要 upsert 到 `MapActiveInfo` |
-| 代理 | 系统代理开启时浏览器/游戏走 Hiltify，**远端 DNS 解析会绕过 hosts** → 必须关闭系统代理 |
-| 登录 -8 | `NetworkManager` 发送状态机里 `AESEncrypt256(key="")` 抛异常被 catch 成 `-8`；`patch_login_bypass.ps1` 兜底固定密钥 |
-
----
-
-## 状态
-
-- 服务端：110 个接口，动态 54 / 模板 56（见 `server\docs\DYNAMIC_COVERAGE.md`）
-- 客户端：官方原版 + 3 个 IL 补丁（哈希见 `client\patches` 各脚本输出），BepInEx 仅保留 `BD2CefFix`
-- 已知未解：引导期「卡幕布」（`willPlayProlog` 剧情演出）、战斗流程未在真机验证
-
----
-
-## 回滚
-
-```powershell
-# 客户端还原官方原版
-pwsh D:\BD2SelfHost\server\tools\restore_game.ps1
-# 或
-Copy-Item D:\BD2SelfHost\backups\original-managed\Assembly-CSharp.dll `
-          "D:\Neowiz\Browndust2\BrownDust2_10000002\BrownDust II_Data\Managed\" -Force
-```
+| 域名改写与代理兼容 | 自建服通过 BepInEx 插件 `BD2HostRewrite` 在客户端进程内将官服域名重写至 `https://localhost/`，**不修改系统 `hosts`、不改系统代理**，不影响用户代理工具或官服切换 |
+| 双模式数据与缓存隔离 | `LocalLow\Gamfs\BrownDust II` 通过 NTFS Junction 在 `client\state\official` 与 `client\state\private` 间切换；资源缓存由 `BD2CacheRedirect` 隔离，并复用官服缓存硬链接避免重复下载 16GB 资源 |
+| 线路协议格式 | `PUT /<Endpoint>`，body = Base64(protobuf)；响应 `data = Base64(AES-256-CBC(Base64(protobuf)))`，IV 全 0；`LoginUser` / `JoinUser` 使用固定密钥 `abcdefghijkrstuv024680wxyzlmnopq`，其余使用会话 `UserKey` |
+| 客户端 IL 补丁 | 仅对 `Assembly-CSharp.dll` 应用三项补丁（Neon 登录短路、IAP 回调直通、AES 空 key 兜底）并缓存成品哈希以便秒级切换 |

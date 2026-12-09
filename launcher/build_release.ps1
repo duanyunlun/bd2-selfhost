@@ -226,6 +226,31 @@ $dnDst = Join-Path $StageRoot 'tools\bin\dnlib\lib\net45'
 New-Item -ItemType Directory -Force -Path $dnDst | Out-Null
 Copy-Item $dnlibNet45 (Join-Path $dnDst 'dnlib.dll') -Force
 
+# ---------- 2.9) 合规门禁：严禁携带任何官服游戏本体 EXE / DLL ----------
+Write-Host '=== 2.9) 校验合规性（确认无任何官服 EXE/DLL）==='
+$stageFull = (Resolve-Path $StageRoot).Path.TrimEnd('\')
+$forbiddenNames = @(
+  'BrownDust II.exe', 'UnityPlayer.dll', 'GameAssembly.dll',
+  'Assembly-CSharp.dll', 'Assembly-CSharp-firstpass.dll'
+)
+$binaries = Get-ChildItem $StageRoot -Recurse -File | Where-Object { $_.Extension -in '.dll', '.exe' }
+foreach ($bin in $binaries) {
+  $rel = $bin.FullName.Substring($stageFull.Length + 1)
+  $leaf = $bin.Name
+  if (($forbiddenNames -contains $leaf) -or ($leaf -like 'Neo.Unity*.dll') -or ($leaf -like 'mono-2.0-*.dll')) {
+    throw "合规拦截：检测到疑似官服二进制文件 $rel，已中止打包"
+  }
+  $allowed = ($rel -eq 'BD2Launcher.exe') -or
+    ($rel -like 'runtime\python\*') -or
+    ($rel -like 'client\bepinex-base\*') -or
+    ($rel -like 'client\plugins\BD2*.dll') -or
+    ($rel -like 'tools\bin\dnlib\*')
+  if (-not $allowed) {
+    throw "合规拦截：发现未列入白名单的二进制文件 $rel，已中止打包"
+  }
+}
+Write-Host ("  合规校验通过（仅含自研启动器/插件与开源运行时，共 {0} 个受控文件）" -f $binaries.Count)
+
 # ---------- 3) 打绿色免安装版 ZIP 与单文件版 EXE ----------
 Write-Host '=== 3) 生成 ZIP 与单文件 EXE ==='
 Add-Type -AssemblyName System.IO.Compression
@@ -277,10 +302,22 @@ try {
 Remove-Item $StageParent -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
 
+function Get-Sha256Hex([string]$FilePath) {
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  $fs = [System.IO.File]::OpenRead($FilePath)
+  try {
+    $bytes = $sha.ComputeHash($fs)
+    return ([System.BitConverter]::ToString($bytes).Replace('-', '').ToUpper())
+  } finally {
+    $fs.Dispose()
+    $sha.Dispose()
+  }
+}
+
 $exeInfo = Get-Item $exeOut
 $zipInfo = Get-Item $zipOut
-$exeHash = (Get-FileHash $exeOut -Algorithm SHA256).Hash
-$zipHash = (Get-FileHash $zipOut -Algorithm SHA256).Hash
+$exeHash = Get-Sha256Hex $exeOut
+$zipHash = Get-Sha256Hex $zipOut
 
 Write-Host ''
 Write-Host '=== 打包完成 ==='
