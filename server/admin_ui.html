@@ -193,7 +193,7 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
       <span>GM 调试作弊</span><span class="nav-count">8</span>
     </button>
     <button class="nav-item" data-tab="export" data-admin-only="1" onclick="switchTab('export')">
-      <span>快照导出</span><span class="nav-count">JSON</span>
+      <span>基线与快照</span><span class="nav-count" id="navCntBaselines">0</span>
     </button>
 
     <div class="side-foot">
@@ -923,8 +923,37 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
       </div>
     </section>
 
-    <!-- 9. 快照导出 -->
+    <!-- 9. 基线与快照 -->
     <section class="view" id="view-export">
+      <div class="card" style="flex:0 0 auto;max-height:46vh">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">服务端基线与快照管理（一键留档 / 还原）</h2>
+            <div class="sub" id="baselineDirHint">快照保存目录：server/state/backups（还原前自动备份）</div>
+          </div>
+          <div class="row">
+            <button class="sm danger" onclick="resetOpsBaseline()" title="将 live_ops.json 还原至默认纯净基线，不改动玩家存档">一键重置运营基线 (Live-Ops)</button>
+            <button class="sm" onclick="loadBaselines()">刷新列表</button>
+          </div>
+        </div>
+        <div class="row" style="margin-bottom:8px;flex-shrink:0">
+          <input id="baseName" placeholder="基线名称，如：纯净初始基线" style="width:200px">
+          <input id="baseNote" placeholder="备注说明（可选）" style="flex:1;min-width:160px">
+          <label><input type="checkbox" id="baseIncDb" checked> 包含数据库存档 (bd2.sqlite3)</label>
+          <button class="primary" onclick="saveBaseline()">保存为基线快照</button>
+        </div>
+        <div class="scroll-box" style="max-height:240px">
+          <table>
+            <thead>
+              <tr><th>快照名称 / ID</th><th>创建时间</th><th>内容范围</th><th>大小</th><th class="act">操作</th></tr>
+            </thead>
+            <tbody id="baselinesBody">
+              <tr><td colspan="5" class="muted" style="text-align:center;padding:12px">加载中…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="card" style="flex:1;min-height:0">
         <div class="card-head">
           <h2 class="card-title">当前激活档 · v2 正规表快照</h2>
@@ -960,7 +989,7 @@ let UNLOCKS_DATA=null, UNLOCK_CAT_FILTER='all';
 let OPS_CFG={}, GACHA_CAT=[], EVENT_CAT=[], PASS_CAT=[], GACHA_STATE={}, SLOTS=[], SUMMARY={};
 let EVENT_TYPES=[], EVENT_DEFS=[], HUB_CAT=[];
 let EVENT_DEF_MAP=new Map(), EVENT_TYPE_MAP=new Map(), HUB_CAT_MAP=new Map(), GACHA_CAT_MAP=new Map();
-let STATE_SNAPSHOT=null, EXPORT_KEY='all', CHEATS_STATE=null, CURRENT_USER=null, USERS_LIST=[];
+let STATE_SNAPSHOT=null, EXPORT_KEY='all', CHEATS_STATE=null, CURRENT_USER=null, USERS_LIST=[], BASELINES=[];
 let TARGET_USER_ID = sessionStorage.getItem('bd2_admin_target_uid') || '';
 let GACHA_CAT_FILTER={ov:'all', gb:'all', gc:'all'};
 let ACTIVE_TAB = localStorage.getItem('bd2_admin_tab') || 'overview';
@@ -1008,7 +1037,7 @@ function switchTab(tab){
   document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.id==='view-'+tab));
   if(tab==='cheats' && !CHEATS_STATE) loadCheats();
-  if(tab==='export' && !STATE_SNAPSHOT) loadState();
+  if(tab==='export'){loadBaselines(); if(!STATE_SNAPSHOT) loadState();}
 }
 
 function switchEventSub(sub, el){
@@ -2029,7 +2058,82 @@ async function applyUnlockPreset(preset){
   }else toast(r.error||'预设执行失败',true);
 }
 
-/* ------------------ 快照导出 ------------------ */
+/* ------------------ 基线快照与导出 ------------------ */
+function fmtBytes(n){
+  const v=Number(n||0);
+  if(v<1024) return v+' B';
+  if(v<1048576) return (v/1024).toFixed(1)+' KB';
+  return (v/1048576).toFixed(2)+' MB';
+}
+async function loadBaselines(){
+  const r=await jget('/admin/baseline/list');
+  BASELINES=(r && r.items)||[];
+  const hint=document.getElementById('baselineDirHint');
+  if(hint && r && r.dir) hint.textContent=`快照目录：${r.dir}（还原/重置前自动留存备份）`;
+  renderBaselines();
+}
+function renderBaselines(){
+  const cnt=document.getElementById('navCntBaselines');
+  if(cnt) cnt.textContent=String(BASELINES.length);
+  const tb=document.getElementById('baselinesBody');
+  if(!tb) return;
+  tb.innerHTML=BASELINES.map(b=>{
+    const tags=[];
+    if(b.is_auto) tags.push('<span class="badge warn">自动备份</span>');
+    if(b.has_ops) tags.push('<span class="badge">Live-Ops</span>');
+    if(b.has_server_cfg) tags.push('<span class="badge">server.json</span>');
+    if(b.has_db) tags.push(`<span class="badge active">全库(${b.accounts||0}档/${b.users||0}账号)</span>`);
+    const qName=escJs(b.name||b.id);
+    const qId=escJs(b.id);
+    return `<tr>
+      <td><b>${escHtml(b.name||b.id)}</b><div class="sub">${escHtml(b.id)}${b.note?' · '+escHtml(b.note):''}</div></td>
+      <td>${escHtml(b.created_at_text||fmtTime(b.created_at))}</td>
+      <td>${tags.join(' ')||'-'}</td>
+      <td class="num">${fmtBytes(b.size_bytes)}</td>
+      <td class="act">
+        <button class="sm" onclick="restoreBaseline(${qId},'ops',${qName})" ${b.has_ops||b.has_server_cfg?'':'disabled'}>仅还原配置</button>
+        <button class="sm primary" onclick="restoreBaseline(${qId},'full',${qName})" ${b.has_db?'':'disabled'}>全量还原(含存档)</button>
+        <button class="sm danger" onclick="deleteBaseline(${qId},${qName})">删除</button>
+      </td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="5" class="muted" style="text-align:center;padding:12px">暂无基线快照，点击上方「保存为基线快照」创建初始基线</td></tr>';
+}
+async function saveBaseline(){
+  const name=(document.getElementById('baseName').value||'').trim();
+  const note=(document.getElementById('baseNote').value||'').trim();
+  const include_db=!!document.getElementById('baseIncDb').checked;
+  const r=await jpost('/admin/baseline/save',{name,note,include_db});
+  if(r.ok===false){toast(r.error||'保存基线失败',true);return;}
+  document.getElementById('baseName').value='';
+  document.getElementById('baseNote').value='';
+  toast(`已保存基线快照「${(r.item&&r.item.name)||''}」`);
+  await loadBaselines();
+}
+async function restoreBaseline(id, mode, name){
+  const isFull=(mode==='full');
+  const tip=isFull
+    ? `确认将服务端运营配置与全量数据库还原至「${name}」？\n系统会在还原前自动创建一份安全备份。`
+    : `确认仅将 Live-Ops 与 server.json 配置还原至「${name}」（保留当前玩家存档）？`;
+  if(!confirm(tip)) return;
+  const r=await jpost('/admin/baseline/restore',{id, restore_ops:true, restore_db:isFull, confirm:true});
+  if(r.ok===false){toast(r.error||'还原失败',true);return;}
+  toast(`已还原至「${name}」(自动留档: ${r.auto_backup_id||'-'})`);
+  await refreshAll();
+}
+async function resetOpsBaseline(){
+  if(!confirm('确认一键将 Live-Ops 运营配置重置为纯净初始基线（不影响玩家数据库存档，重置前会自动备份）？')) return;
+  const r=await jpost('/admin/baseline/reset_ops',{confirm:true});
+  if(r.ok===false){toast(r.error||'重置失败',true);return;}
+  toast('已将 Live-Ops 重置为纯净初始基线');
+  await refreshAll();
+}
+async function deleteBaseline(id, name){
+  if(!confirm(`确认永久删除基线快照「${name}」？`)) return;
+  const r=await jpost('/admin/baseline/delete',{id});
+  if(r.ok===false){toast(r.error||'删除失败',true);return;}
+  toast(`已删除快照「${name}」`);
+  await loadBaselines();
+}
 async function loadState(){
   STATE_SNAPSHOT=await jget('/admin/state');
   renderStateView();
@@ -2204,7 +2308,7 @@ async function refreshActiveAccount(){
     await Promise.all([loadSummary(),refreshMailCostumeState()]);
     return;
   }
-  await Promise.all([loadSlots(),loadUsers(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks(),loadCheats()]);
+  await Promise.all([loadSlots(),loadUsers(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks(),loadCheats(),loadBaselines()]);
   if(ACTIVE_TAB==='export' || STATE_SNAPSHOT) await loadState();
 }
 async function refreshAll(){
@@ -2214,7 +2318,7 @@ async function refreshAll(){
     toast('已刷新我的邮件数据');
     return;
   }
-  await Promise.all([loadSlots(),loadUsers(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks(),loadCheats()]);
+  await Promise.all([loadSlots(),loadUsers(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks(),loadCheats(),loadBaselines()]);
   if(ACTIVE_TAB==='export') await loadState();
   toast('已刷新全部控制台数据');
 }
@@ -2373,7 +2477,7 @@ async function doWebLogout(){
     renderMailCart();
     await loadOpsCatalogs();
     await loadMailMeta();
-    await Promise.all([loadSlots(),loadUsers(),loadSummary(),ensureMailCatLoaded(ACTIVE_MAIL_CAT,true),loadOps(),loadUnlocks(),loadCheats()]);
+    await Promise.all([loadSlots(),loadUsers(),loadSummary(),ensureMailCatLoaded(ACTIVE_MAIL_CAT,true),loadOps(),loadUnlocks(),loadCheats(),loadBaselines()]);
     renderMailCatalog();
   }catch(e){
     toast('控制台初始化失败: '+e, true);

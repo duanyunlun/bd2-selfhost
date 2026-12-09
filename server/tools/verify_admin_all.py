@@ -154,9 +154,11 @@ try:
     )
 
     fb_gets = ("/admin/slots", "/admin/state", "/admin/accounts", "/admin/users",
-               "/admin/ops/config", "/admin/cheats/state", "/admin/chars", "/admin/costumes")
+               "/admin/ops/config", "/admin/cheats/state", "/admin/chars", "/admin/costumes",
+               "/admin/baseline/list")
     fb_posts = ("/admin/set_currency", "/admin/unlock_all", "/admin/slots/create",
-                "/admin/users/role", "/admin/cheats/life_regen")
+                "/admin/users/role", "/admin/cheats/life_regen",
+                "/admin/baseline/save", "/admin/baseline/reset_ops")
     all_403 = all(jget(gp)[0] == 403 for gp in fb_gets) and all(jpost(pp, {})[0] == 403 for pp in fb_posts)
     check(all_403, f"普通玩家访问 {len(fb_gets) + len(fb_posts)} 个管理员端点全部返回 403")
 
@@ -455,9 +457,63 @@ try:
         and st_bdel == 200 and r_bdel.get("deleted") is True,
         "管理员跨账号新建、代管槽位/解锁/资产、重置他号存档与删号全部通过",
     )
+
+    # 7. 服务端基线与快照一键还原 (/admin/baseline/*)
+    print("\n[7] 服务端基线与快照一键还原 (/admin/baseline/*)")
+    _, sum_before = jget("/admin/summary")
+    gold_before = int((sum_before.get("user") or {}).get("Gold") or 0)
+    st_bs, r_bs = jpost("/admin/baseline/save", {"name": "基线测试", "note": "自动验收快照", "include_db": True})
+    snap_id = str((r_bs.get("item") or {}).get("id") or "")
+    st_bl, r_bl = jget("/admin/baseline/list")
+    snap_ids = [x.get("id") for x in (r_bl.get("items") or [])]
+
+    # 篡改 Live-Ops 与当前存档金币
+    jpost("/admin/ops/overrides", {"shop_free": True, "unlock_all": True})
+    jpost("/admin/ops/unlocks/global", {"unlock_all_features": True})
+    jpost("/admin/set_currency", {"gold": 987654})
+    _, cfg_dirty = jget("/admin/ops/config")
+    _, sum_dirty = jget("/admin/summary")
+
+    # 一键重置运营基线 (Live-Ops)
+    st_ro, r_ro = jpost("/admin/baseline/reset_ops", {"confirm": True})
+    auto_ops_bid = str(r_ro.get("auto_backup_id") or "")
+    _, cfg_reset = jget("/admin/ops/config")
+    _, sum_after_ro = jget("/admin/summary")
+
+    # 全量还原至初始快照 (含 Live-Ops + 数据库，同时校验管理员登录会话未失效)
+    st_rs, r_rs = jpost("/admin/baseline/restore", {"id": snap_id, "restore_ops": True, "restore_db": True, "confirm": True})
+    auto_full_bid = str(r_rs.get("auto_backup_id") or "")
+    _, sum_restored = jget("/admin/summary")
+    st_me_after, me_after = jget("/auth/api/me")
+
+    # 删除测试快照与自动备份
+    cleaned = True
+    for del_id in [x for x in (snap_id, auto_ops_bid, auto_full_bid) if x]:
+        st_d, r_d = jpost("/admin/baseline/delete", {"id": del_id})
+        if st_d != 200 or not r_d.get("deleted"):
+            cleaned = False
+    _, r_bl2 = jget("/admin/baseline/list")
+    rem_ids = {x.get("id") for x in (r_bl2.get("items") or [])}
+
+    check(
+        st_bs == 200 and bool(snap_id) and st_bl == 200 and snap_id in snap_ids
+        and bool((cfg_dirty.get("config") or {}).get("overrides", {}).get("shop_free"))
+        and int((sum_dirty.get("user") or {}).get("Gold") or 0) == 987654
+        and st_ro == 200 and r_ro.get("reset") is True
+        and not bool((cfg_reset.get("config") or {}).get("overrides", {}).get("shop_free"))
+        and not bool((cfg_reset.get("config") or {}).get("content_open", {}).get("unlock_all_features"))
+        and int((sum_after_ro.get("user") or {}).get("Gold") or 0) == 987654
+        and st_rs == 200 and r_rs.get("restored") == snap_id
+        and int((sum_restored.get("user") or {}).get("Gold") or 0) == gold_before
+        and st_me_after == 200 and me_after.get("authenticated") is True
+        and cleaned and snap_id not in rem_ids,
+        "基线快照保存 / 一键重置运营基线 / 全量还原(保活会话) / 删除清理全部通过",
+    )
 finally:
     srv.shutdown()
     srv.server_close()
+    store.reset_thread_conn()
+    shutil.rmtree(TMP_DIR, ignore_errors=True)
 
 if fails:
     print(f"\nFAIL: {len(fails)} 项失败: {fails}")

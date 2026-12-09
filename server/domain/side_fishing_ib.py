@@ -287,7 +287,18 @@ def fishing_inven_slot_add(account_id: int, add_slot: int) -> dict:
 
 
 def fishing_trap_info(account_id: int) -> dict:
+    raw_st = _load_dict(account_id, SEC_FISHING)
     st = _fish_state(account_id)
+    if (not raw_st.get("trap_time") and int(st.get("exp") or 0) == 0
+            and int(st.get("level") or 1) <= 1 and int(st.get("boat_level") or 1) <= 1
+            and not st.get("collections")):
+        return {
+            "TrapRewardReceiptTime": 0,
+            "FishTrapInfo": [],
+            "TotalAddExp": 0,
+            "AfterLevel": int(st.get("level") or 1),
+            "AfterExp": 0,
+        }
     rows = gamedata.fishing_fish_rows()[:3]
     traps = [{"FishId": int(r.get("Id") or 1), "Size": int(r.get("MinSize") or 20)} for r in rows] or [{"FishId": 1, "Size": 25}]
     return {

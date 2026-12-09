@@ -155,7 +155,12 @@ def evil_castle_stage_clear_reward(account_id: int, pack_id: int, stage_index: i
 
 def evil_castle_daily_reward_state(account_id: int) -> dict:
     st = _ec_state(account_id)
-    return {"IsObtainableDailyReward": not bool(st.get("daily_reward_claimed"))}
+    total_pt = sum(
+        int((v or {}).get("Point") or 0)
+        for v in (st.get("stages") or {}).values()
+        if isinstance(v, dict)
+    )
+    return {"IsObtainableDailyReward": total_pt > 0 and not bool(st.get("daily_reward_claimed"))}
 
 
 def evil_castle_daily_reward(account_id: int) -> dict:
@@ -848,7 +853,7 @@ def tw_battle_end(account_id: int, score_info: list[dict]) -> dict:
 
 def tw_reward_state(account_id: int) -> dict:
     st = _tw_state(account_id)
-    return {"IsObtainableDailyReward": not bool(st.get("daily_reward_claimed"))}
+    return {"IsObtainableDailyReward": int(st.get("top_score") or 0) > 0 and not bool(st.get("daily_reward_claimed"))}
 
 
 def tw_reward(account_id: int) -> dict:

@@ -25,6 +25,7 @@ import projectors
 from config import config
 from domain import account as account_dom
 from domain import auth_accounts as auth_dom
+from domain import baseline as baseline_dom
 from domain import cheats as cheats_dom
 from domain import economy as economy_dom
 from domain import endgame as eg_dom
@@ -388,6 +389,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, **economy_dom.get_content_open_status(aid)})
         if p == "/admin/cheats/state":
             return self._json({"ok": True, **cheats_dom.get_cheat_state(aid)})
+        if p == "/admin/baseline/list":
+            return self._json({"ok": True, "items": baseline_dom.list_baselines(), "dir": baseline_dom.backups_dir()})
         return self._json({"error": "not found"}, 404)
 
     def do_POST(self):
@@ -410,6 +413,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._post(p, b, u)
         except ValueError as e:
             return self._json({"ok": False, "error": str(e)}, 400)
+        except FileNotFoundError as e:
+            return self._json({"ok": False, "error": str(e)}, 404)
         except Exception as e:
             return self._json({"ok": False, "error": str(e)}, 500)
 
@@ -581,6 +586,36 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/admin/cheats/client_log_clear":
             cheats_dom.clear_client_custom_logs()
             return self._json({"ok": True, "state": cheats_dom.get_cheat_state(aid)})
+        # 服务端基线与快照一键还原 POST 接口
+        if p == "/admin/baseline/save":
+            res = baseline_dom.save_baseline(
+                str(b.get("name") or ""),
+                str(b.get("note") or ""),
+                include_db=bool(b.get("include_db", True)),
+            )
+            return self._json({"ok": True, "item": res})
+        if p == "/admin/baseline/restore":
+            if b.get("confirm") is not True:
+                return self._json({"ok": False, "error": "需要 confirm=true 确认执行快照还原。"}, 400)
+            snap_id = str(b.get("id") or "").strip()
+            r_ops = bool(b.get("restore_ops", True))
+            r_db = bool(b.get("restore_db", True))
+            res = baseline_dom.restore_baseline(
+                snap_id,
+                restore_ops=r_ops,
+                restore_db=r_db,
+                preserve_session_id=_extract_session_id(self.headers),
+            )
+            if r_db:
+                player.account = {}
+                player.load()
+            return self._json({"ok": True, **res})
+        if p == "/admin/baseline/reset_ops":
+            if b.get("confirm") is not True:
+                return self._json({"ok": False, "error": "需要 confirm=true 确认重置运营基线。"}, 400)
+            return self._json({"ok": True, **baseline_dom.reset_ops_to_baseline()})
+        if p == "/admin/baseline/delete":
+            return self._json({"ok": True, **baseline_dom.delete_baseline(str(b.get("id") or "").strip())})
         return self._json({"error": "not found"}, 404)
 
     def _reset_save(self, body: dict, uid: int, aid: int):

@@ -354,6 +354,13 @@ def reload() -> dict:
         return copy.deepcopy(_ensure_loaded())
 
 
+def reset_to_default() -> dict:
+    """将 Live-Ops 配置重置为默认纯净基线并原子持久化。"""
+    with _lock:
+        data = _default_data()
+        return _save_locked(data)
+
+
 def get_all() -> dict:
     with _lock:
         return copy.deepcopy(_ensure_loaded())
