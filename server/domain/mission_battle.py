@@ -336,8 +336,14 @@ def hunt_dispatch(account_id: int, dispatches: list[dict]) -> dict:
 
 def claim_dispatch_rewards(account_id: int, dispatch_ids: list[int]) -> list[dict]:
     """猫猫派遣领奖（DispatchTable -> RewardGroupTable）。"""
+    from store import repo
     entries: list[dict] = []
+    claimed_set = {int(did or 0) for did in (dispatch_ids or []) if int(did or 0) > 0}
     with UnitOfWork(account_id):
+        raw_sec = repo.get_section(account_id, "DispatchInfo")
+        if isinstance(raw_sec, dict) and raw_sec.get("DispatchInfo"):
+            kept = [r for r in raw_sec["DispatchInfo"] if isinstance(r, dict) and int(r.get("Id") or 0) not in claimed_set]
+            repo.save_section(account_id, "DispatchInfo", {"DispatchInfo": kept})
         for did in (dispatch_ids or []):
             row = gamedata.dispatch_row(int(did or 0))
             rg_id = int((row or {}).get("RewardGroupId") or 0)

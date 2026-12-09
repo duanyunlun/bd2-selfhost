@@ -123,5 +123,4 @@ def event_mission_info(req: Request) -> Response:
 
 @route("SeasonRewardInfo")
 def season_reward_info(req: Request) -> Response:
-    tpl = copy.deepcopy(templates.obj("SeasonRewardInfo") or {})
-    return reply(req, "SeasonRewardInfo", {"RewardInfo": list(tpl.get("RewardInfo") or [])})
+    return reply(req, "SeasonRewardInfo", {"RewardInfo": []})

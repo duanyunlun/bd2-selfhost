@@ -142,12 +142,15 @@ try:
     st_sm, _ = jpost("/admin/send_mail", {"title": "玩家自发测试", "items": [{"Type": 3, "Id": 0, "Count": 123}]})
     _, ras2 = jget("/admin/summary")
     now_active_mail = int(admin.state_summary(orig_active_aid)["counts"]["mails"])
+    st_sp, _, raw_sp = http_req("GET", "/admin/summary", headers={"X-Target-User-Id": "1"})
+    rsp = json.loads(raw_sp.decode("utf-8"))
     check(
         st_as == 200 and (ras.get("slot") or {}).get("id") == alice_aid
+        and st_sp == 200 and (rsp.get("slot") or {}).get("id") == alice_aid
         and st_am == 200 and ram.get("ok")
         and st_sm == 200 and ras2["counts"]["mails"] == ras["counts"]["mails"] + 1
         and now_active_mail == orig_active_mail,
-        "普通注册玩家仅可操作自己存档的邮件目录与发送邮件",
+        "普通注册玩家仅可操作自己存档的邮件目录与发送邮件（且 X-Target-User-Id 提权无效）",
     )
 
     fb_gets = ("/admin/slots", "/admin/state", "/admin/accounts", "/admin/users",
@@ -420,6 +423,37 @@ try:
         and st_del == 200 and rdel.get("ok") and "alice_test" not in unames2
         and st_val2 == 200 and rval2.get("valid") is False,
         "管理员用户列表、升降权、重置密码、删除账号及令牌失效校验全部通过",
+    )
+
+    # Admin 视角代管其它账号（建号/槽位/定向功能解锁/改数值/重置存档/删号）
+    st_bc, rbc = jpost("/admin/users/create", {
+        "username": "bob_admin_created", "password": "pass1234", "display_name": "BobAdmin", "role": "player",
+    })
+    bob_u = rbc.get("user") or {}
+    bob_uid = int(bob_u.get("id") or 0)
+    bob_aid = int(bob_u.get("account_id") or 0)
+    thdr = {"X-Target-User-Id": str(bob_uid)}
+    _, bs_raw = http_req("GET", "/admin/slots", headers=thdr)[0], json.loads(http_req("GET", "/admin/slots", headers=thdr)[2].decode("utf-8"))
+    st_bsc, bsc_r = jpost("/admin/slots/create", {"slot_name": "Bob第二档", "activate": False}, headers=thdr)
+    bob_slot2 = int((bsc_r.get("slot") or {}).get("id") or 0)
+    st_bsd, _ = jpost("/admin/slots/delete", {"id": bob_slot2}, headers=thdr)
+    _, adm_ul0 = jget("/admin/ops/unlocks")
+    st_bu, _ = jpost("/admin/ops/unlocks/account", {"ticket_ids": [19], "unlocked": True, "via_mail": False}, headers=thdr)
+    _, adm_ul1 = jget("/admin/ops/unlocks")
+    st_bcur, _ = jpost("/admin/set_currency", {"gold": 54321}, headers=thdr)
+    _, bsum1 = json.loads(http_req("GET", "/admin/summary", headers=thdr)[2].decode("utf-8")), json.loads(http_req("GET", "/admin/summary", headers=thdr)[2].decode("utf-8"))
+    st_brst, r_brst = jpost("/admin/users/reset_save", {"id": bob_uid})
+    bsum2 = json.loads(http_req("GET", "/admin/summary", headers=thdr)[2].decode("utf-8"))
+    st_bdel, r_bdel = jpost("/admin/users/delete", {"id": bob_uid, "delete_save": True})
+    check(
+        st_bc == 200 and bob_uid > 0 and bob_aid > 0
+        and {int(s.get("id") or 0) for s in (bs_raw.get("slots") or [])} == {bob_aid}
+        and st_bsc == 200 and bob_slot2 > 0 and st_bsd == 200
+        and st_bu == 200 and adm_ul0.get("items") == adm_ul1.get("items")
+        and st_bcur == 200 and int((bsum1.get("user") or {}).get("Gold") or 0) == 54321
+        and st_brst == 200 and r_brst.get("reset") is True and int((bsum2.get("user") or {}).get("Gold") or 0) == 10000
+        and st_bdel == 200 and r_bdel.get("deleted") is True,
+        "管理员跨账号新建、代管槽位/解锁/资产、重置他号存档与删号全部通过",
     )
 finally:
     srv.shutdown()

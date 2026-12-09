@@ -141,7 +141,7 @@ def pvp_battle_user_info(account_id: int) -> dict:
             "WinCount": int(u["win_count"]),
             "LoseCount": int(u["lose_count"]),
         },
-        "IsSeasonReward": not bool(u.get("season_reward_claimed")),
+        "IsSeasonReward": (int(u["win_count"]) + int(u["lose_count"]) > 0) and (not bool(u.get("season_reward_claimed"))),
         "PvpTableChangeSeason": int(u.get("season") or 1),
         "EngineType": 0,
     }
@@ -505,7 +505,7 @@ def colosseum_user_info(account_id: int) -> dict:
             "LoseCount": int(u["lose_count"]),
             "TopPercent": max(1.0, round(rank * 100.0 / max(1, len(lb)), 2)),
         },
-        "IsSeasonReward": not bool(u.get("season_reward_claimed")),
+        "IsSeasonReward": (int(u["win_count"]) + int(u["lose_count"]) > 0) and (not bool(u.get("season_reward_claimed"))),
         "ApBuyCount": int(u.get("ap") or 10),
     }
 

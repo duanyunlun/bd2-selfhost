@@ -259,6 +259,7 @@ def list_users_with_progress() -> list[dict]:
             "owner_index": int((acct or {}).get("owner_index") or 0),
             "user_id": str((acct or {}).get("user_id") or ""),
             "pack": int((acct or {}).get("last_play_pack") or 1),
+            "slot_count": len(account_repo.list_accounts_for_user(int(u["id"]))),
             "char_count": len(chars),
             "costume_count": len(costumes),
             "gold": int(prof.get("gold") or 0),
@@ -268,6 +269,24 @@ def list_users_with_progress() -> list[dict]:
             "created_at": int(u.get("created_at") or 0),
         })
     return out
+
+
+def admin_create_user(username: str, password: str, *, display_name: str = "", role: str = "player") -> dict:
+    ensure_default_admin()
+    return register_user(username, password, display_name=display_name, role=role)
+
+
+def admin_reset_user_save(target_user_id: int) -> dict:
+    ensure_default_admin()
+    u = auth_repo.get_by_id(int(target_user_id))
+    if u is None:
+        raise ValueError("用户不存在")
+    uid_int = int(u["id"])
+    aid = int(u["account_id"])
+    if account_repo.get_account_by_id(aid) is None:
+        raise ValueError("该账号暂无有效激活存档")
+    summary = slots.reset_slot(aid, check_game_running=False, auth_user_id=uid_int)
+    return {"reset": True, "id": uid_int, "account_id": aid, "slot": summary}
 
 
 def admin_set_role(target_user_id: int, role: str) -> dict:

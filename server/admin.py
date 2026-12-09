@@ -36,7 +36,7 @@ from domain import slots as slots_dom
 from domain import social_life as sl_dom
 from domain import world_quest as world_dom
 from state.player import player
-from store.repos import account_repo, economy_repo, mail_mission_repo, roster_repo, world_repo
+from store.repos import account_repo, auth_repo, economy_repo, mail_mission_repo, roster_repo, world_repo
 
 _srv = None
 UI_HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "admin_ui.html")
@@ -56,6 +56,28 @@ def _user_aid(auth_user: dict | None) -> int:
         if uaid > 0 and account_repo.get_account_by_id(uaid) is not None:
             return uaid
     return _active_id()
+
+
+def _resolve_target(auth_user: dict, headers, raw_path: str, body: dict | None = None) -> tuple[int, int]:
+    actor_uid = int(auth_user["id"])
+    actor_aid = _user_aid(auth_user)
+    if str(auth_user.get("role") or "") != "admin":
+        return actor_uid, actor_aid
+    cand = (body or {}).get("target_user_id") if isinstance(body, dict) else None
+    if cand in (None, ""):
+        qs = parse_qs(urlparse(raw_path or "/").query)
+        cand = (qs.get("target_user_id") or [""])[0]
+    if cand in (None, "") and headers is not None:
+        cand = headers.get("X-Target-User-Id") or ""
+    try:
+        tid = int(str(cand).strip())
+    except Exception:
+        tid = 0
+    if tid > 0 and tid != actor_uid:
+        tu = auth_repo.get_by_id(tid)
+        if tu is not None:
+            return int(tu["id"]), _user_aid(tu)
+    return actor_uid, actor_aid
 
 
 def _load_html(path: str) -> bytes | None:
@@ -307,8 +329,7 @@ class Handler(BaseHTTPRequestHandler):
         u = self._require_access(p, _PLAYER_GET_PATHS)
         if u is None:
             return
-        uid = int(u["id"])
-        aid = _user_aid(u)
+        uid, aid = _resolve_target(u, self.headers, self.path)
 
         if p == "/admin/slots":
             return self._json({"ok": True, "slots": slots_dom.list_slots(auth_user_id=uid, active_id=aid)})
@@ -393,11 +414,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": str(e)}, 500)
 
     def _post(self, p: str, b: dict, auth_user: dict):
-        uid = int(auth_user["id"])
-        aid = _user_aid(auth_user)
+        uid, aid = _resolve_target(auth_user, self.headers, self.path, b)
         if p == "/admin/auth/change_password":
             auth_dom.change_password(int(auth_user["id"]), str(b.get("old_password") or ""), str(b.get("new_password") or ""))
             return self._json({"ok": True})
+        if p == "/admin/users/create":
+            nu = auth_dom.admin_create_user(
+                str(b.get("username") or ""),
+                str(b.get("password") or ""),
+                display_name=str(b.get("display_name") or ""),
+                role=str(b.get("role") or "player"),
+            )
+            return self._json({"ok": True, "user": nu})
+        if p == "/admin/users/reset_save":
+            return self._json({"ok": True, **auth_dom.admin_reset_user_save(int(b.get("id") or 0))})
         if p == "/admin/users/role":
             return self._json({"ok": True, "user": auth_dom.admin_set_role(int(b.get("id") or 0), str(b.get("role") or "player"))})
         if p == "/admin/users/reset_password":
@@ -439,7 +469,7 @@ class Handler(BaseHTTPRequestHandler):
             res = slots_dom.delete_slot(int(b.get("id") or 0), auth_user_id=uid, active_account_id=aid)
             return self._json({"ok": True, **res})
         if p == "/admin/reset_save":
-            return self._reset_save(b, auth_user)
+            return self._reset_save(b, uid, aid)
         if p == "/admin/send_mail":
             return self._json(mail_dom.send_admin_mail(aid, b))
         if p == "/admin/grant_item":
@@ -553,9 +583,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "state": cheats_dom.get_cheat_state(aid)})
         return self._json({"error": "not found"}, 404)
 
-    def _reset_save(self, body: dict, auth_user: dict):
-        uid = int(auth_user["id"])
-        aid = _user_aid(auth_user)
+    def _reset_save(self, body: dict, uid: int, aid: int):
         port = self.server.server_port
         hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
         host = self.headers.get("Host", "").lower()

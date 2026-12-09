@@ -611,6 +611,9 @@ def guild_raid_season_ranking(account_id: int) -> dict:
 
 
 def guild_raid_season_reward(account_id: int) -> dict:
+    my_g, _ = multiplayer_repo.get_member_guild(account_id)
+    if my_g is None:
+        return {"RewardInfoBundle": economy.empty_bundle(), "IsReceivedReward": False}
     with UnitOfWork(account_id):
         claimed = account_repo.get_flag(account_id, "guild_raid_season_reward:1")
         if claimed:

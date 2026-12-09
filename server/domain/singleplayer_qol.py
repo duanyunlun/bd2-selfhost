@@ -1064,14 +1064,9 @@ def user_contents_info_option(account_id: int) -> dict:
 
 # ------------------------------------------------------------------ 4. 其他单机功能 (22)
 def dispatch_info(account_id: int) -> dict:
-    _ = account_id
-    now = _now_ms()
-    out = [{
-        "Id": int(r.get("Id") or idx),
-        "ServerNowTime": now,
-        "EndTime": now,
-    } for idx, r in enumerate(gamedata.dispatch_rows(), 1)]
-    return {"DispatchInfo": out}
+    st = _load_dict(account_id, "DispatchInfo")
+    rows = [dict(r) for r in (st.get("DispatchInfo") or []) if isinstance(r, dict)]
+    return {"DispatchInfo": rows}
 
 
 def eat_food_auto(account_id: int, food_uses: list[dict]) -> dict:

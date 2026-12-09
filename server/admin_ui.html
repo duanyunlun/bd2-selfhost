@@ -137,6 +137,7 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
     <div class="brand">
       <h1>BD2 单机运营控制台</h1>
       <span class="slot-pill" id="topSlotPill">加载中…</span>
+      <select id="targetUserSel" data-admin-only="1" onchange="setTargetUser(this.value)" title="切换当前管理的玩家账号视角" style="height:28px;font-size:12px;max-width:210px"></select>
     </div>
     <div class="kpis" id="topKpis">
       <div class="kpi"><span>金币</span><b id="kGold">-</b></div>
@@ -339,6 +340,17 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
           <div class="row">
             <button class="sm" onclick="loadUsers()">刷新列表</button>
           </div>
+        </div>
+        <div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;background:rgba(15,23,42,.55);padding:8px 10px;border-radius:8px;border:1px solid var(--line)">
+          <span class="muted" style="font-size:12px">新建账号：</span>
+          <input id="newUserName" placeholder="用户名 (3~32位英文/数字)" style="width:170px">
+          <input id="newUserDisplay" placeholder="游戏昵称 (可选)" style="width:130px">
+          <input id="newUserPass" type="password" placeholder="密码 (至少4位)" style="width:130px">
+          <select id="newUserRole" style="width:105px">
+            <option value="player">普通玩家</option>
+            <option value="admin">管理员</option>
+          </select>
+          <button class="sm primary" onclick="adminCreateUser()">新建账号</button>
         </div>
         <div class="scroll-box">
           <table>
@@ -949,12 +961,20 @@ let OPS_CFG={}, GACHA_CAT=[], EVENT_CAT=[], PASS_CAT=[], GACHA_STATE={}, SLOTS=[
 let EVENT_TYPES=[], EVENT_DEFS=[], HUB_CAT=[];
 let EVENT_DEF_MAP=new Map(), EVENT_TYPE_MAP=new Map(), HUB_CAT_MAP=new Map(), GACHA_CAT_MAP=new Map();
 let STATE_SNAPSHOT=null, EXPORT_KEY='all', CHEATS_STATE=null, CURRENT_USER=null, USERS_LIST=[];
+let TARGET_USER_ID = sessionStorage.getItem('bd2_admin_target_uid') || '';
 let GACHA_CAT_FILTER={ov:'all', gb:'all', gc:'all'};
 let ACTIVE_TAB = localStorage.getItem('bd2_admin_tab') || 'overview';
 let ACTIVE_EV_SUB = localStorage.getItem('bd2_admin_ev_sub') || 'schedule';
 
-async function jget(u){const r=await fetch(u);return await r.json()}
-async function jpost(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return await r.json()}
+function targetHeaders(extra){
+  const h=Object.assign({},extra||{});
+  if(CURRENT_USER && CURRENT_USER.role==='admin' && TARGET_USER_ID){
+    h['X-Target-User-Id']=String(TARGET_USER_ID);
+  }
+  return h;
+}
+async function jget(u){const r=await fetch(u,{headers:targetHeaders()});return await r.json()}
+async function jpost(u,b){const r=await fetch(u,{method:'POST',headers:targetHeaders({'Content-Type':'application/json'}),body:JSON.stringify(b||{})});return await r.json()}
 function escJs(s){return JSON.stringify(String(s||'')).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026').replace(/'/g,'\\u0027').replace(/"/g,'&quot;')}
 function escHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function fmtTime(ms){if(!ms||ms>9e13)return '常驻/未限';try{return new Date(Number(ms)).toLocaleString('zh-CN',{hour12:false})}catch(e){return String(ms)}}
@@ -2199,11 +2219,40 @@ async function refreshAll(){
   toast('已刷新全部控制台数据');
 }
 
+function renderTargetUserSelector(){
+  const sel=document.getElementById('targetUserSel');
+  if(!sel || !CURRENT_USER || CURRENT_USER.role!=='admin') return;
+  const list=USERS_LIST||[];
+  if(!TARGET_USER_ID || !list.some(u=>String(u.id)===String(TARGET_USER_ID))){
+    TARGET_USER_ID=String(CURRENT_USER.id);
+    sessionStorage.setItem('bd2_admin_target_uid', TARGET_USER_ID);
+  }
+  sel.innerHTML=list.map(u=>{
+    const selfMark=(String(u.id)===String(CURRENT_USER.id))?'（我）':'';
+    const roleTag=u.role==='admin'?'[管]':'[玩]';
+    return `<option value="${u.id}">${escHtml(roleTag+' '+u.username+selfMark+' (#'+u.owner_index+')')}</option>`;
+  }).join('');
+  sel.value=String(TARGET_USER_ID);
+  const managingOther=TARGET_USER_ID && String(TARGET_USER_ID)!==String(CURRENT_USER.id);
+  sel.style.borderColor=managingOther?'#f59e0b':'';
+  sel.style.color=managingOther?'#fcd34d':'';
+}
+async function setTargetUser(uid, jumpOverview){
+  if(!CURRENT_USER || CURRENT_USER.role!=='admin') return;
+  TARGET_USER_ID=String(uid||CURRENT_USER.id);
+  sessionStorage.setItem('bd2_admin_target_uid', TARGET_USER_ID);
+  renderTargetUserSelector();
+  if(jumpOverview) switchTab('overview');
+  await refreshAll();
+  const tu=(USERS_LIST||[]).find(x=>String(x.id)===String(TARGET_USER_ID));
+  toast('已切换管理视角至：'+(tu?tu.username:('#'+TARGET_USER_ID)));
+}
 async function loadUsers(){
   if(!CURRENT_USER || CURRENT_USER.role !== 'admin') return;
   const r=await jget('/admin/users');
   if(r.ok===false) return;
   USERS_LIST=r.users||[];
+  renderTargetUserSelector();
   const cntEl=document.getElementById('navCntUsers');
   if(cntEl) cntEl.textContent=String(USERS_LIST.length);
   const badge=document.getElementById('usersCountBadge');
@@ -2213,23 +2262,47 @@ async function loadUsers(){
   tb.innerHTML=USERS_LIST.map(u=>{
     const isAdmin=u.role==='admin';
     const isSelf=CURRENT_USER && Number(CURRENT_USER.id)===Number(u.id);
+    const isTargeted=String(TARGET_USER_ID||CURRENT_USER.id)===String(u.id);
     const nextRole=isAdmin?'player':'admin';
-    return `<tr>
+    return `<tr style="${isTargeted?'background:rgba(245,158,11,.08)':''}">
       <td class="num">${u.id}</td>
-      <td><b>${escHtml(u.username)}</b><div class="sub">${escHtml(u.display_name||'')}</div></td>
+      <td><b>${escHtml(u.username)}</b>${isTargeted?' <span class="badge active">管理中</span>':''}<div class="sub">${escHtml(u.display_name||'')}</div></td>
       <td><span class="badge ${isAdmin?'active':''}">${isAdmin?'管理员':'普通玩家'}</span></td>
-      <td class="num">${u.owner_index}<div class="sub">account#${u.account_id}</div></td>
+      <td class="num">${u.owner_index}<div class="sub">account#${u.account_id} · ${u.slot_count||1}档</div></td>
       <td class="num">Pack ${u.pack}</td>
       <td class="num">${u.char_count} / ${u.costume_count}</td>
       <td class="num">${Number(u.gold||0).toLocaleString()} / ${Number(u.diamonds||0).toLocaleString()}</td>
       <td>${u.last_login?escHtml(fmtTime(u.last_login)):'<span class="muted">未登录</span>'}</td>
       <td class="act">
+        <button class="sm primary" onclick="setTargetUser(${u.id},true)">管理</button>
+        <button class="sm" onclick="userResetSave(${u.id},${escJs(u.username)})">重置档</button>
         <button class="sm" onclick="userSetRole(${u.id},'${nextRole}')" ${isSelf?'disabled':''}>${isAdmin?'降为玩家':'设为管理员'}</button>
         <button class="sm" onclick="userResetPw(${u.id},${escJs(u.username)})">改密</button>
         <button class="sm danger" onclick="userDelete(${u.id},${escJs(u.username)})" ${isSelf?'disabled':''}>删除</button>
       </td>
     </tr>`;
   }).join('') || '<tr><td colspan="9" class="muted" style="text-align:center;padding:14px">暂无注册账号</td></tr>';
+}
+async function adminCreateUser(){
+  const username=(document.getElementById('newUserName').value||'').trim();
+  const display_name=(document.getElementById('newUserDisplay').value||'').trim();
+  const password=document.getElementById('newUserPass').value||'';
+  const role=document.getElementById('newUserRole').value||'player';
+  if(!username || password.length<4){toast('请填写用户名且密码至少 4 位', true);return;}
+  const r=await jpost('/admin/users/create',{username,display_name,password,role});
+  if(r.ok===false){toast(r.error||'新建账号失败', true);return;}
+  document.getElementById('newUserName').value='';
+  document.getElementById('newUserDisplay').value='';
+  document.getElementById('newUserPass').value='';
+  toast(`已创建账号 ${username} (${role})`);
+  await loadUsers();
+}
+async function userResetSave(uid, uname){
+  if(!confirm(`确认将玩家 ${uname} 的当前存档重置为 Pack=21 全新初期档？`)) return;
+  const r=await jpost('/admin/users/reset_save',{id:uid});
+  toast(r.ok!==false?`已重置 ${uname} 存档`:(r.error||'重置失败'), r.ok===false);
+  if(String(TARGET_USER_ID)===String(uid)) await refreshAll();
+  else await loadUsers();
 }
 async function userSetRole(uid, role){
   const r=await jpost('/admin/users/role',{id:uid, role});
@@ -2243,10 +2316,16 @@ async function userResetPw(uid, uname){
   toast(r.ok!==false?`已重置 ${uname} 密码`:(r.error||'重置失败'), r.ok===false);
 }
 async function userDelete(uid, uname){
-  if(!confirm(`确认删除注册账号 ${uname} 及其独立联机存档？`)) return;
+  if(!confirm(`确认删除注册账号 ${uname} 及其全部独立存档？`)) return;
   const r=await jpost('/admin/users/delete',{id:uid, delete_save:true});
   toast(r.ok!==false?`已删除账号 ${uname}`:(r.error||'删除失败'), r.ok===false);
-  await Promise.all([loadUsers(),loadSlots()]);
+  if(String(TARGET_USER_ID)===String(uid)){
+    TARGET_USER_ID=String(CURRENT_USER.id);
+    sessionStorage.setItem('bd2_admin_target_uid', TARGET_USER_ID);
+    await refreshAll();
+  }else{
+    await Promise.all([loadUsers(),loadSlots()]);
+  }
 }
 async function openChangePw(){
   const op=prompt('请输入当前原密码：');
@@ -2288,6 +2367,7 @@ async function doWebLogout(){
       renderMailCatalog();
       return;
     }
+    if(!TARGET_USER_ID) TARGET_USER_ID=String(CURRENT_USER.id);
     switchTab(ACTIVE_TAB);
     switchEventSub(ACTIVE_EV_SUB);
     renderMailCart();
