@@ -1492,7 +1492,7 @@ function renderGachaCatalog(){
     const cCat=c.Category||(Number(c.GachaType)===2?'equip':(Number(c.GachaType)===1?'costume':'special'));
     if(cat!=='all' && cCat!==cat) return false;
     return !q||String(c.GroupId).includes(q)||String(c.PickUpItemId).includes(q)||(c.Title||'').toLowerCase().includes(q)||(c.PickUpName||'').toLowerCase().includes(q);
-  }).slice(0,150);
+  });
   document.getElementById('gachaCatalogBody').innerHTML=list.map(c=>{
     const on=activeSet.has(Number(c.GroupId));
     const cCat=c.Category||(Number(c.GachaType)===2?'equip':(Number(c.GachaType)===1?'costume':'special'));
@@ -1622,7 +1622,7 @@ function renderEventDefs(){
   const list=EVENT_DEFS.filter(d=>{
     if(tf!=='all' && Number(d.EventType)!==Number(tf)) return false;
     return !q||String(d.EventId).includes(q)||(d.Title||'').toLowerCase().includes(q)||(d.TypeLabel||'').toLowerCase().includes(q);
-  }).slice(0,150);
+  });
   document.getElementById('eventDefsBody').innerHTML=list.map(d=>`<tr>
     <td><span class="badge">${escHtml(d.TypeLabel)}</span></td>
     <td><b>${d.EventId}</b></td>
@@ -1872,7 +1872,7 @@ function renderPassCatalog(){
   const list=PASS_CAT.filter(p=>{
     if(onlyAct && !active.has(Number(p.Id))) return false;
     return !q||String(p.Id).includes(q)||(p.Title||'').toLowerCase().includes(q);
-  }).slice(0,120);
+  });
   document.getElementById('passCatalogBody').innerHTML=list.map(p=>`<tr>
     <td><input type="checkbox" class="pass-chk" value="${p.Id}" ${active.has(Number(p.Id))?'checked':''}></td>
     <td><b>${p.Id}</b></td>
