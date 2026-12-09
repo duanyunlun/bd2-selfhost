@@ -89,6 +89,14 @@ def fishing_bite_start(req: Request) -> Response:
     return reply(req, "FishingBiteStart", res)
 
 
+@route("FishingBiteStartCheat")
+def fishing_bite_start_cheat(req: Request) -> Response:
+    r = _req("FishingBiteStartCheat", req)
+    res = fib_dom.fishing_bite_start_cheat(account_id_of(req), int(r.get("FishId") or 0))
+    res.setdefault("FishInfo", {"Id": 1, "Size": 100})
+    return reply(req, "FishingBiteStartCheat", res)
+
+
 @route("FishingBiteFishStaminaUpdate")
 def fishing_bite_stamina_update(req: Request) -> Response:
     r = _req("FishingBiteFishStaminaUpdate", req)

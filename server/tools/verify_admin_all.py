@@ -266,14 +266,44 @@ try:
           and st_ug == 200 and ug.get("ok") and st_up == 200 and up.get("ok"),
           "POST /admin/ops/unlocks/{account(直改+邮件),global,preset}")
 
-    # 4. 断开 SQLite & 重载 live_ops 验证持久化
+    # 4. GM 调试作弊端点 (/admin/cheats/*)
+    print("\n[4] GM 调试作弊 11 个端点 (/admin/cheats/*)")
+    st_cs, cs0 = jget("/admin/cheats/state")
+    check(st_cs == 200 and cs0.get("ok") and len((cs0.get("fishing") or {}).get("catalog") or []) > 0,
+          f"GET /admin/cheats/state (fish_catalog={len((cs0.get('fishing') or {}).get('catalog') or [])})")
+
+    st1, r1 = jpost("/admin/cheats/cafeteria_rewind", {"minutes": 120})
+    st2, r2 = jpost("/admin/cheats/cafeteria_spawn_reset", {})
+    st3, r3 = jpost("/admin/cheats/fishing_force", {"fish_id": 5, "persist": True})
+    st4, r4 = jpost("/admin/cheats/fishing_bite_now", {"fish_id": 5})
+    st5, r5 = jpost("/admin/cheats/life_build_complete", {})
+    st6, r6 = jpost("/admin/cheats/life_regen", {})
+    st7, r7 = jpost("/admin/cheats/evil_castle_ping", {"stage_index": 3})
+    st8, r8 = jpost("/admin/cheats/battle_end_test", {"pack_id": 1, "battle_result": 1})
+    st9, r9 = jpost("/admin/cheats/client_log", {"log_data": "verify_admin_all test log"})
+    st10, r10 = jpost("/admin/cheats/client_log_clear", {})
+    check(
+        st1 == 200 and r1.get("ok") and int(r1.get("NewRewardReceiptTime") or 0) < int((cs0.get("cafeteria") or {}).get("reward_receipt_time") or 0)
+        and st2 == 200 and r2.get("ok") and st3 == 200 and int(r3.get("forced_fish_id") or 0) == 5
+        and st4 == 200 and int((r4.get("FishInfo") or {}).get("Id") or 0) == 5
+        and st5 == 200 and r5.get("ok") and st6 == 200 and r6.get("ok")
+        and st7 == 200 and int(r7.get("Point") or 0) >= 1
+        and st8 == 200 and r8.get("ok") and int(r8.get("BattleResult") or 0) == 1
+        and st9 == 200 and r9.get("ok") and st10 == 200 and r10.get("ok"),
+        "全部 10 个 POST /admin/cheats/* 接口功能正常",
+    )
+
+    # 5. 断开 SQLite & 重载 live_ops 验证持久化
     store.reset_thread_conn()
     store.init_db(TMP_DB)
     live_ops.reload()
     _, cfg_after = jget("/admin/ops/config")
+    _, cs_after = jget("/admin/cheats/state")
     check(cfg_after["config"]["notices"]["mode"] == "custom"
-          and 1 in (cfg_after["config"]["passes"].get("active_ids") or []),
-          "重连 SQLite 与重载 live_ops.json 后全部配置持久化保留")
+          and 1 in (cfg_after["config"]["passes"].get("active_ids") or [])
+          and int((cs_after.get("fishing") or {}).get("forced_fish_id") or 0) == 5
+          and int(((cs_after.get("evil_castle") or {}).get("last_ping") or {}).get("StageIndex") or 0) == 3,
+          "重连 SQLite 与重载 live_ops.json 后全部配置及作弊状态持久化保留")
 finally:
     srv.shutdown()
     srv.server_close()

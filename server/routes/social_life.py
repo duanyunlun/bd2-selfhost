@@ -133,6 +133,18 @@ def cafeteria_spawn_reset(req: Request) -> Response:
     return reply(req, "CafeteriaSpawnReset", sl_dom.cafeteria_spawn_reset(account_id_of(req), connection_only=False))
 
 
+@route("CafeteriaRewardReceiptTimeUpdateUsingCheat")
+def cafeteria_cheat_rewind(req: Request) -> Response:
+    r = _req("CafeteriaRewardReceiptTimeUpdateUsingCheat", req)
+    res = sl_dom.cafeteria_cheat_rewind_time(account_id_of(req), int(r.get("MinuteToMinus") or 60))
+    return reply(req, "CafeteriaRewardReceiptTimeUpdateUsingCheat", res)
+
+
+@route("CafeteriaSpawnResetCheat")
+def cafeteria_cheat_spawn_reset(req: Request) -> Response:
+    return reply(req, "CafeteriaSpawnResetCheat", sl_dom.cafeteria_cheat_spawn_reset(account_id_of(req)))
+
+
 # ------------------------------------------------------------------ 约会（Dating）
 @route("DatingInfo")
 def dating_info(req: Request) -> Response:

@@ -173,6 +173,46 @@ def life_object_build_completed(account_id: int, place_info: dict) -> dict:
     return {"ObjectPlaceInfo": p}
 
 
+def life_cheat_build_complete(account_id: int) -> dict:
+    """调试作弊：将生活区所有区块内建筑立即设为建造完成状态。"""
+    completed = 0
+    with UnitOfWork(account_id):
+        st = _life_state(account_id)
+        places = st.get("places") or {}
+        for p in places.values():
+            if not isinstance(p, dict):
+                continue
+            for o in (p.get("Object") or []):
+                if isinstance(o, dict):
+                    o["Status"] = 2
+                    for tk in ("CompleteTime", "BuildEndTime", "EndTime"):
+                        if tk in o:
+                            o[tk] = 0
+                    completed += 1
+        repo.save_section(account_id, SEC_LIFE, st)
+    return {"completed_count": completed}
+
+
+def life_cheat_regen(account_id: int) -> dict:
+    """调试作弊：立即重置生活区全部采集点与生产建筑的再生冷却时间。"""
+    refreshed = 0
+    with UnitOfWork(account_id):
+        st = _life_state(account_id)
+        st["regen_at"] = _now_ms()
+        places = st.get("places") or {}
+        for p in places.values():
+            if not isinstance(p, dict):
+                continue
+            for o in (p.get("Object") or []):
+                if isinstance(o, dict):
+                    for ck in ("RegenTime", "NextRegenTime", "CooldownEndTime", "CoolTime"):
+                        if ck in o:
+                            o[ck] = 0
+                    refreshed += 1
+        repo.save_section(account_id, SEC_LIFE, st)
+    return {"regen_count": refreshed, "regen_at": st["regen_at"]}
+
+
 def life_object_position_save(account_id: int, move_infos: list[dict]) -> None:
     with UnitOfWork(account_id):
         st = _life_state(account_id)

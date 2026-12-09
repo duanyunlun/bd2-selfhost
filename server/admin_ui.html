@@ -182,6 +182,9 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
     </button>
 
     <div class="nav-group">调试</div>
+    <button class="nav-item" data-tab="cheats" onclick="switchTab('cheats')">
+      <span>GM 调试作弊</span><span class="nav-count">8</span>
+    </button>
     <button class="nav-item" data-tab="export" onclick="switchTab('export')">
       <span>快照导出</span><span class="nav-count">JSON</span>
     </button>
@@ -778,7 +781,104 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
       </div>
     </section>
 
-    <!-- 8. 快照导出 -->
+    <!-- 8. GM 调试作弊 -->
+    <section class="view" id="view-cheats">
+      <div class="bento">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">格鲁菲餐厅调试 (Cafeteria Cheat)</h2>
+            <button class="sm" onclick="loadCheats()">刷新状态</button>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-tile"><div class="lbl">当前领奖时间戳</div><div class="val" id="chCafTime">-</div></div>
+            <div class="stat-tile"><div class="lbl">已累计分钟 / NPC币</div><div class="val" id="chCafMins">-</div></div>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <label>倒扣分钟 <input type="number" id="chCafMinsInput" value="60" min="1" max="10080" style="width:90px"></label>
+            <button class="sm" onclick="document.getElementById('chCafMinsInput').value=60">+60分</button>
+            <button class="sm" onclick="document.getElementById('chCafMinsInput').value=360">+360分</button>
+            <button class="sm" onclick="document.getElementById('chCafMinsInput').value=1440">+1440分</button>
+          </div>
+          <div class="row" style="margin-top:auto">
+            <button class="primary" onclick="cheatCafRewind()">倒扣收益冷却</button>
+            <button onclick="cheatCafReset()">重置今日客人</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">钓鱼指定鱼种 (Fishing Cheat)</h2>
+            <span class="badge" id="chFishLockBadge">未锁定</span>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-tile"><div class="lbl">钓鱼等级 / 图鉴数</div><div class="val" id="chFishLv">-</div></div>
+            <div class="stat-tile"><div class="lbl">当前咬钩 (`active_bite`)</div><div class="val" id="chFishBite">-</div></div>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <label style="flex:1;min-width:0">鱼种 <select id="chFishSelect" style="flex:1;min-width:140px"></select></label>
+            <label><input type="checkbox" id="chFishPersist"> 持续锁定</label>
+          </div>
+          <div class="row" style="margin-top:auto">
+            <button class="primary" onclick="cheatFishForce(true)">锁定下一杆</button>
+            <button onclick="cheatFishBiteNow()">立即触发咬钩</button>
+            <button class="sm" onclick="cheatFishForce(false)">取消锁定</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">生活建造与采集 (Life Cheat)</h2>
+            <span class="badge" id="chLifeCnt">0 物件</span>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-tile"><div class="lbl">已解锁区块 / 物件</div><div class="val" id="chLifeStat">-</div></div>
+            <div class="stat-tile"><div class="lbl">上次刷新冷却时间</div><div class="val" id="chLifeRegen">-</div></div>
+          </div>
+          <p class="muted" style="margin:4px 0 8px">一键完成生活区建造倒计时并刷新采集点再生冷却。</p>
+          <div class="row" style="margin-top:auto">
+            <button class="primary" onclick="cheatAction('/admin/cheats/life_build_complete',{},'已一键完成生活建筑建造')">一键瞬间完工</button>
+            <button onclick="cheatAction('/admin/cheats/life_regen',{},'已刷新全部采集点冷却')">立即刷新采集点</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">战斗测试与恶魔城探针</h2>
+            <span class="badge" id="chEcPoint">Point: -</span>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <label>恶魔城关卡 <input type="number" id="chEcStage" value="1" min="1" style="width:72px"></label>
+            <button class="sm primary" onclick="cheatEcPing()">恶魔城探针 (EvilCastlePing)</button>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <label>卡带ID <input type="number" id="chBattlePack" value="1" min="1" style="width:70px"></label>
+            <label>结果 <select id="chBattleRes"><option value="1">胜利 (1)</option><option value="2">失败 (2)</option></select></label>
+            <button class="sm" onclick="cheatBattleTest()">模拟战斗结算</button>
+          </div>
+          <pre id="chActionResult" class="json-view muted" style="padding:6px;background:#131820;border:1px solid var(--bd);border-radius:6px;max-height:92px;overflow:auto">暂无调试返回</pre>
+        </div>
+
+        <div class="card span-2">
+          <div class="card-head">
+            <h2 class="card-title">客户端自定义日志 (ClientCustomLog)</h2>
+            <div class="row">
+              <input type="text" id="chLogInput" placeholder="输入自定义测试日志..." style="width:240px">
+              <button class="sm primary" onclick="cheatWriteLog()">写入日志</button>
+              <button class="sm" onclick="loadCheats()">刷新</button>
+              <button class="sm danger" onclick="cheatAction('/admin/cheats/client_log_clear',{},'已清空客户端自定义日志')">清空</button>
+            </div>
+          </div>
+          <div class="scroll-box">
+            <table>
+              <thead><tr><th>时间</th><th>Owner</th><th>来源</th><th>LogData</th></tr></thead>
+              <tbody id="chLogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. 快照导出 -->
     <section class="view" id="view-export">
       <div class="card" style="flex:1;min-height:0">
         <div class="card-head">
@@ -815,7 +915,7 @@ let UNLOCKS_DATA=null, UNLOCK_CAT_FILTER='all';
 let OPS_CFG={}, GACHA_CAT=[], EVENT_CAT=[], PASS_CAT=[], GACHA_STATE={}, SLOTS=[], SUMMARY={};
 let EVENT_TYPES=[], EVENT_DEFS=[], HUB_CAT=[];
 let EVENT_DEF_MAP=new Map(), EVENT_TYPE_MAP=new Map(), HUB_CAT_MAP=new Map(), GACHA_CAT_MAP=new Map();
-let STATE_SNAPSHOT=null, EXPORT_KEY='all';
+let STATE_SNAPSHOT=null, EXPORT_KEY='all', CHEATS_STATE=null;
 let GACHA_CAT_FILTER={ov:'all', gb:'all', gc:'all'};
 let ACTIVE_TAB = localStorage.getItem('bd2_admin_tab') || 'overview';
 let ACTIVE_EV_SUB = localStorage.getItem('bd2_admin_ev_sub') || 'schedule';
@@ -854,6 +954,7 @@ function switchTab(tab){
   localStorage.setItem('bd2_admin_tab', tab);
   document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.id==='view-'+tab));
+  if(tab==='cheats' && !CHEATS_STATE) loadCheats();
   if(tab==='export' && !STATE_SNAPSHOT) loadState();
 }
 
@@ -1964,13 +2065,94 @@ async function refreshMailCostumeState(){
   await ensureMailCatLoaded(ACTIVE_MAIL_CAT, ACTIVE_MAIL_CAT==='costume');
   renderMailCatalog();
 }
+async function loadCheats(){
+  const r=await jget('/admin/cheats/state');
+  if(r.ok!==false){CHEATS_STATE=r; renderCheats();}
+}
+function renderCheats(){
+  const s=CHEATS_STATE||{};
+  const caf=s.cafeteria||{};
+  document.getElementById('chCafTime').textContent=fmtTime(caf.reward_receipt_time);
+  document.getElementById('chCafMins').textContent=`${caf.accumulated_minutes??0} 分 / ${caf.daily_npc_currency??0}`;
+
+  const fish=s.fishing||{};
+  const fid=Number(fish.forced_fish_id||0);
+  const badge=document.getElementById('chFishLockBadge');
+  badge.textContent=fid>0?`锁定 #${fid}${fish.forced_fish_persist?' (持续)':''}`:'未锁定';
+  badge.className='badge '+(fid>0?'warn':'');
+  document.getElementById('chFishLv').textContent=`Lv.${fish.level||1} / ${fish.collection_count||0} 种`;
+  const ab=fish.active_bite;
+  document.getElementById('chFishBite').textContent=ab?`#${ab.Id} (Size ${ab.Size})`:'无';
+  const sel=document.getElementById('chFishSelect');
+  if(sel && !sel.options.length && Array.isArray(fish.catalog)){
+    sel.innerHTML=fish.catalog.map(f=>`<option value="${f.Id}">#${f.Id} ${escHtml(f.PrefabName)} (Lv.${f.Grade}, ${f.MinSize}-${f.MaxSize})</option>`).join('');
+  }
+  if(fid>0 && sel) sel.value=String(fid);
+  document.getElementById('chFishPersist').checked=!!fish.forced_fish_persist;
+
+  const life=s.life||{};
+  document.getElementById('chLifeCnt').textContent=`${life.placed_object_count||0} 物件`;
+  document.getElementById('chLifeStat').textContent=`${life.chunk_count||0} 区块 / ${life.placed_object_count||0} 物件`;
+  document.getElementById('chLifeRegen').textContent=life.regen_at?fmtTime(life.regen_at):'未触发';
+
+  const ec=s.evil_castle||{};
+  const lp=ec.last_ping;
+  document.getElementById('chEcPoint').textContent=lp?`关#${lp.StageIndex} · ${lp.Point}pt`:'Point: -';
+
+  const logs=s.client_logs||[];
+  const tb=document.getElementById('chLogBody');
+  tb.innerHTML=logs.length?logs.map(l=>`<tr><td>${escHtml(fmtTime(l.ts))}</td><td class="num">${escHtml(l.owner_index)}</td><td><span class="badge">${escHtml(l.source||'client')}</span></td><td>${escHtml(l.log_data)}</td></tr>`).join('')
+    :'<tr><td colspan="4" class="muted" style="text-align:center;padding:12px">暂无 ClientCustomLog 记录</td></tr>';
+}
+async function cheatAction(u,b,okMsg){
+  const r=await jpost(u,b);
+  if(r.state){CHEATS_STATE=r.state; renderCheats();}
+  else await loadCheats();
+  const out=Object.assign({},r); delete out.state;
+  const el=document.getElementById('chActionResult');
+  if(el) el.textContent=JSON.stringify(out,null,2);
+  toast(r.ok!==false?(okMsg||'执行成功'):(r.error||'执行失败'), r.ok===false);
+  await loadSummary();
+}
+function cheatCafRewind(){
+  const m=Number(document.getElementById('chCafMinsInput').value||60);
+  cheatAction('/admin/cheats/cafeteria_rewind',{minutes:m},`已倒扣餐厅领奖时间 ${m} 分钟`);
+}
+function cheatCafReset(){
+  cheatAction('/admin/cheats/cafeteria_spawn_reset',{},'已刷新餐厅当日缘分/常客');
+}
+function cheatFishForce(enable){
+  const fid=enable?Number(document.getElementById('chFishSelect').value||1):0;
+  const persist=enable&&document.getElementById('chFishPersist').checked;
+  cheatAction('/admin/cheats/fishing_force',{fish_id:fid,persist},enable?`已锁定下一杆鱼种 #${fid}`:'已取消鱼种锁定');
+}
+function cheatFishBiteNow(){
+  const fid=Number(document.getElementById('chFishSelect').value||1);
+  cheatAction('/admin/cheats/fishing_bite_now',{fish_id:fid},`已触发鱼种 #${fid} 咬钩`);
+}
+function cheatEcPing(){
+  const s=Number(document.getElementById('chEcStage').value||1);
+  cheatAction('/admin/cheats/evil_castle_ping',{stage_index:s},`EvilCastlePing 关卡#${s} 完成`);
+}
+function cheatBattleTest(){
+  const p=Number(document.getElementById('chBattlePack').value||1);
+  const r=Number(document.getElementById('chBattleRes').value||1);
+  cheatAction('/admin/cheats/battle_end_test',{pack_id:p,battle_result:r},`BattleEndTest (Pack=${p}) 执行完成`);
+}
+function cheatWriteLog(){
+  const inp=document.getElementById('chLogInput');
+  const txt=(inp.value||'').trim()||'Admin Test Log';
+  inp.value='';
+  cheatAction('/admin/cheats/client_log',{log_data:txt},'已写入自定义测试日志');
+}
+
 async function refreshActiveAccount(){
-  await Promise.all([loadSlots(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks()]);
+  await Promise.all([loadSlots(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks(),loadCheats()]);
   if(ACTIVE_TAB==='export' || STATE_SNAPSHOT) await loadState();
 }
 async function refreshAll(){
   delete MAIL_CAT_CACHE.costume;
-  await Promise.all([loadSlots(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks()]);
+  await Promise.all([loadSlots(),loadSummary(),refreshMailCostumeState(),loadOps(),loadUnlocks(),loadCheats()]);
   if(ACTIVE_TAB==='export') await loadState();
   toast('已刷新全部控制台数据');
 }
@@ -1980,7 +2162,7 @@ switchEventSub(ACTIVE_EV_SUB);
 renderMailCart();
 loadOpsCatalogs().then(async ()=>{
   await loadMailMeta();
-  await Promise.all([loadSlots(),loadSummary(),ensureMailCatLoaded(ACTIVE_MAIL_CAT,true),loadOps(),loadUnlocks()]);
+  await Promise.all([loadSlots(),loadSummary(),ensureMailCatLoaded(ACTIVE_MAIL_CAT,true),loadOps(),loadUnlocks(),loadCheats()]);
   renderMailCatalog();
 });
 </script>

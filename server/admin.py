@@ -23,10 +23,15 @@ import live_ops
 import projectors
 from config import config
 from domain import account as account_dom
+from domain import cheats as cheats_dom
 from domain import economy as economy_dom
+from domain import endgame as eg_dom
 from domain import gacha as gacha_dom
 from domain import mail_shop as mail_dom
+from domain import side_fishing_ib as fish_dom
+from domain import side_life as life_dom
 from domain import slots as slots_dom
+from domain import social_life as sl_dom
 from domain import world_quest as world_dom
 from state.player import player
 from store.repos import account_repo, economy_repo, mail_mission_repo, roster_repo, world_repo
@@ -205,6 +210,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "catalog": gamedata.pass_catalog()})
         if p == "/admin/ops/unlocks":
             return self._json({"ok": True, **economy_dom.get_content_open_status(_active_id())})
+        if p == "/admin/cheats/state":
+            return self._json({"ok": True, **cheats_dom.get_cheat_state(_active_id())})
         return self._json({"error": "not found"}, 404)
 
     def do_POST(self):
@@ -324,6 +331,37 @@ class Handler(BaseHTTPRequestHandler):
                 days=max(1, int(b.get("days") or 365)),
             )
             return self._json({"ok": True, **res})
+        # GM 调试作弊 POST 接口
+        if p == "/admin/cheats/cafeteria_rewind":
+            res = sl_dom.cafeteria_cheat_rewind_time(aid, int(b.get("minutes") or 60))
+            return self._json({"ok": True, **res, "state": cheats_dom.get_cheat_state(aid)})
+        if p == "/admin/cheats/cafeteria_spawn_reset":
+            res = sl_dom.cafeteria_cheat_spawn_reset(aid)
+            return self._json({"ok": True, **res, "state": cheats_dom.get_cheat_state(aid)})
+        if p == "/admin/cheats/fishing_force":
+            res = fish_dom.fishing_cheat_set_next_fish(aid, int(b.get("fish_id") or 0), bool(b.get("persist", False)))
+            return self._json({"ok": True, **res, "state": cheats_dom.get_cheat_state(aid)})
+        if p == "/admin/cheats/fishing_bite_now":
+            res = fish_dom.fishing_bite_start_cheat(aid, int(b.get("fish_id") or 0))
+            return self._json({"ok": True, **res, "state": cheats_dom.get_cheat_state(aid)})
+        if p == "/admin/cheats/life_build_complete":
+            res = life_dom.life_cheat_build_complete(aid)
+            return self._json({"ok": True, **res, "state": cheats_dom.get_cheat_state(aid)})
+        if p == "/admin/cheats/life_regen":
+            res = life_dom.life_cheat_regen(aid)
+            return self._json({"ok": True, **res, "state": cheats_dom.get_cheat_state(aid)})
+        if p == "/admin/cheats/evil_castle_ping":
+            res = eg_dom.evil_castle_ping(aid, int(b.get("stage_index") or 1))
+            return self._json({"ok": True, **res, "state": cheats_dom.get_cheat_state(aid)})
+        if p == "/admin/cheats/battle_end_test":
+            res = cheats_dom.admin_battle_end_test(aid, int(b.get("pack_id") or 1), int(b.get("battle_result") or 1))
+            return self._json({"ok": True, **res, "state": cheats_dom.get_cheat_state(aid)})
+        if p == "/admin/cheats/client_log":
+            entry = cheats_dom.record_client_custom_log(aid, str(b.get("log_data") or ""), source="admin")
+            return self._json({"ok": True, "entry": entry, "state": cheats_dom.get_cheat_state(aid)})
+        if p == "/admin/cheats/client_log_clear":
+            cheats_dom.clear_client_custom_logs()
+            return self._json({"ok": True, "state": cheats_dom.get_cheat_state(aid)})
         return self._json({"error": "not found"}, 404)
 
     def _reset_save(self, body: dict):

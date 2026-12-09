@@ -3,7 +3,7 @@
     "cs_files_scanned": 5372,
     "total_endpoints": 699,
     "referenced_endpoints": 661,
-    "implemented_endpoints": 660,
+    "implemented_endpoints": 668,
     "non_null_submsg_hazards": 194,
     "crud_pair_endpoints": 46,
     "by_category": {
@@ -832,7 +832,7 @@
       ]
     },
     "BattleEndTest": {
-      "implemented": false,
+      "implemented": true,
       "subsystem": "Battle/Combat",
       "category": "reward_action",
       "has_request_schema": true,
@@ -2249,7 +2249,7 @@
       ]
     },
     "CafeteriaRewardReceiptTimeUpdateUsingCheat": {
-      "implemented": false,
+      "implemented": true,
       "subsystem": "Economy/Shop/Gacha/Mail/Mission",
       "category": "stateful_action",
       "has_request_schema": true,
@@ -2323,7 +2323,7 @@
       ]
     },
     "CafeteriaSpawnResetCheat": {
-      "implemented": false,
+      "implemented": true,
       "subsystem": "Life/MyRoom/Square/Fishing/Dating",
       "category": "stateful_action",
       "has_request_schema": true,
@@ -3678,7 +3678,7 @@
       ]
     },
     "ClientCustomLog": {
-      "implemented": false,
+      "implemented": true,
       "subsystem": "Other/System",
       "category": "pure_ack",
       "has_request_schema": true,
@@ -7630,7 +7630,7 @@
       ]
     },
     "EvilCastlePing": {
-      "implemented": false,
+      "implemented": true,
       "subsystem": "Battle/Combat",
       "category": "stateful_action",
       "has_request_schema": true,
@@ -9878,7 +9878,7 @@
       ]
     },
     "FishingBiteStartCheat": {
-      "implemented": false,
+      "implemented": true,
       "subsystem": "Life/MyRoom/Square/Fishing/Dating",
       "category": "stateful_action",
       "has_request_schema": true,
@@ -15070,7 +15070,7 @@
       ]
     },
     "LifeCheatBuildComplete": {
-      "implemented": false,
+      "implemented": true,
       "subsystem": "Life/MyRoom/Square/Fishing/Dating",
       "category": "pure_ack",
       "has_request_schema": true,
@@ -15118,7 +15118,7 @@
       "client_recv_files": []
     },
     "LifeCheatRegen": {
-      "implemented": false,
+      "implemented": true,
       "subsystem": "Life/MyRoom/Square/Fishing/Dating",
       "category": "pure_ack",
       "has_request_schema": true,

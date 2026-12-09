@@ -231,6 +231,18 @@ def life_shop_sell(req: Request) -> Response:
     return reply(req, "LifeShopSell", res)
 
 
+@route("LifeCheatBuildComplete")
+def life_cheat_build_complete(req: Request) -> Response:
+    life_dom.life_cheat_build_complete(account_id_of(req))
+    return reply(req, "LifeCheatBuildComplete", {})
+
+
+@route("LifeCheatRegen")
+def life_cheat_regen(req: Request) -> Response:
+    life_dom.life_cheat_regen(account_id_of(req))
+    return reply(req, "LifeCheatRegen", {})
+
+
 # ------------------------------------------------------------------ 生活动作 (12)
 @route("LifeActionInfo")
 def life_action_info(req: Request) -> Response:

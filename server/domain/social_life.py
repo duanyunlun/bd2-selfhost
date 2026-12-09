@@ -294,6 +294,28 @@ def cafeteria_spawn_reset(account_id: int, *, connection_only: bool = False) -> 
         }
 
 
+def cafeteria_cheat_rewind_time(account_id: int, minutes: int = 60) -> dict:
+    """调试作弊：将格鲁菲餐厅上次领奖时间倒扣指定分钟数以提前累积挂机收益。"""
+    mins = max(1, min(10080, int(minutes or 60)))
+    with UnitOfWork(account_id):
+        st = _caf_state(account_id)
+        cur = int(st.get("reward_receipt_time") or _now_ms())
+        new_ts = max(0, cur - mins * 60_000)
+        st["reward_receipt_time"] = new_ts
+        repo.save_section(account_id, SEC_CAFETERIA, st)
+        return {"NewRewardReceiptTime": new_ts}
+
+
+def cafeteria_cheat_spawn_reset(account_id: int) -> dict:
+    """调试作弊：强制刷新当日餐厅缘分与常客来访状态并清零当日已领记录。"""
+    with UnitOfWork(account_id):
+        st = _caf_state(account_id)
+        st["rewarded_daily_regular"] = []
+        st["daily_npc_currency"] = 0
+        repo.save_section(account_id, SEC_CAFETERIA, st)
+    return cafeteria_spawn_reset(account_id, connection_only=False)
+
+
 # ------------------------------------------------------------------ 约会（Dating）
 def _dating_state(account_id: int) -> dict:
     st = _load_dict(account_id, SEC_DATING)

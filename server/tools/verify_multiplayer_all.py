@@ -508,6 +508,14 @@ def main() -> int:
             ("RoomChatPenaltyInfo", {}),
             ("MiniGameRelayServerInfo", {}),
             ("MiniGameDefenseMatching", {"EventScheduleId": 1, "MatchingType": 1}),
+            ("CafeteriaRewardReceiptTimeUpdateUsingCheat", {"MinuteToMinus": 30}),
+            ("CafeteriaSpawnResetCheat", {}),
+            ("FishingBiteStartCheat", {"FishId": 3}),
+            ("LifeCheatBuildComplete", {}),
+            ("LifeCheatRegen", {}),
+            ("EvilCastlePing", {"StageIndex": 2}),
+            ("BattleEndTest", {"PackId": 1, "BattleResult": 1}),
+            ("ClientCustomLog", {"LogData": "verify_multiplayer_all ping"}),
         ):
             er, rp = alice.call(ep, payload)
             check(er == 0, f"HTTP {ep} err={er}")

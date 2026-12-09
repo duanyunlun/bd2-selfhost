@@ -42,6 +42,19 @@ def _ec_state(account_id: int) -> dict:
     return st
 
 
+def evil_castle_ping(account_id: int, stage_index: int = 1) -> dict:
+    """调试/探活探针：记录恶魔城当前关卡心跳时间戳并返回当前累积积分。"""
+    sid = max(1, int(stage_index or 1))
+    with UnitOfWork(account_id):
+        st = _ec_state(account_id)
+        stages = st.setdefault("stages", {})
+        cur = dict(stages.get(str(sid)) or {})
+        pt = int(cur.get("Point") or sum(int((v or {}).get("Point") or 0) for v in stages.values()) or (sid * 1000))
+        st["last_ping"] = {"StageIndex": sid, "Point": pt, "At": _now_ms()}
+        repo.save_section(account_id, SEC_EVIL_CASTLE, st)
+    return {"Point": pt}
+
+
 def evil_castle_info(account_id: int, pack_id: int = 3003) -> dict:
     _ = int(pack_id or 3003)
     st = _ec_state(account_id)

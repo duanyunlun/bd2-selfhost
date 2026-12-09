@@ -348,6 +348,14 @@ def minigame_defense_matching(req: Request) -> Response:
     return reply(req, "MiniGameDefenseMatching", {})
 
 
+@route("ClientCustomLog")
+def client_custom_log(req: Request) -> Response:
+    from domain import cheats as cheats_dom
+    r = _req("ClientCustomLog", req)
+    cheats_dom.record_client_custom_log(account_id_of(req), str(r.get("LogData") or ""), source="client")
+    return reply(req, "ClientCustomLog", {})
+
+
 @route("FishingMultiRoomInfo")
 def fishing_multi_room_info(req: Request) -> Response:
     return reply(req, "FishingMultiRoomInfo", mp_dom.fishing_multi_room_info())

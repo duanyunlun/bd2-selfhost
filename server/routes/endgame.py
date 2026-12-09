@@ -82,6 +82,12 @@ def evil_castle_reward_info(req: Request) -> Response:
     return reply(req, "EvilCastleRewardInfo", res)
 
 
+@route("EvilCastlePing")
+def evil_castle_ping(req: Request) -> Response:
+    r = _req("EvilCastlePing", req)
+    return reply(req, "EvilCastlePing", eg_dom.evil_castle_ping(account_id_of(req), int(r.get("StageIndex") or 1)))
+
+
 # ------------------------------------------------------------------ EvilCastleRogueLike（救赎之塔）
 @route("EvilCastleRogueLikeInfo")
 def rl_info(req: Request) -> Response:

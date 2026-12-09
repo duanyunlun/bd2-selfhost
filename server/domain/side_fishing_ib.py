@@ -171,8 +171,44 @@ def fishing_bait_use(account_id: int, use_item: dict | None) -> None:
                 pass
 
 
+def _pick_fish_by_id(fish_id: int) -> dict:
+    fid = int(fish_id or 0)
+    if fid <= 0:
+        return _pick_fish()
+    for r in gamedata.fishing_fish_rows():
+        if int(r.get("Id") or 0) == fid:
+            hi = max(1, int(r.get("MaxSize") or 100))
+            return {"Id": fid, "Size": hi, "Stamina": 100, "Exp": int(r.get("Exp") or 30)}
+    return {"Id": fid, "Size": 100, "Stamina": 100, "Exp": 30}
+
+
 def fishing_bite_start(account_id: int) -> dict:
-    fish = _pick_fish()
+    with UnitOfWork(account_id):
+        st = _fish_state(account_id)
+        forced_id = int(st.get("forced_fish_id") or 0)
+        fish = _pick_fish_by_id(forced_id) if forced_id > 0 else _pick_fish()
+        if forced_id > 0 and not bool(st.get("forced_fish_persist", False)):
+            st["forced_fish_id"] = 0
+        st["active_bite"] = fish
+        repo.save_section(account_id, SEC_FISHING, st)
+    return {"FishInfo": {"Id": fish["Id"], "Size": fish["Size"]}}
+
+
+def fishing_cheat_set_next_fish(account_id: int, fish_id: int = 0, persist: bool = False) -> dict:
+    """调试作弊：锁定下一次钓鱼咬钩的鱼种（fish_id<=0 时取消锁定）。"""
+    fid = max(0, int(fish_id or 0))
+    keep = bool(persist) and fid > 0
+    with UnitOfWork(account_id):
+        st = _fish_state(account_id)
+        st["forced_fish_id"] = fid
+        st["forced_fish_persist"] = keep
+        repo.save_section(account_id, SEC_FISHING, st)
+    return {"forced_fish_id": fid, "forced_fish_persist": keep}
+
+
+def fishing_bite_start_cheat(account_id: int, fish_id: int = 0) -> dict:
+    """调试作弊：立即触发指定鱼种的咬钩状态。"""
+    fish = _pick_fish_by_id(fish_id)
     with UnitOfWork(account_id):
         st = _fish_state(account_id)
         st["active_bite"] = fish
