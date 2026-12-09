@@ -61,10 +61,12 @@ namespace BD2Launcher
         public string RootDir;
         public string PsExe;
         public string GameDir;
+        public string CacheDir;
         public string PythonExe;
         public string Mode;
         public bool AllReady;
         public bool GameDirOk;
+        public bool CacheDirOk;
         public bool OrigBackupExists;
         public bool PythonOk;
         public string PythonVersion;
@@ -124,9 +126,10 @@ namespace BD2Launcher
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
         }
 
-        public static void LoadLocalConfig(string rootDir, out string gameDir, out string pythonExe, out bool skipSync)
+        public static void LoadLocalConfig(string rootDir, out string gameDir, out string cacheDir, out string pythonExe, out bool skipSync)
         {
             gameDir = "";
+            cacheDir = "";
             pythonExe = "";
             skipSync = false;
             string cfgPath = Path.Combine(rootDir, "launcher", "config.json");
@@ -137,19 +140,21 @@ namespace BD2Launcher
                 Dictionary<string, object> d = JsonSer.DeserializeObject(raw) as Dictionary<string, object>;
                 if (d == null) return;
                 if (d.ContainsKey("game_dir") && d["game_dir"] != null) gameDir = Convert.ToString(d["game_dir"]);
+                if (d.ContainsKey("cache_dir") && d["cache_dir"] != null) cacheDir = Convert.ToString(d["cache_dir"]);
                 if (d.ContainsKey("python_exe") && d["python_exe"] != null) pythonExe = Convert.ToString(d["python_exe"]);
                 if (d.ContainsKey("skip_hotfix_sync") && d["skip_hotfix_sync"] != null) skipSync = Convert.ToBoolean(d["skip_hotfix_sync"]);
             }
             catch { }
         }
 
-        public static void SaveLocalConfig(string rootDir, string gameDir, string pythonExe, bool skipSync)
+        public static void SaveLocalConfig(string rootDir, string gameDir, string cacheDir, string pythonExe, bool skipSync)
         {
             string dir = Path.Combine(rootDir, "launcher");
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
             string cfgPath = Path.Combine(dir, "config.json");
             Dictionary<string, object> d = new Dictionary<string, object>();
             d["game_dir"] = gameDir ?? "";
+            d["cache_dir"] = cacheDir ?? "";
             d["python_exe"] = pythonExe ?? "";
             d["skip_hotfix_sync"] = skipSync;
             string json = JsonSer.Serialize(d);
@@ -335,11 +340,12 @@ namespace BD2Launcher
             LauncherEnv env = new LauncherEnv();
             env.RootDir = rootDir;
             env.PsExe = psExe;
-            string cfgGd, cfgPy;
+            string cfgGd, cfgCd, cfgPy;
             bool skipSync;
-            LoadLocalConfig(rootDir, out cfgGd, out cfgPy, out skipSync);
+            LoadLocalConfig(rootDir, out cfgGd, out cfgCd, out cfgPy, out skipSync);
             env.SkipHotfixSync = skipSync;
             env.GameDir = cfgGd;
+            env.CacheDir = cfgCd;
             env.PythonExe = cfgPy;
 
             string setupScript = Path.Combine(rootDir, "launcher", "setup_env.ps1");
@@ -347,6 +353,7 @@ namespace BD2Launcher
             {
                 string extraArgs = "-Action check";
                 if (!string.IsNullOrEmpty(cfgGd)) extraArgs += string.Format(" -GameDir \"{0}\"", cfgGd);
+                if (!string.IsNullOrEmpty(cfgCd)) extraArgs += string.Format(" -CacheDir \"{0}\"", cfgCd);
                 if (!string.IsNullOrEmpty(cfgPy)) extraArgs += string.Format(" -PythonExe \"{0}\"", cfgPy);
 
                 string stdout, stderr;
@@ -369,6 +376,12 @@ namespace BD2Launcher
                                 env.GameDir = Convert.ToString(gd["path"]);
                                 env.GameDirOk = Convert.ToBoolean(gd["ok"]);
                                 env.OrigBackupExists = gd.ContainsKey("orig_backup_exists") && Convert.ToBoolean(gd["orig_backup_exists"]);
+                            }
+                            Dictionary<string, object> cd = d.ContainsKey("cache_dir") ? d["cache_dir"] as Dictionary<string, object> : null;
+                            if (cd != null)
+                            {
+                                env.CacheDir = Convert.ToString(cd["path"]);
+                                env.CacheDirOk = Convert.ToBoolean(cd["ok"]);
                             }
                             Dictionary<string, object> py = d.ContainsKey("python") ? d["python"] as Dictionary<string, object> : null;
                             if (py != null)
@@ -424,6 +437,7 @@ namespace BD2Launcher
         private readonly Action _onRefreshParent;
 
         private TextBox _txtGameDir;
+        private TextBox _txtCacheDir;
         private TextBox _txtPython;
         private CheckBox _chkSync;
         private StackPanel _checksPanel;
@@ -438,10 +452,10 @@ namespace BD2Launcher
             _appendLog = appendLog;
             _onRefreshParent = onRefreshParent;
 
-            Title = "环境自检与路径设置";
+            Title = "路径设置与环境自检";
             Owner = owner;
-            Width = 650;
-            Height = 560;
+            Width = 670;
+            Height = 640;
             ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             Background = Palette.BgWindow;
@@ -463,9 +477,9 @@ namespace BD2Launcher
 
             // Header
             StackPanel head = new StackPanel();
-            head.Margin = new Thickness(0, 0, 0, 14);
-            TextBlock h1 = new TextBlock { Text = "环境自检与目录配置", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = Palette.TextMain };
-            TextBlock h2 = new TextBlock { Text = "朋友首次运行只需要点「一键初始化 / 修复环境」，其余会自动检测。", FontSize = 12, Foreground = Palette.TextMuted, Margin = new Thickness(0, 4, 0, 0) };
+            head.Margin = new Thickness(0, 0, 0, 12);
+            TextBlock h1 = new TextBlock { Text = "BD2 路径配置与环境自检", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = Palette.TextMain };
+            TextBlock h2 = new TextBlock { Text = "安装路径与缓存路径默认支持全盘自动检索（留空即自动识别）；如目录特殊也可在此手动指定。", FontSize = 12, Foreground = Palette.TextMuted, Margin = new Thickness(0, 4, 0, 0) };
             head.Children.Add(h1);
             head.Children.Add(h2);
             Grid.SetRow(head, 0);
@@ -478,22 +492,23 @@ namespace BD2Launcher
             pathCard.BorderThickness = new Thickness(1);
             pathCard.CornerRadius = new CornerRadius(10);
             pathCard.Padding = new Thickness(14);
-            pathCard.Margin = new Thickness(0, 0, 0, 14);
+            pathCard.Margin = new Thickness(0, 0, 0, 12);
 
             StackPanel pathStack = new StackPanel();
-            pathStack.Children.Add(MakeFieldLabel("游戏安装目录（含 BrownDust II.exe）"));
+            pathStack.Children.Add(MakeFieldLabel("BD2 游戏安装路径（含 BrownDust II.exe，留空自动全盘检索）"));
             Grid gRow = new Grid();
             gRow.Margin = new Thickness(0, 4, 0, 10);
             gRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             gRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             _txtGameDir = MakeTextBox(env != null ? env.GameDir : "");
+            AutomationProperties.SetAutomationId(_txtGameDir, "TxtGameDir");
             Button btnBrowseGame = MakeSmallBtn("浏览...", Palette.SlateBtn);
             btnBrowseGame.Margin = new Thickness(8, 0, 0, 0);
             btnBrowseGame.Click += delegate
             {
                 using (System.Windows.Forms.FolderBrowserDialog dlg = new System.Windows.Forms.FolderBrowserDialog())
                 {
-                    dlg.Description = "选择包含 BrownDust II.exe 的游戏目录";
+                    dlg.Description = "选择包含 BrownDust II.exe 的游戏安装目录";
                     if (Directory.Exists(_txtGameDir.Text)) dlg.SelectedPath = _txtGameDir.Text;
                     if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
                     {
@@ -507,7 +522,34 @@ namespace BD2Launcher
             gRow.Children.Add(btnBrowseGame);
             pathStack.Children.Add(gRow);
 
-            pathStack.Children.Add(MakeFieldLabel("Python 3.10+ 运行时（留空自动查找）"));
+            pathStack.Children.Add(MakeFieldLabel("BD2 官服缓存路径（如 D:\\Gamfs_BrownDust II，留空自动全盘检索）"));
+            Grid cRow = new Grid();
+            cRow.Margin = new Thickness(0, 4, 0, 10);
+            cRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            cRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _txtCacheDir = MakeTextBox(env != null ? env.CacheDir : "");
+            AutomationProperties.SetAutomationId(_txtCacheDir, "TxtCacheDir");
+            Button btnBrowseCache = MakeSmallBtn("浏览...", Palette.SlateBtn);
+            btnBrowseCache.Margin = new Thickness(8, 0, 0, 0);
+            btnBrowseCache.Click += delegate
+            {
+                using (System.Windows.Forms.FolderBrowserDialog dlg = new System.Windows.Forms.FolderBrowserDialog())
+                {
+                    dlg.Description = "选择 BD2 官服资源缓存目录（通常名为 Gamfs_BrownDust II）";
+                    if (Directory.Exists(_txtCacheDir.Text)) dlg.SelectedPath = _txtCacheDir.Text;
+                    if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                    {
+                        _txtCacheDir.Text = dlg.SelectedPath;
+                    }
+                }
+            };
+            Grid.SetColumn(_txtCacheDir, 0);
+            Grid.SetColumn(btnBrowseCache, 1);
+            cRow.Children.Add(_txtCacheDir);
+            cRow.Children.Add(btnBrowseCache);
+            pathStack.Children.Add(cRow);
+
+            pathStack.Children.Add(MakeFieldLabel("Python 3.10+ 运行时（内置便携环境已自动识别，留空即可）"));
             Grid pRow = new Grid();
             pRow.Margin = new Thickness(0, 4, 0, 10);
             pRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -564,6 +606,10 @@ namespace BD2Launcher
             _lblStatus = new TextBlock { Text = "", Foreground = Palette.TextMuted, VerticalAlignment = VerticalAlignment.Center, FontSize = 12, TextWrapping = TextWrapping.Wrap };
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal };
 
+            Button btnAutoDetect = MakeSmallBtn("自动检索路径", Palette.SlateBtn);
+            btnAutoDetect.Margin = new Thickness(0, 0, 8, 0);
+            btnAutoDetect.Click += delegate { AutoDetectPathsAsync(); };
+
             Button btnRecheck = MakeSmallBtn("重新检测", Palette.SlateBtn);
             btnRecheck.Margin = new Thickness(0, 0, 8, 0);
             btnRecheck.Click += delegate { SaveAndRecheck(); };
@@ -581,6 +627,7 @@ namespace BD2Launcher
                 Close();
             };
 
+            btns.Children.Add(btnAutoDetect);
             btns.Children.Add(btnRecheck);
             btns.Children.Add(_btnInit);
             btns.Children.Add(_btnSave);
@@ -597,8 +644,31 @@ namespace BD2Launcher
         private void SaveConfigOnly()
         {
             bool skipSync = _chkSync.IsChecked != true;
-            Backend.SaveLocalConfig(_rootDir, _txtGameDir.Text.Trim(), _txtPython.Text.Trim(), skipSync);
+            Backend.SaveLocalConfig(_rootDir, _txtGameDir.Text.Trim(), _txtCacheDir.Text.Trim(), _txtPython.Text.Trim(), skipSync);
             if (_onRefreshParent != null) _onRefreshParent();
+        }
+
+        private void AutoDetectPathsAsync()
+        {
+            _txtGameDir.Text = "";
+            _txtCacheDir.Text = "";
+            bool skipSync = _chkSync.IsChecked != true;
+            Backend.SaveLocalConfig(_rootDir, "", "", _txtPython.Text.Trim(), skipSync);
+            _lblStatus.Text = "正在全盘检索游戏与缓存目录...";
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (!string.IsNullOrEmpty(fresh.GameDir)) _txtGameDir.Text = fresh.GameDir;
+                    if (!string.IsNullOrEmpty(fresh.CacheDir)) _txtCacheDir.Text = fresh.CacheDir;
+                    RenderChecks(fresh);
+                    _lblStatus.Text = (fresh.GameDirOk && fresh.CacheDirOk)
+                        ? "已自动检索到游戏与缓存路径。"
+                        : (fresh.GameDirOk ? "已检索到游戏路径，缓存目录尚未生成（启动官服更新后生成）。" : "未自动检索到目录，请手动点击「浏览...」指定。");
+                    if (_onRefreshParent != null) _onRefreshParent();
+                }));
+            });
         }
 
         private void SaveAndRecheck()
@@ -625,11 +695,13 @@ namespace BD2Launcher
             _lblStatus.Text = "正在初始化环境（如弹出 UAC 提示请点允许）...";
 
             string gd = _txtGameDir.Text.Trim();
+            string cd = _txtCacheDir.Text.Trim();
             string py = _txtPython.Text.Trim();
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string setupScript = Path.Combine(_rootDir, "launcher", "setup_env.ps1");
                 string args = string.Format("-Action init -GameDir \"{0}\"", gd);
+                if (!string.IsNullOrEmpty(cd)) args += string.Format(" -CacheDir \"{0}\"", cd);
                 if (!string.IsNullOrEmpty(py)) args += string.Format(" -PythonExe \"{0}\"", py);
 
                 int code = Backend.RunPsStreaming(_psExe, setupScript, args, _rootDir, delegate(string line)
@@ -642,6 +714,8 @@ namespace BD2Launcher
                 {
                     _btnInit.IsEnabled = true;
                     _btnSave.IsEnabled = true;
+                    if (!string.IsNullOrEmpty(fresh.GameDir)) _txtGameDir.Text = fresh.GameDir;
+                    if (!string.IsNullOrEmpty(fresh.CacheDir)) _txtCacheDir.Text = fresh.CacheDir;
                     RenderChecks(fresh);
                     if (code == 0 && fresh.AllReady)
                     {
@@ -665,11 +739,12 @@ namespace BD2Launcher
             _checksPanel.Children.Clear();
             if (env == null) return;
             AddCheckRow("1. 游戏客户端目录", env.GameDirOk, env.GameDirOk ? env.GameDir : "未找到 BrownDust II.exe");
-            AddCheckRow("2. Python 运行时", env.PythonOk, env.PythonOk ? ("Python " + env.PythonVersion + " (" + Path.GetFileName(env.PythonExe) + ")") : "未找到 Python 3.10+");
-            AddCheckRow("3. 本地 HTTPS 证书", env.CertOk, env.CertOk ? "已加入受信任的根证书" : "尚未导入（点击一键初始化自动安装）");
-            AddCheckRow("4. 双模式存档隔离", env.StateJunctionOk, env.StateJunctionOk ? ("已映射 -> " + env.StateTarget) : "尚未隔离 LocalLow 数据目录");
-            AddCheckRow("5. 游戏目录完整性权限", env.IntegrityOk, "当前级别：" + (string.IsNullOrEmpty(env.IntegrityLevel) ? "未知" : env.IntegrityLevel) + (env.IntegrityOk ? "（正常）" : "（需设为 Medium）"));
-            AddCheckRow("6. hosts 文件纯净度", env.HostsOk, env.HostsOk ? "干净（不劫持官服域名）" : "检测到 bd2.pmang.cloud 本地重定向残留");
+            AddCheckRow("2. 官服资源缓存目录", env.CacheDirOk, env.CacheDirOk ? env.CacheDir : ("尚未检测到（" + (string.IsNullOrEmpty(env.CacheDir) ? "自动识别失败时可手动浏览指定" : env.CacheDir) + "）"));
+            AddCheckRow("3. Python 运行时", env.PythonOk, env.PythonOk ? ("Python " + env.PythonVersion + " (" + Path.GetFileName(env.PythonExe) + ")") : "未找到 Python 3.10+");
+            AddCheckRow("4. 本地 HTTPS 证书", env.CertOk, env.CertOk ? "已加入受信任的根证书" : "尚未导入（点击一键初始化自动安装）");
+            AddCheckRow("5. 双模式存档隔离", env.StateJunctionOk, env.StateJunctionOk ? ("已映射 -> " + env.StateTarget) : "尚未隔离 LocalLow 数据目录");
+            AddCheckRow("6. 游戏目录完整性权限", env.IntegrityOk, "当前级别：" + (string.IsNullOrEmpty(env.IntegrityLevel) ? "未知" : env.IntegrityLevel) + (env.IntegrityOk ? "（正常）" : "（需设为 Medium）"));
+            AddCheckRow("7. hosts 文件纯净度", env.HostsOk, env.HostsOk ? "干净（不劫持官服域名）" : "检测到 bd2.pmang.cloud 本地重定向残留");
         }
 
         private void AddCheckRow(string label, bool ok, string detail)
@@ -937,7 +1012,7 @@ namespace BD2Launcher
             _btnSrvStop = MakeToolBtn("BtnStopServer", "停止服务端", new Thickness(0, 0, 8, 0));
             _btnSrvStop.Click += delegate { OnStopServer(); };
 
-            _btnSettings = MakeToolBtn("BtnSettings", "环境自检与设置", new Thickness(0, 0, 8, 0));
+            _btnSettings = MakeToolBtn("BtnSettings", "路径与环境设置", new Thickness(0, 0, 8, 0));
             _btnSettings.Click += delegate { OnOpenSettings(); };
 
             _btnShortcut = MakeToolBtn("BtnShortcut", "创建桌面快捷方式", new Thickness(0, 0, 8, 0));
@@ -1320,9 +1395,10 @@ namespace BD2Launcher
                     string picked = (dlg.SelectedPath ?? "").Trim();
                     if (!string.IsNullOrEmpty(picked) && File.Exists(Path.Combine(picked, "BrownDust II.exe")))
                     {
-                        string py = (_env != null && _env.PythonExe != null) ? _env.PythonExe : "";
-                        bool skip = (_env != null) && _env.SkipHotfixSync;
-                        Backend.SaveLocalConfig(_rootDir, picked, py, skip);
+                        string oldGd, oldCd, oldPy;
+                        bool oldSkip;
+                        Backend.LoadLocalConfig(_rootDir, out oldGd, out oldCd, out oldPy, out oldSkip);
+                        Backend.SaveLocalConfig(_rootDir, picked, oldCd, oldPy, oldSkip);
                         if (_env != null)
                         {
                             _env.GameDir = picked;
@@ -1414,6 +1490,7 @@ namespace BD2Launcher
                     AppendLog("=== 首次使用：执行一键环境初始化 ===");
                     string setupScript = Path.Combine(_rootDir, "launcher", "setup_env.ps1");
                     string initArgs = string.Format("-Action init -GameDir \"{0}\"", _env.GameDir);
+                    if (!string.IsNullOrEmpty(_env.CacheDir)) initArgs += string.Format(" -CacheDir \"{0}\"", _env.CacheDir);
                     if (!string.IsNullOrEmpty(_env.PythonExe)) initArgs += string.Format(" -PythonExe \"{0}\"", _env.PythonExe);
                     int initCode = Backend.RunPsStreaming(_psExe, setupScript, initArgs, _rootDir, delegate(string l) { AppendLog(l); });
                     LauncherEnv postInit = Backend.QueryEnv(_rootDir, _psExe);

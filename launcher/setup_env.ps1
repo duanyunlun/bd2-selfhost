@@ -6,6 +6,7 @@ param(
   [ValidateSet('check', 'init')]
   [string]$Action = 'check',
   [string]$GameDir = '',
+  [string]$CacheDir = '',
   [string]$PythonExe = '',
   [string]$UserProfile = ''
 )
@@ -17,6 +18,7 @@ $RootDir = Split-Path -Parent $PSScriptRoot
 $ActualProfile = if ($UserProfile) { $UserProfile } else { $env:USERPROFILE }
 $PsExe     = Get-BD2PsExe
 $GameDir   = Get-BD2GameDir -Explicit $GameDir
+$CacheDir  = Get-BD2CacheDir -Explicit $CacheDir -GameDir $GameDir
 $PythonExe = Get-BD2PythonExe -Explicit $PythonExe
 $CertPem   = Join-Path $RootDir 'server\cert\server.pem'
 $LlGame    = Join-Path $ActualProfile 'AppData\LocalLow\Gamfs\BrownDust II'
@@ -113,6 +115,10 @@ function Get-EnvironmentReport {
       dll_hash = $dllHash
       orig_backup_exists = (Test-Path $OrigBak)
     }
+    cache_dir = [pscustomobject]@{
+      path = $CacheDir
+      ok = (Test-BD2CacheDirValid $CacheDir)
+    }
     python = [pscustomobject]@{
       path = $PythonExe
       ok = $pyOk
@@ -171,6 +177,7 @@ $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 if ($needAdmin -and -not $isAdmin) {
   Write-Host '需要管理员权限完成环境初始化（安装本地证书 / 调整目录完整性），正在提权...'
   $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Action', 'init', '-GameDir', "`"$GameDir`"", '-UserProfile', "`"$ActualProfile`"")
+  if ($CacheDir) { $argv += @('-CacheDir', "`"$CacheDir`"") }
   if ($PythonExe) { $argv += @('-PythonExe', "`"$PythonExe`"") }
   $proc = Start-Process -FilePath $PsExe -Verb RunAs -ArgumentList $argv -WorkingDirectory $RootDir -Wait -PassThru
   if ($proc.ExitCode -ne 0) {
@@ -250,6 +257,6 @@ if (-not $rep.hosts.ok) {
 }
 
 # 6) 持久化用户配置（如果未保存过）
-Save-BD2LauncherConfig -Patch @{ game_dir = $GameDir; python_exe = $PythonExe } | Out-Null
+Save-BD2LauncherConfig -Patch @{ game_dir = $GameDir; cache_dir = $CacheDir; python_exe = $PythonExe } | Out-Null
 Write-Host ''
 Write-Host '环境初始化全部完成！'

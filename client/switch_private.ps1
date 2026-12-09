@@ -68,6 +68,8 @@ if (-not $SkipSync) {
       $prevEA = $ErrorActionPreference
       $ErrorActionPreference = 'Continue'
       $env:BD2_GAME_DIR = $GameDir
+      $CacheDir = Get-BD2CacheDir -GameDir $GameDir
+      if ($CacheDir) { $env:BD2_CACHE_DIR = $CacheDir }
       & $pySync $syncScript --restart-server 2>&1 | ForEach-Object { "  $_" }
       $syncExit = $LASTEXITCODE
       $ErrorActionPreference = $prevEA

@@ -15,6 +15,7 @@ function Get-BD2Root {
 function Get-BD2LauncherConfig {
   $cfg = @{
     game_dir = ''
+    cache_dir = ''
     python_exe = ''
     skip_hotfix_sync = $false
   }
@@ -22,6 +23,7 @@ function Get-BD2LauncherConfig {
     try {
       $raw = Get-Content $Script:BD2LauncherConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
       if ($raw.PSObject.Properties['game_dir'] -and $raw.game_dir) { $cfg.game_dir = [string]$raw.game_dir }
+      if ($raw.PSObject.Properties['cache_dir'] -and $raw.cache_dir) { $cfg.cache_dir = [string]$raw.cache_dir }
       if ($raw.PSObject.Properties['python_exe'] -and $raw.python_exe) { $cfg.python_exe = [string]$raw.python_exe }
       if ($raw.PSObject.Properties['skip_hotfix_sync']) { $cfg.skip_hotfix_sync = [bool]$raw.skip_hotfix_sync }
     } catch { }
@@ -140,6 +142,56 @@ function Find-BD2GameDir {
 function Get-BD2GameDir {
   param([string]$Explicit = '')
   return (Find-BD2GameDir -Explicit $Explicit)
+}
+
+function Test-BD2CacheDirValid {
+  param([string]$Path)
+  if (-not $Path) { return $false }
+  return (Test-Path -LiteralPath $Path -PathType Container)
+}
+
+function Find-BD2CacheDir {
+  param(
+    [string]$Explicit = '',
+    [string]$GameDir = ''
+  )
+  if (Test-BD2CacheDirValid $Explicit) { return $Explicit }
+  if ($env:BD2_CACHE_DIR -and (Test-BD2CacheDirValid $env:BD2_CACHE_DIR)) { return $env:BD2_CACHE_DIR }
+
+  $cfg = Get-BD2LauncherConfig
+  if (Test-BD2CacheDirValid $cfg.cache_dir) { return $cfg.cache_dir }
+
+  if (-not $GameDir) { $GameDir = Find-BD2GameDir }
+  $gameDrive = ''
+  if ($GameDir -match '^([A-Za-z]:)') {
+    $gameDrive = $Matches[1] + '\'
+    $candGameDrive = Join-Path $gameDrive 'Gamfs_BrownDust II'
+    if (Test-BD2CacheDirValid $candGameDrive) { return $candGameDrive }
+  }
+
+  $drives = @([System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady })
+  if ($drives.Count -eq 0) {
+    $drives = @('C:\', 'D:\', 'E:\', 'F:\', 'G:\') | Where-Object { Test-Path $_ } | ForEach-Object { [pscustomobject]@{ Name = $_ } }
+  }
+  foreach ($drv in $drives) {
+    $cand = Join-Path $drv.Name 'Gamfs_BrownDust II'
+    if (Test-BD2CacheDirValid $cand) { return $cand }
+  }
+
+  $llUnity = Join-Path $env:USERPROFILE 'AppData\LocalLow\Unity\Gamfs_BrownDust II'
+  if (Test-BD2CacheDirValid $llUnity) { return $llUnity }
+
+  if ($cfg.cache_dir) { return $cfg.cache_dir }
+  if ($gameDrive) { return (Join-Path $gameDrive 'Gamfs_BrownDust II') }
+  return 'D:\Gamfs_BrownDust II'
+}
+
+function Get-BD2CacheDir {
+  param(
+    [string]$Explicit = '',
+    [string]$GameDir = ''
+  )
+  return (Find-BD2CacheDir -Explicit $Explicit -GameDir $GameDir)
 }
 
 function Get-BD2PythonExe {

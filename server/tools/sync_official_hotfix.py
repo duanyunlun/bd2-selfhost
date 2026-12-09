@@ -102,16 +102,37 @@ def _resolve_cdn_root() -> str:
 
 
 def _find_official_bundle_cache(game_dir: str) -> str:
+    env_cache = (os.environ.get("BD2_CACHE_DIR") or "").strip()
+    if env_cache and os.path.isdir(env_cache):
+        return env_cache
+    cfg_path = os.path.join(ROOT_DIR, "launcher", "config.json")
+    if os.path.isfile(cfg_path):
+        try:
+            with open(cfg_path, encoding="utf-8") as f:
+                cd = str((json.load(f) or {}).get("cache_dir") or "").strip()
+            if cd and os.path.isdir(cd):
+                return cd
+        except Exception:
+            pass
     drv = os.path.splitdrive(game_dir)[0]
     if drv:
         cand = os.path.join(drv + os.sep, "Gamfs_BrownDust II")
         if os.path.isdir(cand):
             return cand
-    for letter in ("D", "C", "E", "F", "G"):
-        cand = f"{letter}:\\Gamfs_BrownDust II"
+    import string
+    for letter in string.ascii_uppercase:
+        if letter in ("A", "B"):
+            continue
+        root = f"{letter}:\\"
+        if not os.path.isdir(root):
+            continue
+        cand = os.path.join(root, "Gamfs_BrownDust II")
         if os.path.isdir(cand):
             return cand
-    return r"D:\Gamfs_BrownDust II"
+    ll_unity = os.path.join(os.path.expanduser("~"), "AppData", "LocalLow", "Unity", "Gamfs_BrownDust II")
+    if os.path.isdir(ll_unity):
+        return ll_unity
+    return os.path.join(drv + os.sep, "Gamfs_BrownDust II") if drv else r"D:\Gamfs_BrownDust II"
 
 
 GAME_DIR = _resolve_game_dir()
