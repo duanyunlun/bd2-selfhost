@@ -808,6 +808,41 @@ def equip_rank_score(rank_group_id: int, ranks: list[int]) -> int:
     return total
 
 
+def default_private_option(equip_id: int) -> dict:
+    """Resolve an equip's PrivateUniqueOptionGroupId into PrivateOption {GroupId, Id}."""
+    row = equip_row(int(equip_id or 0)) or {}
+    pg = row.get("PrivateUniqueOptionGroupId") or []
+    if pg:
+        opt = roll_equip_option(int(pg[0] or 0))
+        if isinstance(opt, dict) and int(opt.get("GroupId") or 0) > 0 and int(opt.get("Id") or 0) > 0:
+            return {"GroupId": int(opt["GroupId"]), "Id": int(opt["Id"])}
+    return {"GroupId": 0, "Id": 0}
+
+
+def ensure_equip_base(base: dict | None, equip_id: int = 0) -> dict:
+    """Normalize EquipBaseInfo and guarantee a non-None PrivateOption dict."""
+    out = dict(base or {})
+    eid = int(out.get("Id") or equip_id or 0)
+    out["Id"] = eid
+    out["Level"] = int(out.get("Level") or 0)
+    out["MainOption"] = list(out.get("MainOption") or [])
+    out["SubOption"] = list(out.get("SubOption") or [])
+    out["Rank"] = list(out.get("Rank") or [0, 0, 0])
+    priv = out.get("PrivateOption")
+    row = equip_row(eid) or {}
+    has_pg = bool(row.get("PrivateUniqueOptionGroupId"))
+    if not isinstance(priv, dict) or (
+        has_pg and (int(priv.get("GroupId") or 0) <= 0 or int(priv.get("Id") or 0) <= 0)
+    ):
+        out["PrivateOption"] = default_private_option(eid)
+    else:
+        out["PrivateOption"] = {
+            "GroupId": int(priv.get("GroupId") or 0),
+            "Id": int(priv.get("Id") or 0),
+        }
+    return out
+
+
 def build_new_equip_base(equip_id: int) -> dict:
     row = equip_row(equip_id) or {}
     mains: list[dict] = []
@@ -820,6 +855,7 @@ def build_new_equip_base(equip_id: int) -> dict:
         "Level": 0,
         "MainOption": mains,
         "SubOption": [],
+        "PrivateOption": default_private_option(int(equip_id)),
         "Rank": [0, 0, 0],
     }
 

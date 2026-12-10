@@ -100,6 +100,7 @@ def update_pack_clear_count(account_id: int, pack_id: int, quest_id: int) -> Non
             """INSERT INTO pack_state(account_id, pack_id, is_buy, clear_quest_count, updated_at)
             VALUES(?,?,1,?,?)
             ON CONFLICT(account_id, pack_id) DO UPDATE SET
+                is_buy=1,
                 clear_quest_count=MAX(pack_state.clear_quest_count, excluded.clear_quest_count),
                 updated_at=excluded.updated_at""",
             (int(account_id), int(pack_id), int(quest_id), _now()),

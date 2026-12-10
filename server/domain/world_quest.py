@@ -88,6 +88,10 @@ def _ensure_pack(account_id: int, pack_id: int) -> dict:
             "position_json": starter.blank_position(0),
             "position_saved": False,
         })
+    elif not row.get("is_buy") and pack_id in REQUIRED_PACKS:
+        row = dict(row)
+        row["is_buy"] = True
+        row = world_repo.upsert_pack(account_id, pack_id, row)
     active = world_repo.list_active_quests(account_id, pack_id)
     cleared = world_repo.list_cleared_quest_ids(account_id, pack_id)
     if not active and not cleared:

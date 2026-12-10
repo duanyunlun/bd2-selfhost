@@ -105,6 +105,9 @@ def encode(msg_name: str, data: dict | None) -> bytes:
         if data:
             raise KeyError(f"schema 中无此消息类型: {msg_name}")
         return b""
+    if msg_name == "EquipBaseInfo" and isinstance(data, dict) and not isinstance(data.get("PrivateOption"), dict):
+        data = dict(data)
+        data["PrivateOption"] = {}
     out = bytearray()
     for num_s, f in spec["fields"].items():
         key = f["name"]

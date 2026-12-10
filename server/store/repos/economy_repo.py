@@ -7,6 +7,7 @@ import time
 
 from store import get_conn
 from store.uow import tx
+import gamedata
 
 
 def _now() -> int:
@@ -292,6 +293,7 @@ def _row_to_equip(r) -> dict:
         base = dict(base)
         base.setdefault("Id", int(r["equip_id"] or 0))
         base.setdefault("Level", int(r["level"] or 0))
+    base = gamedata.ensure_equip_base(base, int(r["equip_id"] or 0))
     d = {
         "InvenIndex": int(r["inven_index"]),
         "UseChar": int(r["use_char_inven"] or 0),

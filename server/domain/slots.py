@@ -230,7 +230,7 @@ def seed_fresh_slot(account_id: int, owner_index: int | None = None, user_id: st
 
         for pid in (21, 1):
             world_repo.upsert_pack(aid, pid, {
-                "is_buy": False,
+                "is_buy": True,
                 "clear_quest_count": 0,
                 "is_complete": False,
                 "quest_level": 0,

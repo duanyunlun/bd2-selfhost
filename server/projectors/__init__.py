@@ -205,6 +205,7 @@ def project_equip_info(account_id: int) -> dict:
         eq_copy = dict(eq)
         base = dict(eq_copy.get("BaseInfo") or {})
         eid = int(base.get("Id") or 0)
+        base = gamedata.ensure_equip_base(base, eid)
         erow = gamedata.equip_row(eid) or {}
         base["Rank"] = gamedata.normalize_equip_ranks(
             base.get("Rank") or [0, 0, 0],
@@ -299,6 +300,10 @@ def project_pack_info(account_id: int) -> dict:
     for need in world_dom.REQUIRED_PACKS:
         if need not in by_pid:
             by_pid[need] = world_repo.upsert_pack(account_id, need, {"is_buy": True, "clear_quest_count": 0})
+        elif not by_pid[need].get("is_buy"):
+            p_upd = dict(by_pid[need])
+            p_upd["is_buy"] = True
+            by_pid[need] = world_repo.upsert_pack(account_id, need, p_upd)
     unlock_all = world_dom.unlock_all_enabled()
     out: list[dict] = []
     for pid in sorted(by_pid):
@@ -307,7 +312,7 @@ def project_pack_info(account_id: int) -> dict:
             "Id": pid,
             "ClearQuestCount": world_dom.UNLOCK_COUNT if unlock_all else int(p.get("clear_quest_count") or 0),
         }
-        if unlock_all or p.get("is_buy"):
+        if unlock_all or p.get("is_buy") or pid in world_dom.REQUIRED_PACKS or int(p.get("clear_quest_count") or 0) > 0:
             row["IsBuy"] = True
         if p.get("is_complete"):
             row["IsPackComplete"] = True
