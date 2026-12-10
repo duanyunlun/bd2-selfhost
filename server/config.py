@@ -90,6 +90,12 @@ DEFAULTS = {
         "dir": "logs",
         "record_bodies": True,
     },
+    "update_check": {
+        "enabled": True,
+        "repo": "duanyunlun/bd2-selfhost",
+        "cache_ttl_seconds": 1800,
+        "timeout_seconds": 3.0,
+    },
 }
 
 

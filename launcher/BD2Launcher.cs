@@ -270,6 +270,163 @@ namespace BD2Launcher
             }
         }
 
+        public sealed class UpdateCheckResult
+        {
+            public bool HasUpdate;
+            public string CurrentVersion = "";
+            public string LatestVersion = "";
+            public string Title = "";
+            public string Url = "https://github.com/duanyunlun/bd2-selfhost/releases";
+        }
+
+        public static string ReadLocalVersion(string rootDir)
+        {
+            try
+            {
+                string vp = Path.Combine(rootDir, "VERSION");
+                if (File.Exists(vp))
+                {
+                    string v = (File.ReadAllText(vp, Encoding.UTF8) ?? "").Trim().TrimStart('v', 'V');
+                    if (v.Length > 0) return v;
+                }
+            }
+            catch { }
+            return "1.1.7";
+        }
+
+        public static int CompareSemVer(string a, string b)
+        {
+            int[] pa = ParseSemVer(a);
+            int[] pb = ParseSemVer(b);
+            int n = Math.Max(pa.Length, pb.Length);
+            for (int i = 0; i < n; i++)
+            {
+                int va = i < pa.Length ? pa[i] : 0;
+                int vb = i < pb.Length ? pb[i] : 0;
+                if (va != vb) return va < vb ? -1 : 1;
+            }
+            return 0;
+        }
+
+        private static int[] ParseSemVer(string s)
+        {
+            string raw = (s ?? "").Trim().TrimStart('v', 'V');
+            if (raw.Length == 0) return new int[0];
+            int dash = raw.IndexOfAny(new char[] { '-', '+' });
+            if (dash >= 0) raw = raw.Substring(0, dash);
+            string[] parts = raw.Split('.');
+            List<int> nums = new List<int>(parts.Length);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string p = parts[i].Trim();
+                int end = 0;
+                while (end < p.Length && char.IsDigit(p[end])) end++;
+                if (end == 0) break;
+                int val;
+                if (int.TryParse(p.Substring(0, end), out val)) nums.Add(val);
+            }
+            return nums.ToArray();
+        }
+
+        public static UpdateCheckResult CheckUpdateInfo(string rootDir)
+        {
+            string current = ReadLocalVersion(rootDir);
+            UpdateCheckResult res = new UpdateCheckResult { CurrentVersion = current };
+
+            // 1) Prefer local server cached check when Admin portal (8899) is already listening
+            if (IsPortOpen("127.0.0.1", 8899, 250))
+            {
+                try
+                {
+                    HttpWebRequest lreq = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:8899/auth/update_check");
+                    lreq.Timeout = 1800;
+                    lreq.ReadWriteTimeout = 1800;
+                    using (HttpWebResponse lresp = (HttpWebResponse)lreq.GetResponse())
+                    using (Stream lst = lresp.GetResponseStream())
+                    using (StreamReader lsr = new StreamReader(lst, Encoding.UTF8))
+                    {
+                        Dictionary<string, object> d = JsonSer.DeserializeObject(lsr.ReadToEnd()) as Dictionary<string, object>;
+                        if (d != null)
+                        {
+                            bool enabled = !d.ContainsKey("enabled") || Convert.ToBoolean(d["enabled"]);
+                            if (!enabled) return res;
+                            string lat = d.ContainsKey("latest_version") ? Convert.ToString(d["latest_version"]) : "";
+                            string relUrl = d.ContainsKey("release_url") ? Convert.ToString(d["release_url"]) : "";
+                            string title = d.ContainsKey("release_title") ? Convert.ToString(d["release_title"]) : "";
+                            if (d.ContainsKey("checked") && Convert.ToBoolean(d["checked"]) && !string.IsNullOrEmpty(lat))
+                            {
+                                res.LatestVersion = lat.TrimStart('v', 'V');
+                                res.Title = title ?? "";
+                                if (!string.IsNullOrEmpty(relUrl)) res.Url = relUrl;
+                                res.HasUpdate = d.ContainsKey("has_update")
+                                    ? Convert.ToBoolean(d["has_update"])
+                                    : CompareSemVer(res.LatestVersion, current) > 0;
+                                return res;
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            // 2) Fallback: direct GitHub latest API -> web redirect check
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/duanyunlun/bd2-selfhost/releases/latest");
+                req.Timeout = 3500;
+                req.ReadWriteTimeout = 3500;
+                req.UserAgent = "BD2SelfHost/" + current;
+                req.Accept = "application/vnd.github+json";
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream st = resp.GetResponseStream())
+                using (StreamReader sr = new StreamReader(st, Encoding.UTF8))
+                {
+                    Dictionary<string, object> d = JsonSer.DeserializeObject(sr.ReadToEnd()) as Dictionary<string, object>;
+                    string tag = d != null && d.ContainsKey("tag_name") ? Convert.ToString(d["tag_name"]) : "";
+                    if (!string.IsNullOrEmpty(tag))
+                    {
+                        res.LatestVersion = tag.TrimStart('v', 'V');
+                        res.Title = d.ContainsKey("name") ? Convert.ToString(d["name"]) : tag;
+                        string hu = d.ContainsKey("html_url") ? Convert.ToString(d["html_url"]) : "";
+                        if (!string.IsNullOrEmpty(hu)) res.Url = hu;
+                        res.HasUpdate = CompareSemVer(res.LatestVersion, current) > 0;
+                        return res;
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                HttpWebRequest wreq = (HttpWebRequest)WebRequest.Create("https://github.com/duanyunlun/bd2-selfhost/releases/latest");
+                wreq.AllowAutoRedirect = false;
+                wreq.Timeout = 3500;
+                wreq.ReadWriteTimeout = 3500;
+                wreq.UserAgent = "BD2SelfHost/" + current;
+                using (HttpWebResponse wresp = (HttpWebResponse)wreq.GetResponse())
+                {
+                    string loc = wresp.Headers["Location"] ?? "";
+                    int idx = loc.IndexOf("/releases/tag/", StringComparison.OrdinalIgnoreCase);
+                    if (idx >= 0)
+                    {
+                        string tag = loc.Substring(idx + "/releases/tag/".Length).Trim();
+                        int q = tag.IndexOfAny(new char[] { '?', '#' });
+                        if (q >= 0) tag = tag.Substring(0, q);
+                        if (tag.Length > 0)
+                        {
+                            res.LatestVersion = tag.TrimStart('v', 'V');
+                            res.Title = tag;
+                            res.Url = "https://github.com/duanyunlun/bd2-selfhost/releases/tag/" + tag;
+                            res.HasUpdate = CompareSemVer(res.LatestVersion, current) > 0;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return res;
+        }
+
         private static string EscapeWinArgv(string s)
         {
             StringBuilder sb = new StringBuilder("\"");
@@ -921,10 +1078,13 @@ namespace BD2Launcher
     {
         private readonly string _rootDir;
         private readonly string _psExe;
+        private readonly string _localVersion;
         private LauncherEnv _env;
         private bool _busy;
         private bool _logOpen;
         private bool _refreshInFlight;
+        private bool _updateChecked;
+        private string _updateDownloadUrl = "https://github.com/duanyunlun/bd2-selfhost/releases";
 
         private TextBlock _pillMode;
         private Border _pillModeWrap;
@@ -934,6 +1094,8 @@ namespace BD2Launcher
         private Border _pillGameWrap;
         private TextBlock _lblSummary;
         private Border _summaryWrap;
+        private Border _updateBar;
+        private TextBlock _lblUpdateText;
 
         private Button _btnPrivate;
         private Button _btnOfficial;
@@ -955,6 +1117,7 @@ namespace BD2Launcher
         {
             _rootDir = Backend.ResolveRootDir();
             _psExe = Backend.ResolvePsExe();
+            _localVersion = Backend.ReadLocalVersion(_rootDir);
 
             Title = "棕色尘埃2 · 单机自建服启动器";
             Width = 820;
@@ -977,8 +1140,9 @@ namespace BD2Launcher
 
             Loaded += delegate
             {
-                AppendLog("启动器已就绪 · 根目录: " + _rootDir + " · PS: " + _psExe);
+                AppendLog("启动器已就绪 (v" + _localVersion + ") · 根目录: " + _rootDir + " · PS: " + _psExe);
                 RefreshStatusAsync();
+                CheckUpdateAsync();
                 _pollTimer = new DispatcherTimer();
                 _pollTimer.Interval = TimeSpan.FromSeconds(3.0);
                 _pollTimer.Tick += delegate
@@ -1010,7 +1174,7 @@ namespace BD2Launcher
             };
             TextBlock sub = new TextBlock
             {
-                Text = "官服 / 单机自建服一键无损切换 · 存档完全隔离",
+                Text = "官服 / 单机自建服一键无损切换 · 存档完全隔离 · v" + _localVersion,
                 FontSize = 12,
                 Foreground = Palette.TextMuted,
                 Margin = new Thickness(0, 3, 0, 0)
@@ -1152,6 +1316,63 @@ namespace BD2Launcher
             statusRow.Children.Add(_lblStatus);
             statusRow.Children.Add(_progBar);
             outer.Children.Add(statusRow);
+
+            // 5a. Update Notification Banner (hidden until a newer GitHub Release is detected)
+            _updateBar = new Border();
+            _updateBar.Background = new SolidColorBrush(Color.FromRgb(14, 38, 36));
+            _updateBar.BorderBrush = Palette.Emerald;
+            _updateBar.BorderThickness = new Thickness(1);
+            _updateBar.CornerRadius = new CornerRadius(8);
+            _updateBar.Padding = new Thickness(10, 6, 10, 6);
+            _updateBar.Margin = new Thickness(0, 8, 0, 0);
+            _updateBar.Visibility = Visibility.Collapsed;
+
+            Grid updGrid = new Grid();
+            updGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            updGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            updGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            _lblUpdateText = new TextBlock
+            {
+                Text = "",
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromRgb(167, 243, 208)),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+
+            Button btnUpdGo = new Button
+            {
+                Content = "前往下载更新",
+                Background = Palette.EmeraldDark,
+                Foreground = Palette.TextMain,
+                BorderBrush = Palette.Emerald,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(10, 3, 10, 3),
+                FontSize = 11.5,
+                Cursor = Cursors.Hand,
+                Margin = new Thickness(10, 0, 6, 0)
+            };
+            btnUpdGo.Click += delegate
+            {
+                try { Process.Start(_updateDownloadUrl); }
+                catch { }
+            };
+
+            Button btnUpdDismiss = MakeToolBtn("BtnDismissUpdate", "忽略", new Thickness(0));
+            btnUpdDismiss.Padding = new Thickness(8, 3, 8, 3);
+            btnUpdDismiss.FontSize = 11.5;
+            btnUpdDismiss.Click += delegate { _updateBar.Visibility = Visibility.Collapsed; };
+
+            Grid.SetColumn(_lblUpdateText, 0);
+            Grid.SetColumn(btnUpdGo, 1);
+            Grid.SetColumn(btnUpdDismiss, 2);
+            updGrid.Children.Add(_lblUpdateText);
+            updGrid.Children.Add(btnUpdGo);
+            updGrid.Children.Add(btnUpdDismiss);
+            _updateBar.Child = updGrid;
+            outer.Children.Add(_updateBar);
 
             // 5b. Non-commercial Anti-Resale Notice Bar
             Border noticeBar = new Border();
@@ -1417,6 +1638,39 @@ namespace BD2Launcher
                 _progBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
                 _progBar.IsIndeterminate = busy;
             }));
+        }
+
+        private void CheckUpdateAsync()
+        {
+            if (_updateChecked) return;
+            _updateChecked = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Backend.UpdateCheckResult res = null;
+                try { res = Backend.CheckUpdateInfo(_rootDir); }
+                catch { }
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (res != null && res.HasUpdate && !string.IsNullOrEmpty(res.LatestVersion))
+                    {
+                        _updateDownloadUrl = string.IsNullOrEmpty(res.Url)
+                            ? "https://github.com/duanyunlun/bd2-selfhost/releases"
+                            : res.Url;
+                        string titlePart = string.IsNullOrEmpty(res.Title) ? "" : (" · " + res.Title);
+                        _lblUpdateText.Text = string.Format(
+                            "发现自建服新版本 v{0}（当前 v{1}）{2}",
+                            res.LatestVersion,
+                            res.CurrentVersion,
+                            titlePart);
+                        _updateBar.Visibility = Visibility.Visible;
+                        AppendLog("[版本检测] 发现新版本 v" + res.LatestVersion + " -> " + _updateDownloadUrl);
+                    }
+                    else if (res != null && !string.IsNullOrEmpty(res.LatestVersion))
+                    {
+                        AppendLog("[版本检测] 当前已是最新版本 v" + res.CurrentVersion + " (GitHub: v" + res.LatestVersion + ")");
+                    }
+                }));
+            });
         }
 
         private void RefreshStatusAsync()

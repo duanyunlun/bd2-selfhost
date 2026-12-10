@@ -178,6 +178,12 @@ try:
     check(st_adm == 200 and radm.get("ok") and (radm.get("user") or {}).get("role") == "admin",
           "管理员 admin 登录成功并获取最高权限")
 
+    st_uc, r_uc = jget("/auth/update_check")
+    check(
+        st_uc == 200 and r_uc.get("ok") and "current_version" in r_uc and "has_update" in r_uc and "release_url" in r_uc,
+        f"GET /auth/update_check 正常返回 (cur={r_uc.get('current_version')}, has_update={r_uc.get('has_update')})",
+    )
+
     # 1. GET 接口全覆盖 (15 路由)
     print("\n[1] 全部 15 个 GET 接口")
     for p in ("/", "/admin", "/admin/"):

@@ -47,6 +47,12 @@ namespace BD2AuthBridge
         private const string StrStaleToken = "\u4e0a\u6b21\u767b\u5f55\u4ee4\u724c\u5df2\u5931\u6548\uff0c\u8bf7\u91cd\u65b0\u767b\u5f55\u6216\u6ce8\u518c";
         private const string StrNetErr = "\u8fde\u63a5\u8ba4\u8bc1\u670d\u52a1\u5931\u8d25\uff0c\u8bf7\u786e\u8ba4\u672c\u5730\u670d\u52a1\u7aef\u5df2\u542f\u52a8";
         private const string StrAntiResale = "\u514d\u8d39\u5f00\u6e90\u4e25\u7981\u5012\u5356 \u00b7 \u5982\u4ed8\u8d39\u8d2d\u5f97\u8bf7\u7acb\u5373\u9000\u6b3e \u00b7 github.com/duanyunlun/bd2-selfhost";
+        private const string StrUpdateTitle = "\u53d1\u73b0\u81ea\u5efa\u670d\u65b0\u7248\u672c";
+        private const string StrUpdateOkBtn = "\u524d\u5f80\u66f4\u65b0";
+        private const string StrUpdateCancelBtn = "\u6682\u4e0d\u66f4\u65b0";
+        private const string StrUpdateCur = "\u5f53\u524d\u7248\u672c: ";
+        private const string StrUpdateNew = "\u6700\u65b0\u7248\u672c: ";
+        private const string StrUpdateHint = "\u70b9\u51fb\u300c\u524d\u5f80\u66f4\u65b0\u300d\u5c06\u5728\u6d4f\u89c8\u5668\u6253\u5f00 GitHub \u4e0b\u8f7d\u9875\uff0c\u53d6\u6d88\u53ef\u7ee7\u7eed\u6e38\u73a9\u3002";
 
         internal static ManualLogSource Log;
         private static MethodInfo _sendMaintenanceMethod;
@@ -56,12 +62,30 @@ namespace BD2AuthBridge
         private static bool _loginPanelOpen;
         private static bool _authBusy;
 
+        private static bool _updateCheckStarted;
+        private static bool _updateCheckDone;
+        private static bool _updateHasNew;
+        private static bool _updatePromptShown;
+        private static bool _updatePopupOpen;
+        private static string _updateCurrentVer = "";
+        private static string _updateLatestVer = "";
+        private static string _updateReleaseTitle = "";
+        private static string _updateSummary = "";
+        private static string _updateUrl = "https://github.com/duanyunlun/bd2-selfhost/releases";
+
+        private static MethodInfo _nativePopupMethod;
+        private static Type _nativePopupType;
+        private static Type _nativePopupStyleEnum;
+        private static bool _nativePopupSearched;
+
         private static string _activeToken = "";
         private static string _activeUsername = "";
         private static string _lastLoggedPrefix = "";
 
         private static Coroutine _validateCoroutine;
         private static Coroutine _submitCoroutine;
+        private static Coroutine _updateCheckCoroutine;
+        private static Coroutine _updatePromptCoroutine;
         private static MonoBehaviour _activeIntro;
 
         private static PropertyInfo _loginAccessTokenProp;
@@ -70,6 +94,8 @@ namespace BD2AuthBridge
         // Runtime native uGUI objects
         private static GameObject _overlayCanvasGo;
         private static GameObject _modalBackdropGo;
+        private static GameObject _updateBackdropGo;
+        private static TMP_Text _txtFallbackUpdateBody;
         private static GameObject _switchBarGo;
         private static GameObject _btnBackGo;
         private static TMP_InputField _inpUser;
@@ -198,6 +224,7 @@ namespace BD2AuthBridge
             }
 
             _activeIntro = intro;
+            StartUpdateCheckIfNeeded(intro);
             if (_validateCoroutine != null)
             {
                 intro.StopCoroutine(_validateCoroutine);
@@ -221,7 +248,7 @@ namespace BD2AuthBridge
 
         private static bool OnClickUiPrefix(object __instance)
         {
-            if (_loginPanelOpen)
+            if (_loginPanelOpen || _updatePopupOpen)
             {
                 return false;
             }
@@ -295,6 +322,7 @@ namespace BD2AuthBridge
                     _resuming = true;
                     _sendMaintenanceMethod.Invoke(intro, new object[] { true });
                 }
+                StartUpdatePromptIfNeeded(intro);
                 yield break;
             }
 
@@ -504,6 +532,7 @@ namespace BD2AuthBridge
                     _resuming = true;
                     _sendMaintenanceMethod.Invoke(intro, new object[] { true });
                 }
+                StartUpdatePromptIfNeeded(intro);
                 yield break;
             }
 
@@ -709,6 +738,375 @@ namespace BD2AuthBridge
             );
 
             _modalBackdropGo.SetActive(false);
+
+            // Fallback uGUI Update Prompt Modal (only shown if native MessagePopupUI cannot open)
+            _updateBackdropGo = new GameObject("UpdateModalBackdrop");
+            _updateBackdropGo.transform.SetParent(_overlayCanvasGo.transform, false);
+            RectTransform ubgRt = _updateBackdropGo.AddComponent<RectTransform>();
+            ubgRt.anchorMin = Vector2.zero;
+            ubgRt.anchorMax = Vector2.one;
+            ubgRt.offsetMin = Vector2.zero;
+            ubgRt.offsetMax = Vector2.zero;
+            Image udimImg = _updateBackdropGo.AddComponent<Image>();
+            udimImg.sprite = white;
+            udimImg.color = new Color(0.03f, 0.05f, 0.10f, 0.78f);
+            udimImg.raycastTarget = true;
+
+            GameObject ucard = new GameObject("UpdateCard");
+            ucard.transform.SetParent(_updateBackdropGo.transform, false);
+            RectTransform ucRt = ucard.AddComponent<RectTransform>();
+            ucRt.anchorMin = new Vector2(0.5f, 0.5f);
+            ucRt.anchorMax = new Vector2(0.5f, 0.5f);
+            ucRt.pivot = new Vector2(0.5f, 0.5f);
+            ucRt.sizeDelta = new Vector2(560f, 340f);
+            Image ucBg = ucard.AddComponent<Image>();
+            ucBg.sprite = white;
+            ucBg.color = new Color(0.08f, 0.12f, 0.21f, 0.98f);
+
+            GameObject uacc = new GameObject("UpdateAccentBar");
+            uacc.transform.SetParent(ucard.transform, false);
+            RectTransform uaccRt = uacc.AddComponent<RectTransform>();
+            uaccRt.anchorMin = new Vector2(0f, 1f);
+            uaccRt.anchorMax = new Vector2(1f, 1f);
+            uaccRt.pivot = new Vector2(0.5f, 1f);
+            uaccRt.anchoredPosition = Vector2.zero;
+            uaccRt.sizeDelta = new Vector2(0f, 5f);
+            Image uaccImg = uacc.AddComponent<Image>();
+            uaccImg.sprite = white;
+            uaccImg.color = new Color(0.95f, 0.70f, 0.20f, 1f);
+
+            CreateTmpLabel(
+                ucard.transform, "UpdateTitle", StrUpdateTitle, font, 26f,
+                new Color(0.99f, 0.85f, 0.45f, 1f), TextAlignmentOptions.MidlineLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(32f, -64f), new Vector2(-32f, -20f)
+            );
+
+            _txtFallbackUpdateBody = CreateTmpLabel(
+                ucard.transform, "UpdateBody", "", font, 20f,
+                new Color(0.90f, 0.94f, 0.98f, 1f), TextAlignmentOptions.TopLeft,
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(32f, 96f), new Vector2(-32f, -76f)
+            );
+            _txtFallbackUpdateBody.enableWordWrapping = true;
+
+            Button btnUpdCancel = CreateUiButton(
+                ucard.transform, "BtnUpdCancel", StrUpdateCancelBtn, font, 20f,
+                new Color(0.22f, 0.27f, 0.37f, 1f), Color.white, white,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(36f, 26f), new Vector2(228f, 48f)
+            );
+            btnUpdCancel.onClick.AddListener(delegate { OnUpdatePopupResult(false); });
+
+            Button btnUpdOk = CreateUiButton(
+                ucard.transform, "BtnUpdOk", StrUpdateOkBtn, font, 20f,
+                new Color(0.06f, 0.65f, 0.46f, 1f), Color.white, white,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-36f, 26f), new Vector2(228f, 48f)
+            );
+            btnUpdOk.onClick.AddListener(delegate { OnUpdatePopupResult(true); });
+
+            _updateBackdropGo.SetActive(false);
+        }
+
+        // -------------------- Server Version Check & Native Popup --------------------
+        private static void StartUpdateCheckIfNeeded(MonoBehaviour intro)
+        {
+            if (_updateCheckStarted || intro == null)
+            {
+                return;
+            }
+            _updateCheckStarted = true;
+            if (_updateCheckCoroutine != null)
+            {
+                intro.StopCoroutine(_updateCheckCoroutine);
+            }
+            _updateCheckCoroutine = intro.StartCoroutine(CheckUpdateRoutine(intro));
+        }
+
+        private static IEnumerator CheckUpdateRoutine(MonoBehaviour intro)
+        {
+            string url = GetPortalBaseUrl() + "/auth/update_check";
+            string body = "";
+            long code = 0;
+            using (UnityWebRequest req = UnityWebRequest.Get(url))
+            {
+                req.timeout = 3;
+                yield return req.SendWebRequest();
+                code = req.responseCode;
+                if (req.downloadHandler != null)
+                {
+                    body = req.downloadHandler.text ?? "";
+                }
+            }
+
+            _updateCheckCoroutine = null;
+            if (code >= 200 && code < 300 && !string.IsNullOrEmpty(body))
+            {
+                bool hasUpd = ExtractJsonBool(body, "has_update");
+                string cur = ExtractJsonString(body, "current_version") ?? "";
+                string lat = ExtractJsonString(body, "latest_version") ?? "";
+                string title = ExtractJsonString(body, "release_title") ?? "";
+                string summary = ExtractJsonString(body, "summary") ?? "";
+                string relUrl = ExtractJsonString(body, "release_url") ?? "";
+                _updateHasNew = hasUpd && !string.IsNullOrEmpty(lat);
+                _updateCurrentVer = cur;
+                _updateLatestVer = lat;
+                _updateReleaseTitle = title;
+                _updateSummary = summary;
+                if (!string.IsNullOrEmpty(relUrl))
+                {
+                    _updateUrl = relUrl;
+                }
+                Log.LogInfo("BD2AuthBridge: update_check current=" + cur + " latest=" + lat + " has_update=" + _updateHasNew);
+            }
+            _updateCheckDone = true;
+        }
+
+        private static void StartUpdatePromptIfNeeded(MonoBehaviour intro)
+        {
+            if (_updatePromptShown || intro == null)
+            {
+                return;
+            }
+            if (_updatePromptCoroutine != null)
+            {
+                intro.StopCoroutine(_updatePromptCoroutine);
+            }
+            _updatePromptCoroutine = intro.StartCoroutine(ShowUpdatePromptWhenReadyRoutine(intro));
+        }
+
+        private static IEnumerator ShowUpdatePromptWhenReadyRoutine(MonoBehaviour intro)
+        {
+            float waitCheck = 0f;
+            while (!_updateCheckDone && waitCheck < 1.5f)
+            {
+                waitCheck += Time.unscaledDeltaTime;
+                yield return null;
+            }
+
+            _updatePromptCoroutine = null;
+            if (intro == null || _updatePromptShown || !_updateHasNew)
+            {
+                yield break;
+            }
+
+            // Wait briefly for title screen ("Touch to Start") to become active so popup sits cleanly on top
+            float waitTitle = 0f;
+            while (intro != null && waitTitle < 2.0f)
+            {
+                GameObject enterGo = GetFieldGameObject(intro, "_objEnter");
+                if (enterGo != null && enterGo.activeInHierarchy)
+                {
+                    break;
+                }
+                waitTitle += Time.unscaledDeltaTime;
+                yield return null;
+            }
+
+            if (intro == null || _updatePromptShown || !_updateHasNew || _loginPanelOpen)
+            {
+                yield break;
+            }
+
+            _updatePromptShown = true;
+            _updatePopupOpen = true;
+
+            string bodyText = BuildUpdatePopupBody();
+            bool openedNative = TryOpenNativeUpdatePopup(bodyText, StrUpdateTitle, StrUpdateOkBtn);
+            if (!openedNative)
+            {
+                ShowFallbackUpdateModal(bodyText);
+                yield break;
+            }
+
+            // Guard coroutine: if Addressables failed to activate MessagePopupUI within 1.2s, fall back to built-in uGUI modal
+            float guard = 0f;
+            bool seenActive = false;
+            while (_updatePopupOpen && guard < 1.2f)
+            {
+                if (IsNativeMessagePopupActive())
+                {
+                    seenActive = true;
+                    break;
+                }
+                guard += Time.unscaledDeltaTime;
+                yield return null;
+            }
+            if (_updatePopupOpen && !seenActive)
+            {
+                Log.LogWarning("BD2AuthBridge: native MessagePopupUI did not become active in time, showing fallback modal");
+                ShowFallbackUpdateModal(bodyText);
+            }
+        }
+
+        private static string BuildUpdatePopupBody()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append(StrUpdateCur).Append("v").Append(_updateCurrentVer);
+            sb.Append("  ->  ").Append(StrUpdateNew).Append("v").Append(_updateLatestVer);
+            if (!string.IsNullOrEmpty(_updateReleaseTitle))
+            {
+                sb.Append("\n").Append(_updateReleaseTitle);
+            }
+            if (!string.IsNullOrEmpty(_updateSummary))
+            {
+                sb.Append("\n").Append(_updateSummary);
+            }
+            sb.Append("\n\n").Append(StrUpdateHint);
+            return sb.ToString();
+        }
+
+        private static void OnUpdatePopupResult(bool openDownload)
+        {
+            _updatePopupOpen = false;
+            if (_updateBackdropGo != null)
+            {
+                _updateBackdropGo.SetActive(false);
+            }
+            if (openDownload && !string.IsNullOrEmpty(_updateUrl))
+            {
+                try
+                {
+                    Application.OpenURL(_updateUrl);
+                }
+                catch (Exception ex)
+                {
+                    Log.LogWarning("BD2AuthBridge: failed to open update URL: " + ex.Message);
+                }
+            }
+        }
+
+        private static void ShowFallbackUpdateModal(string bodyText)
+        {
+            if (_activeIntro != null)
+            {
+                EnsureOverlayUi(_activeIntro);
+            }
+            if (_txtFallbackUpdateBody != null)
+            {
+                _txtFallbackUpdateBody.text = bodyText ?? "";
+            }
+            if (_updateBackdropGo != null)
+            {
+                _updateBackdropGo.SetActive(true);
+            }
+        }
+
+        private static bool IsNativeMessagePopupActive()
+        {
+            if (_nativePopupType == null)
+            {
+                return false;
+            }
+            try
+            {
+                UnityEngine.Object obj = UnityEngine.Object.FindObjectOfType(_nativePopupType);
+                Component comp = obj as Component;
+                return comp != null && comp.gameObject != null && comp.gameObject.activeInHierarchy;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void FindNativeMessagePopupMethod()
+        {
+            if (_nativePopupSearched)
+            {
+                return;
+            }
+            _nativePopupSearched = true;
+            try
+            {
+                Type msgType = AccessTools.TypeByName("MessagePopupUI");
+                if (msgType == null)
+                {
+                    Log.LogWarning("BD2AuthBridge: MessagePopupUI type not found");
+                    return;
+                }
+                Type styleEnum = null;
+                Type[] nested = msgType.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic);
+                for (int i = 0; i < nested.Length; i++)
+                {
+                    if (nested[i].IsEnum && Enum.IsDefined(nested[i], "OK_CANCEL"))
+                    {
+                        styleEnum = nested[i];
+                        break;
+                    }
+                }
+                if (styleEnum == null)
+                {
+                    Log.LogWarning("BD2AuthBridge: MessagePopupUI OK_CANCEL enum not found");
+                    return;
+                }
+
+                Type cbType = typeof(Action<,>).MakeGenericType(typeof(bool), msgType);
+                Type[] allTypes = msgType.Assembly.GetTypes();
+                for (int i = 0; i < allTypes.Length; i++)
+                {
+                    MethodInfo[] methods = allTypes[i].GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                    for (int j = 0; j < methods.Length; j++)
+                    {
+                        ParameterInfo[] ps = methods[j].GetParameters();
+                        if (ps.Length == 6 &&
+                            ps[0].ParameterType == typeof(string) &&
+                            ps[1].ParameterType == typeof(string) &&
+                            ps[2].ParameterType == typeof(string) &&
+                            ps[3].ParameterType == cbType &&
+                            ps[4].ParameterType == typeof(bool) &&
+                            ps[5].ParameterType == styleEnum)
+                        {
+                            _nativePopupType = msgType;
+                            _nativePopupStyleEnum = styleEnum;
+                            _nativePopupMethod = methods[j];
+                            Log.LogInfo("BD2AuthBridge: resolved native popup helper " + allTypes[i].Name + "." + methods[j].Name);
+                            return;
+                        }
+                    }
+                }
+                Log.LogWarning("BD2AuthBridge: native 6-arg MessagePopupUI helper not found");
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning("BD2AuthBridge: FindNativeMessagePopupMethod error: " + ex.Message);
+            }
+        }
+
+        private static Delegate CreateTypedPopupCallback<TPopup>(Action<bool> handler)
+        {
+            Action<bool, TPopup> del = delegate(bool isOk, TPopup _)
+            {
+                if (handler != null)
+                {
+                    handler(isOk);
+                }
+            };
+            return del;
+        }
+
+        private static bool TryOpenNativeUpdatePopup(string bodyText, string title, string okText)
+        {
+            FindNativeMessagePopupMethod();
+            if (_nativePopupMethod == null || _nativePopupType == null || _nativePopupStyleEnum == null)
+            {
+                return false;
+            }
+            try
+            {
+                MethodInfo factory = typeof(AuthBridgePlugin)
+                    .GetMethod("CreateTypedPopupCallback", BindingFlags.NonPublic | BindingFlags.Static)
+                    .MakeGenericMethod(_nativePopupType);
+                Action<bool> onResult = delegate(bool isOk) { OnUpdatePopupResult(isOk); };
+                object typedCb = factory.Invoke(null, new object[] { onResult });
+                object styleVal = Enum.ToObject(_nativePopupStyleEnum, 1); // OK_CANCEL = 1
+                _nativePopupMethod.Invoke(null, new object[] { bodyText, title, okText, typedCb, true, styleVal });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning("BD2AuthBridge: failed to invoke native MessagePopupUI helper: " + ex.Message);
+                return false;
+            }
         }
 
         private static TMP_FontAsset ResolveGameFont(MonoBehaviour intro)
@@ -1132,6 +1530,16 @@ namespace BD2AuthBridge
                 else sb.Append(c);
             }
             return sb.ToString();
+        }
+
+        private static bool ExtractJsonBool(string json, string key)
+        {
+            if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(key))
+            {
+                return false;
+            }
+            string pattern = "\"" + Regex.Escape(key) + "\"\\s*:\\s*true\\b";
+            return Regex.IsMatch(json, pattern, RegexOptions.IgnoreCase);
         }
 
         private static string ExtractJsonString(string json, string key)

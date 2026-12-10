@@ -154,6 +154,7 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
       <div class="kpi" data-admin-only="1"><span>生效活动</span><b id="kEvent">-</b></div>
     </div>
     <div class="top-actions">
+      <a class="slot-pill" id="updateBadge" target="_blank" rel="noopener" style="display:none;background:#382a12;border-color:#b47818;color:#fcd34d;text-decoration:none;cursor:pointer"></a>
       <span class="slot-pill" id="authUserPill" style="background:#16241b;border-color:#2b5438;color:#9de8b0">未登录</span>
       <button class="sm" onclick="openChangePw()" title="修改当前登录密码">改密</button>
       <button class="sm" onclick="doWebLogout()" title="退出登录并返回认证页">退出</button>
@@ -204,6 +205,7 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
     <div class="side-foot">
       <div>Live-Ops 改动即时持久化到 <code>live_ops.json</code> 并在游戏请求时生效。</div>
       <div style="margin-top:4px">邮件发放游戏内即时可领；切换存档槽位需<b>重启客户端</b>。</div>
+      <div class="muted" id="sideVerHint" style="margin-top:4px">当前版本：检测中…</div>
       <div style="margin-top:6px;color:#fbbf24">免费开源严禁倒卖（付费购得请退款）· <a href="https://github.com/duanyunlun/bd2-selfhost/releases" target="_blank" rel="noopener" style="color:#fcd34d">官方仓库</a></div>
     </div>
   </aside>
@@ -2750,8 +2752,31 @@ async function doWebLogout(){
   location.href='/auth/login?next=/admin';
 }
 
+async function checkServerUpdate(){
+  try{
+    const r=await fetch('/auth/update_check');
+    if(!r.ok) return;
+    const d=await r.json();
+    const cur=d&&d.current_version?('v'+d.current_version):'';
+    const vh=document.getElementById('sideVerHint');
+    if(vh && cur){
+      vh.textContent = d.has_update
+        ? `当前版本：${cur}（最新 v${d.latest_version}）`
+        : `当前版本：${cur}`;
+    }
+    const badge=document.getElementById('updateBadge');
+    if(badge && d && d.has_update && d.latest_version){
+      badge.textContent=`发现新版本 v${d.latest_version} ↗`;
+      badge.href=d.release_url||'https://github.com/duanyunlun/bd2-selfhost/releases';
+      badge.title=(d.release_title?`${d.release_title}\n`:'')+(d.summary||'点击前往 GitHub Releases 下载更新');
+      badge.style.display='inline-flex';
+    }
+  }catch(e){}
+}
+
 (async function bootAdminPortal(){
   try{
+    checkServerUpdate();
     const me=await jget('/auth/api/me');
     if(!me || !me.authenticated || !me.user){
       location.href='/auth/login?next='+encodeURIComponent(location.pathname||'/admin');

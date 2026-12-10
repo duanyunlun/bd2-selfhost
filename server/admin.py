@@ -35,6 +35,7 @@ from domain import side_fishing_ib as fish_dom
 from domain import side_life as life_dom
 from domain import slots as slots_dom
 from domain import social_life as sl_dom
+from domain import update_check
 from domain import world_quest as world_dom
 from state.player import player
 from store.repos import account_repo, auth_repo, economy_repo, mail_mission_repo, roster_repo, world_repo
@@ -125,7 +126,7 @@ def try_handle_auth(method: str, raw_path: str, headers, body_bytes: bytes = b""
     parsed = urlparse(raw_path or "/")
     p = parsed.path
     if p not in ("/auth/login", "/auth/register", "/login", "/auth/api/me", "/auth/poll",
-                 "/auth/validate", "/auth/api/login", "/auth/api/register", "/auth/api/logout"):
+                 "/auth/validate", "/auth/update_check", "/auth/api/login", "/auth/api/register", "/auth/api/logout"):
         return None
     auth_dom.ensure_default_admin()
 
@@ -153,6 +154,11 @@ def try_handle_auth(method: str, raw_path: str, headers, body_bytes: bytes = b""
         qs = parse_qs(parsed.query)
         tok = (qs.get("token") or [""])[0]
         return _json_resp(auth_dom.validate_game_token(tok))
+
+    if method == "GET" and p == "/auth/update_check":
+        qs = parse_qs(parsed.query)
+        force = str((qs.get("force") or [""])[0]).strip().lower() in ("1", "true", "yes")
+        return _json_resp(update_check.check_github_update(force=force))
 
     try:
         b = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}

@@ -29,6 +29,7 @@ import context  # noqa: E402
 import dispatch  # noqa: E402
 import gamedata  # noqa: E402
 import protocol  # noqa: E402
+import version  # noqa: E402
 from config import config  # noqa: E402
 from domain import slots  # noqa: E402
 from protocol import build_envelope, now_ms  # noqa: E402
@@ -384,7 +385,7 @@ def main() -> None:
     player.seed(templates.obj("LoginUser"))
 
     print("=" * 74)
-    print(f"BD2 自建服务器  {'https' if use_tls else 'http'}://{host}:{port}/")
+    print(f"BD2 自建服务器 v{version.APP_VERSION}  {'https' if use_tls else 'http'}://{host}:{port}/")
     print(f"  游戏服地址(ServerInfo): {config.get('public.base_url')}")
     print(f"  当前存档槽位: #{active['id']} 「{active.get('slot_name')}」 "
           f"OwnerIndex={user['OwnerIndex']} UserId={user['UserId']}")
@@ -407,6 +408,11 @@ def main() -> None:
         start_admin()
     except Exception as e:
         print(f"  Debug 控制台启动失败: {e}")
+    try:
+        from domain import update_check
+        update_check.warm_async()
+    except Exception:
+        pass
     if bool(config.get("tcp_gateway.enabled", True)):
         try:
             import tcp_gateway

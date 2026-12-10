@@ -124,7 +124,7 @@ function Copy-FilteredTree {
 
 # 2a) 根目录与 launcher
 Copy-Item $builtLauncher (Join-Path $StageRoot 'BD2Launcher.exe') -Force
-foreach ($rf in @('README.md', 'README_EN.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md')) {
+foreach ($rf in @('README.md', 'README_EN.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'VERSION')) {
   $rfPath = Join-Path $RootDir $rf
   if (Test-Path $rfPath) { Copy-Item $rfPath (Join-Path $StageRoot $rf) -Force }
 }
