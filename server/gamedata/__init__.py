@@ -1467,6 +1467,18 @@ def _build_mail_catalog() -> dict[str, list[dict]]:
     # 2. equip
     cat_equip: list[dict] = []
     eq_tbl: dict = _cached_table("equip", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "EquipmentTable.jsonl")))
+    pic_equip_ids: set[int] = set()
+    for pr in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "EquipmentPictorialBookTable.jsonl")):
+        peid = pr.get("EquipmentId")
+        if isinstance(peid, list):
+            pic_equip_ids.update(int(x) for x in peid if x)
+        elif peid:
+            pic_equip_ids.add(int(peid))
+    pic_exclusive_puids: set[int] = {
+        int(eq_tbl[peid].get("PrivateUniqueCharId") or 0)
+        for peid in pic_equip_ids
+        if peid in eq_tbl and int(eq_tbl[peid].get("PrivateUniqueCharId") or 0) > 0
+    }
     for eid in sorted(eq_tbl):
         r = eq_tbl[eid]
         nm = _clean_item_name(names.get(int(r.get("ItemNameTextId") or 0), ""))
@@ -1476,6 +1488,12 @@ def _build_mail_catalog() -> dict[str, list[dict]]:
         slot_lbl = _EQUIP_SLOT_LABEL.get(r.get("SlotType"), "装备")
         grade = int(r.get("Grade") or 1)
         quality = int(r.get("QualityType") or 0)
+        if puid:
+            # 专属装备仅保留官服图鉴正式收录项（或未收录角色兜底的 SR/UR 传说档），过滤非图鉴占位档位避免选发混淆
+            if int(eid) not in pic_equip_ids and not (
+                puid not in pic_exclusive_puids and quality == 3 and grade in (3, 4)
+            ):
+                continue
         q_lbl = _EQUIP_QUALITY_LABEL.get(quality, "")
         if puid:
             owner_ch = base_char_for_unique(puid)
