@@ -72,12 +72,84 @@ function Stop-Bd2Server {
   }
 }
 
+function Get-DiskVersion {
+  $verFile = Join-Path (Split-Path -Parent $ServerDir) 'VERSION'
+  if (Test-Path $verFile) {
+    try {
+      $raw = (Get-Content -Path $verFile -Raw -Encoding UTF8 -ErrorAction Stop).Trim()
+      $norm = $raw -replace '^[vV]+', ''
+      if ($norm) { return $norm }
+    } catch { }
+  }
+  return ''
+}
+
+function Test-ServerStale {
+  param([int]$ListenPid)
+  $diskVer = Get-DiskVersion
+  $runningVer = ''
+  try {
+    $resp = Invoke-RestMethod -Uri 'http://127.0.0.1:8899/auth/update_check' -TimeoutSec 2 -ErrorAction Stop
+    if ($resp -and $resp.PSObject.Properties['current_version']) {
+      $runningVer = ([string]$resp.current_version).Trim() -replace '^[vV]+', ''
+    } else {
+      return @{ Stale = $true; Reason = '运行中服务端未返回 current_version（旧版本）'; RunningVer = '' }
+    }
+  } catch {
+    $webResp = $null
+    if ($_.Exception -and $_.Exception.PSObject.Properties['Response']) {
+      $webResp = $_.Exception.Response
+    }
+    if ($webResp) {
+      $code = [int]$webResp.StatusCode
+      return @{ Stale = $true; Reason = ("/auth/update_check 返回 HTTP {0}（旧版本服务端）" -f $code); RunningVer = '' }
+    }
+    # 超时或网络未就绪时不单凭此判定版本过期，继续检查源码修改时间
+  }
+
+  if ($diskVer -and $runningVer -and ($runningVer -ne $diskVer)) {
+    return @{
+      Stale = $true
+      Reason = ("运行中版本 v{0} 与本地代码版本 v{1} 不一致" -f $runningVer, $diskVer)
+      RunningVer = $runningVer
+    }
+  }
+
+  if ($ListenPid -gt 0) {
+    $proc = Get-CimInstance Win32_Process -Filter ("ProcessId={0}" -f $ListenPid) -ErrorAction SilentlyContinue
+    if ($proc -and $proc.CreationDate) {
+      $startTime = [datetime]$proc.CreationDate
+      $newestPy = Get-ChildItem -Path $ServerDir -Filter '*.py' -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch '\\(__pycache__|logs|state)\\' } |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1
+      if ($newestPy -and $newestPy.LastWriteTime -gt $startTime.AddSeconds(1)) {
+        return @{
+          Stale = $true
+          Reason = ("源码文件 {0} ({1:HH:mm:ss}) 晚于进程启动时间 ({2:HH:mm:ss})" -f $newestPy.Name, $newestPy.LastWriteTime, $startTime)
+          RunningVer = $runningVer
+        }
+      }
+    }
+  }
+
+  return @{ Stale = $false; Reason = ''; RunningVer = $runningVer }
+}
+
 function Start-Bd2Server {
-  $l443 = Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue
-  $l8899 = Get-NetTCPConnection -State Listen -LocalPort 8899 -ErrorAction SilentlyContinue
-  if ($l443 -and $l8899) {
-    Write-Host ("服务端已在运行：443/8899 监听 PID={0}" -f $l443[0].OwningProcess)
-    return
+  $l443 = @(Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue)
+  $l8899 = @(Get-NetTCPConnection -State Listen -LocalPort 8899 -ErrorAction SilentlyContinue)
+  if ($l443.Count -gt 0 -and $l8899.Count -gt 0) {
+    $listenPid = [int]$l443[0].OwningProcess
+    $staleInfo = Test-ServerStale -ListenPid $listenPid
+    if ($staleInfo.Stale) {
+      Write-Host ("检测到运行中的服务端 PID={0} 已过期（{1}），正在自动重启加载最新代码..." -f $listenPid, $staleInfo.Reason)
+      Stop-Bd2Server
+    } else {
+      $verTag = if ($staleInfo.RunningVer) { " v$($staleInfo.RunningVer)" } else { '' }
+      Write-Host ("服务端已在运行：443/8899 监听 PID={0}{1}" -f $listenPid, $verTag)
+      return
+    }
   }
 
   New-Item -ItemType Directory -Force -Path $LogDir | Out-Null

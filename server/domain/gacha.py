@@ -243,7 +243,8 @@ def buy_gacha(
     gtype = int((gg or {}).get("GachaType") or 1)
     pickup_id = int((gg or {}).get("PickUpItemId") or 0)
     fixed_id = int((gg or {}).get("FixedId") or 1)
-    point_per = int((gg or {}).get("PointCount") or 1)
+    is_infinite = int((gg or {}).get("GachaSubType") or 0) == 3
+    point_per = 0 if is_infinite else int((gg or {}).get("PointCount") or 1)
     rate_mult = max(0.01, float(cfg.get("rate_multiplier") or 1.0))
 
     fixed_cfg = gamedata.gacha_fixed_row(fixed_id) or {
@@ -253,7 +254,6 @@ def buy_gacha(
         "G3EquipFixedCount": 10,
     }
     mode = str(cfg.get("mode") or "table")
-    is_infinite = int((gg or {}).get("GachaSubType") or 0) == 3
     log_type = 2 if gtype == 2 else 1
 
     with UnitOfWork(account_id):
@@ -283,16 +283,24 @@ def buy_gacha(
         if is_infinite:
             prev_doc = _load_dict(account_id, "qol:gacha_preview")
             last_prev = prev_doc.get("last_preview") or {}
+            prev_cos: list[dict] = []
             for c_row in (last_prev.get("CostumeInfo") or []):
                 cid = int(c_row.get("Id") or 0)
-                if cid > 0 and gamedata.costume_row(cid):
-                    reward_entries.append({"Type": economy.REWARD_TYPE_COSTUME, "Id": cid, "Count": 1})
+                c_meta = gamedata.costume_row(cid) if cid > 0 else None
+                uid = int((c_meta or {}).get("UseUniqueCharId") or 0)
+                if c_meta and uid > 0 and gamedata.base_char_for_unique(uid) is not None:
+                    prev_cos.append({"Type": economy.REWARD_TYPE_COSTUME, "Id": cid, "Count": 1})
+            prev_eq: list[dict] = []
             for e_row in (last_prev.get("EquipInfo") or []):
                 eid = int(((e_row.get("BaseInfo") or {}).get("Id")) or 0)
                 eq_meta = gamedata.equip_row(eid) if eid > 0 else None
-                if eq_meta and int(eq_meta.get("PrivateUniqueCharId") or 0) > 0:
-                    reward_entries.append({"Type": economy.REWARD_TYPE_EQUIP, "Id": eid, "Count": 1})
-            if not reward_entries:
+                puid = int((eq_meta or {}).get("PrivateUniqueCharId") or 0)
+                if eq_meta and puid > 0 and gamedata.base_char_for_unique(puid) is not None:
+                    prev_eq.append({"Type": economy.REWARD_TYPE_EQUIP, "Id": eid, "Count": 1})
+            if len(prev_cos) == 5 and len(prev_eq) == 5:
+                reward_entries.extend(prev_cos)
+                reward_entries.extend(prev_eq)
+            else:
                 cpools = gamedata.gacha_costume_pools()
                 epools = gamedata.gacha_equip_pools()
                 for g_k, k_n, fb_c in ((5, 1, 101), (4, 2, 1501), (3, 2, 901)):
@@ -307,6 +315,12 @@ def buy_gacha(
                         reward_entries.append({"Type": economy.REWARD_TYPE_EQUIP, "Id": int(eid), "Count": 1})
             prev_doc.pop("last_preview", None)
             repo.save_section(account_id, "qol:gacha_preview", prev_doc)
+            prof = account_repo.get_profile(account_id)
+            extra_user = dict(prof.get("extra_user") or {})
+            if not extra_user.get("IsFirstGacha"):
+                extra_user["IsFirstGacha"] = True
+                prof["extra_user"] = extra_user
+                account_repo.upsert_profile(account_id, prof)
             new_sorts = list(range(len(reward_entries)))
         elif mode == "fixed":
             fixed_cid = int(cfg.get("fixed_char_id") or DEFAULT_CHAR_ID)
