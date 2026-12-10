@@ -90,6 +90,11 @@ label{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:var(
 .scroll-box{flex:1;min-height:0;overflow:auto;border:1px solid var(--bd);border-radius:7px;background:#131820}
 table{width:100%;border-collapse:collapse;font-size:12.5px}
 thead th{position:sticky;top:0;z-index:2;background:#1b222d;color:var(--fg-dim);font-weight:600;text-align:left;padding:6px 8px;border-bottom:1px solid var(--bd);white-space:nowrap}
+thead th.sortable{cursor:pointer;user-select:none;transition:color .12s,background .12s}
+thead th.sortable:hover{color:var(--fg);background:#222b38}
+thead th.sortable.sort-active{color:#9fd0ff;background:#1e2c40}
+thead th.sortable .sort-ind{display:inline-block;margin-left:4px;font-size:10px;opacity:.45;font-family:var(--mono)}
+thead th.sortable.sort-active .sort-ind{opacity:1;color:var(--accent)}
 tbody td{padding:5px 8px;border-bottom:1px solid #1f2632;vertical-align:middle}
 tbody tr:hover{background:#1d2431}
 tbody tr.editing{background:#1b2c42}
@@ -245,7 +250,12 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
           </div>
           <div class="scroll-box">
             <table>
-              <thead><tr><th>GroupId</th><th>卡池名称 / UP</th><th>类别</th><th>有效期至</th><th>状态</th><th class="act">快捷操作</th></tr></thead>
+              <thead><tr>
+                <th class="sortable" data-sort-table="ov_gacha" data-sort-key="id" onclick="toggleTableSort('ov_gacha','id')">GroupId<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="ov_gacha" data-sort-key="name" onclick="toggleTableSort('ov_gacha','name')">卡池名称 / UP<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="ov_gacha" data-sort-key="category" onclick="toggleTableSort('ov_gacha','category')">类别<span class="sort-ind">⇅</span></th>
+                <th>有效期至</th><th>状态</th><th class="act">快捷操作</th>
+              </tr></thead>
               <tbody id="ovGachaRows"></tbody>
             </table>
           </div>
@@ -278,7 +288,12 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
           </div>
           <div class="scroll-box">
             <table>
-              <thead><tr><th>Id</th><th>类型 · 活动名称</th><th>状态</th><th class="act">操作</th></tr></thead>
+              <thead><tr>
+                <th class="sortable" data-sort-table="ov_events" data-sort-key="id" onclick="toggleTableSort('ov_events','id')">Id<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="ov_events" data-sort-key="category" onclick="toggleTableSort('ov_events','category')">类型<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="ov_events" data-sort-key="name" onclick="toggleTableSort('ov_events','name')">活动名称<span class="sort-ind">⇅</span></th>
+                <th>状态</th><th class="act">操作</th>
+              </tr></thead>
               <tbody id="ovEventRows"></tbody>
             </table>
           </div>
@@ -322,7 +337,12 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
         <div class="scroll-box">
           <table>
             <thead>
-              <tr><th>#</th><th>槽位名称与状态</th><th>Owner / Pack</th><th class="num">角色/服装</th><th class="num">道具</th><th class="num">金币 / 免费钻</th><th class="act">操作</th></tr>
+              <tr>
+                <th class="sortable" data-sort-table="slots" data-sort-key="id" onclick="toggleTableSort('slots','id')">#<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="slots" data-sort-key="category" onclick="toggleTableSort('slots','category')">类别<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="slots" data-sort-key="name" onclick="toggleTableSort('slots','name')">槽位名称与状态<span class="sort-ind">⇅</span></th>
+                <th>Owner / Pack</th><th class="num">角色/服装</th><th class="num">道具</th><th class="num">金币 / 免费钻</th><th class="act">操作</th>
+              </tr>
             </thead>
             <tbody id="slotsBody"></tbody>
           </table>
@@ -357,7 +377,10 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
           <table>
             <thead>
               <tr>
-                <th>ID</th><th>用户名 / 角色名</th><th>权限</th><th>OwnerIndex / 档号</th>
+                <th class="sortable" data-sort-table="users" data-sort-key="id" onclick="toggleTableSort('users','id')">ID<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="users" data-sort-key="name" onclick="toggleTableSort('users','name')">用户名 / 角色名<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="users" data-sort-key="category" onclick="toggleTableSort('users','category')">权限<span class="sort-ind">⇅</span></th>
+                <th>OwnerIndex / 档号</th>
                 <th class="num">主线包</th><th class="num">角色 / 服装</th><th class="num">金币 / 钻石</th>
                 <th>最近登录</th><th class="act">管理操作</th>
               </tr>
@@ -393,12 +416,17 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
               </select>
               <label id="mailUnownedWrap"><input type="checkbox" id="mailOnlyUnowned" onchange="renderMailCatalog()"> 仅未拥有</label>
             </div>
-            <input id="mailQ" placeholder="搜名称 / 角色 / 说明 / Type / Id" style="width:240px" oninput="renderMailCatalog()">
+            <input id="mailQ" placeholder="搜名称 / 角色 / 说明 / Type / Id" style="width:240px" oninput="scheduleMailRender()">
           </div>
           <div class="scroll-box">
             <table>
               <thead>
-                <tr><th>子分类 / 品质</th><th>名称 · 说明 / 持有状态</th><th>Type / Id</th><th>数量</th><th class="act">操作</th></tr>
+                <tr>
+                  <th class="sortable" data-sort-table="mail" data-sort-key="category" onclick="toggleTableSort('mail','category')">子分类 / 品质<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="mail" data-sort-key="name" onclick="toggleTableSort('mail','name')">名称 · 说明 / 持有状态<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="mail" data-sort-key="id" onclick="toggleTableSort('mail','id')">Type / Id<span class="sort-ind">⇅</span></th>
+                  <th>数量</th><th class="act">操作</th>
+                </tr>
               </thead>
               <tbody id="mailCatalogBody"></tbody>
             </table>
@@ -495,7 +523,12 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
           </div>
           <div class="scroll-box">
             <table>
-              <thead><tr><th>Group</th><th>类别 · 名称 / UP</th><th>结束时间</th><th>状态</th><th class="act">操作</th></tr></thead>
+              <thead><tr>
+                <th class="sortable" data-sort-table="gacha_banners" data-sort-key="id" onclick="toggleTableSort('gacha_banners','id')">Group<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="gacha_banners" data-sort-key="category" onclick="toggleTableSort('gacha_banners','category')">类别<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="gacha_banners" data-sort-key="name" onclick="toggleTableSort('gacha_banners','name')">名称 / UP<span class="sort-ind">⇅</span></th>
+                <th>结束时间</th><th>状态</th><th class="act">操作</th>
+              </tr></thead>
               <tbody id="gachaBannersBody"></tbody>
             </table>
           </div>
@@ -517,7 +550,12 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
           </div>
           <div class="scroll-box">
             <table>
-              <thead><tr><th>Group</th><th>名称 / UP 物品</th><th>类别</th><th class="act">上架</th></tr></thead>
+              <thead><tr>
+                <th class="sortable" data-sort-table="gacha_catalog" data-sort-key="id" onclick="toggleTableSort('gacha_catalog','id')">Group<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="gacha_catalog" data-sort-key="name" onclick="toggleTableSort('gacha_catalog','name')">名称 / UP 物品<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="gacha_catalog" data-sort-key="category" onclick="toggleTableSort('gacha_catalog','category')">类别<span class="sort-ind">⇅</span></th>
+                <th class="act">上架</th>
+              </tr></thead>
               <tbody id="gachaCatalogBody"></tbody>
             </table>
           </div>
@@ -576,7 +614,13 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
             </div>
             <div class="scroll-box">
               <table>
-                <thead><tr><th>Id</th><th>类型</th><th>EventId(Sub)</th><th>活动名称</th><th>结束时间</th><th>状态</th><th class="act">操作</th></tr></thead>
+                <thead><tr>
+                  <th class="sortable" data-sort-table="events" data-sort-key="id" onclick="toggleTableSort('events','id')">Id<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="events" data-sort-key="category" onclick="toggleTableSort('events','category')">类型<span class="sort-ind">⇅</span></th>
+                  <th>EventId(Sub)</th>
+                  <th class="sortable" data-sort-table="events" data-sort-key="name" onclick="toggleTableSort('events','name')">活动名称<span class="sort-ind">⇅</span></th>
+                  <th>结束时间</th><th>状态</th><th class="act">操作</th>
+                </tr></thead>
                 <tbody id="eventListBody"></tbody>
               </table>
             </div>
@@ -592,7 +636,12 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
             </div>
             <div class="scroll-box">
               <table>
-                <thead><tr><th>类型</th><th>EventId</th><th>活动定义名称</th><th class="act">加入排期</th></tr></thead>
+                <thead><tr>
+                  <th class="sortable" data-sort-table="event_defs" data-sort-key="category" onclick="toggleTableSort('event_defs','category')">类型<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="event_defs" data-sort-key="id" onclick="toggleTableSort('event_defs','id')">EventId<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="event_defs" data-sort-key="name" onclick="toggleTableSort('event_defs','name')">活动定义名称<span class="sort-ind">⇅</span></th>
+                  <th class="act">加入排期</th>
+                </tr></thead>
                 <tbody id="eventDefsBody"></tbody>
               </table>
             </div>
@@ -643,7 +692,14 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
             </div>
             <div class="scroll-box">
               <table>
-                <thead><tr><th>Uid</th><th>HubId</th><th>大活动中心名称</th><th>结束时间</th><th>槽位</th><th>状态</th><th class="act">操作</th></tr></thead>
+                <thead><tr>
+                  <th class="sortable" data-sort-table="hubs" data-sort-key="id" onclick="toggleTableSort('hubs','id')">Uid<span class="sort-ind">⇅</span></th>
+                  <th>HubId</th>
+                  <th class="sortable" data-sort-table="hubs" data-sort-key="name" onclick="toggleTableSort('hubs','name')">大活动中心名称<span class="sort-ind">⇅</span></th>
+                  <th>结束时间</th><th>槽位</th>
+                  <th class="sortable" data-sort-table="hubs" data-sort-key="category" onclick="toggleTableSort('hubs','category')">状态<span class="sort-ind">⇅</span></th>
+                  <th class="act">操作</th>
+                </tr></thead>
                 <tbody id="hubListBody"></tbody>
               </table>
             </div>
@@ -658,7 +714,12 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
             </div>
             <div class="scroll-box">
               <table>
-                <thead><tr><th>HubId</th><th>活动中心名称 · 包含玩法槽位</th><th>Pack</th><th class="act">加入排期</th></tr></thead>
+                <thead><tr>
+                  <th class="sortable" data-sort-table="hub_catalog" data-sort-key="id" onclick="toggleTableSort('hub_catalog','id')">HubId<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="hub_catalog" data-sort-key="name" onclick="toggleTableSort('hub_catalog','name')">活动中心名称 · 包含玩法槽位<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="hub_catalog" data-sort-key="category" onclick="toggleTableSort('hub_catalog','category')">Pack<span class="sort-ind">⇅</span></th>
+                  <th class="act">加入排期</th>
+                </tr></thead>
                 <tbody id="hubCatalogBody"></tbody>
               </table>
             </div>
@@ -723,7 +784,12 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
             </div>
             <div class="scroll-box">
               <table>
-                <thead><tr><th style="width:32px">启用</th><th>Id</th><th>通行证名称</th><th>PassType</th></tr></thead>
+                <thead><tr>
+                  <th style="width:32px">启用</th>
+                  <th class="sortable" data-sort-table="passes" data-sort-key="id" onclick="toggleTableSort('passes','id')">Id<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="passes" data-sort-key="name" onclick="toggleTableSort('passes','name')">通行证名称<span class="sort-ind">⇅</span></th>
+                  <th class="sortable" data-sort-table="passes" data-sort-key="category" onclick="toggleTableSort('passes','category')">PassType<span class="sort-ind">⇅</span></th>
+                </tr></thead>
                 <tbody id="passCatalogBody"></tbody>
               </table>
             </div>
@@ -753,7 +819,12 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
           </details>
           <div class="scroll-box">
             <table>
-              <thead><tr><th>Id</th><th>标题</th><th>置顶</th><th class="act">操作</th></tr></thead>
+              <thead><tr>
+                <th class="sortable" data-sort-table="notices" data-sort-key="id" onclick="toggleTableSort('notices','id')">Id<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="notices" data-sort-key="name" onclick="toggleTableSort('notices','name')">标题<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="notices" data-sort-key="category" onclick="toggleTableSort('notices','category')">置顶<span class="sort-ind">⇅</span></th>
+                <th class="act">操作</th>
+              </tr></thead>
               <tbody id="noticeListBody"></tbody>
             </table>
           </div>
@@ -819,7 +890,12 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
         <div class="scroll-box">
           <table>
             <thead>
-              <tr><th>分类</th><th>功能节点 · 原剧情解锁条件</th><th>TicketId (Type=19)</th><th>当前生效状态</th><th class="act">当前档操作 / 全局策略</th></tr>
+              <tr>
+                <th class="sortable" data-sort-table="unlocks" data-sort-key="category" onclick="toggleTableSort('unlocks','category')">分类<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="unlocks" data-sort-key="name" onclick="toggleTableSort('unlocks','name')">功能节点 · 原剧情解锁条件<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="unlocks" data-sort-key="id" onclick="toggleTableSort('unlocks','id')">TicketId (Type=19)<span class="sort-ind">⇅</span></th>
+                <th>当前生效状态</th><th class="act">当前档操作 / 全局策略</th>
+              </tr>
             </thead>
             <tbody id="unlocksBody"></tbody>
           </table>
@@ -916,7 +992,12 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
           </div>
           <div class="scroll-box">
             <table>
-              <thead><tr><th>时间</th><th>Owner</th><th>来源</th><th>LogData</th></tr></thead>
+              <thead><tr>
+                <th>时间</th>
+                <th class="sortable" data-sort-table="cheats_log" data-sort-key="id" onclick="toggleTableSort('cheats_log','id')">Owner<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="cheats_log" data-sort-key="category" onclick="toggleTableSort('cheats_log','category')">来源<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="cheats_log" data-sort-key="name" onclick="toggleTableSort('cheats_log','name')">LogData<span class="sort-ind">⇅</span></th>
+              </tr></thead>
               <tbody id="chLogBody"></tbody>
             </table>
           </div>
@@ -946,7 +1027,12 @@ pre.json-view{margin:0;padding:10px;font-family:var(--mono);font-size:12px;line-
         <div class="scroll-box" style="max-height:240px">
           <table>
             <thead>
-              <tr><th>快照名称 / ID</th><th>创建时间</th><th>内容范围</th><th>大小</th><th class="act">操作</th></tr>
+              <tr>
+                <th class="sortable" data-sort-table="baselines" data-sort-key="name" onclick="toggleTableSort('baselines','name')">快照名称 / ID<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="baselines" data-sort-key="id" onclick="toggleTableSort('baselines','id')">创建时间<span class="sort-ind">⇅</span></th>
+                <th class="sortable" data-sort-table="baselines" data-sort-key="category" onclick="toggleTableSort('baselines','category')">内容范围<span class="sort-ind">⇅</span></th>
+                <th>大小</th><th class="act">操作</th>
+              </tr>
             </thead>
             <tbody id="baselinesBody">
               <tr><td colspan="5" class="muted" style="text-align:center;padding:12px">加载中…</td></tr>
@@ -995,6 +1081,110 @@ let TARGET_USER_ID = sessionStorage.getItem('bd2_admin_target_uid') || '';
 let GACHA_CAT_FILTER={ov:'all', gb:'all', gc:'all'};
 let ACTIVE_TAB = localStorage.getItem('bd2_admin_tab') || 'overview';
 let ACTIVE_EV_SUB = localStorage.getItem('bd2_admin_ev_sub') || 'schedule';
+
+const ZH_COLLATOR = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
+const TABLE_SORT = {
+  ov_gacha:      { key: 'category', dir: 'asc' },
+  ov_events:     { key: 'category', dir: 'asc' },
+  slots:         { key: 'category', dir: 'asc' },
+  users:         { key: 'category', dir: 'asc' },
+  mail:          { key: 'category', dir: 'asc' },
+  gacha_banners: { key: 'category', dir: 'asc' },
+  gacha_catalog: { key: 'category', dir: 'asc' },
+  events:        { key: 'category', dir: 'asc' },
+  event_defs:    { key: 'category', dir: 'asc' },
+  hubs:          { key: 'category', dir: 'asc' },
+  hub_catalog:   { key: 'category', dir: 'asc' },
+  passes:        { key: 'category', dir: 'asc' },
+  notices:       { key: 'category', dir: 'asc' },
+  unlocks:       { key: 'category', dir: 'asc' },
+  cheats_log:    { key: 'category', dir: 'asc' },
+  baselines:     { key: 'category', dir: 'asc' },
+};
+let MAIL_SEARCH_TIMER = null;
+function scheduleMailRender(){
+  clearTimeout(MAIL_SEARCH_TIMER);
+  MAIL_SEARCH_TIMER = setTimeout(renderMailCatalog, 80);
+}
+function cmpText(a, b){
+  return ZH_COLLATOR.compare(String(a ?? ''), String(b ?? ''));
+}
+function cmpNum(a, b){
+  const na = Number(a || 0), nb = Number(b || 0);
+  return na < nb ? -1 : (na > nb ? 1 : 0);
+}
+function cmpId(a, b){
+  const sa = String(a ?? '').trim(), sb = String(b ?? '').trim();
+  if(/^-?\d+(\.\d+)?$/.test(sa) && /^-?\d+(\.\d+)?$/.test(sb)){
+    const na = Number(sa), nb = Number(sb);
+    if(Number.isFinite(na) && Number.isFinite(nb)) return na < nb ? -1 : (na > nb ? 1 : 0);
+  }
+  return cmpText(sa, sb);
+}
+function sortTableRows(tableKey, list, acc){
+  const st = TABLE_SORT[tableKey] || { key: 'category', dir: 'asc' };
+  const mul = (st.dir === 'desc') ? -1 : 1;
+  const rows = Array.isArray(list) ? list.slice() : [];
+  rows.sort((a, b)=>{
+    if(st.key === 'category'){
+      const p = cmpText(acc.category(a), acc.category(b)) * mul;
+      if(p) return p;
+      const nm = cmpText(acc.name(a), acc.name(b));
+      if(nm) return nm;
+    }else if(st.key === 'name'){
+      const p = cmpText(acc.name(a), acc.name(b)) * mul;
+      if(p) return p;
+      const cat = cmpText(acc.category(a), acc.category(b));
+      if(cat) return cat;
+    }else{
+      const p = (acc.idCmp ? acc.idCmp(a, b) : cmpId(acc.id(a), acc.id(b))) * mul;
+      if(p) return p;
+      const cat = cmpText(acc.category(a), acc.category(b));
+      if(cat) return cat;
+      const nm = cmpText(acc.name(a), acc.name(b));
+      if(nm) return nm;
+    }
+    if(acc.tie){
+      const t = acc.tie(a, b);
+      if(t) return t;
+    }
+    return acc.idCmp ? acc.idCmp(a, b) : cmpId(acc.id(a), acc.id(b));
+  });
+  return rows;
+}
+function updateSortHeaders(tableKey){
+  const st = TABLE_SORT[tableKey] || { key: 'category', dir: 'asc' };
+  document.querySelectorAll(`th[data-sort-table="${tableKey}"]`).forEach(th=>{
+    const active = th.dataset.sortKey === st.key;
+    th.classList.toggle('sort-active', active);
+    const ind = th.querySelector('.sort-ind');
+    if(ind) ind.textContent = active ? (st.dir === 'desc' ? '▼' : '▲') : '⇅';
+  });
+}
+function toggleTableSort(tableKey, key){
+  const cur = TABLE_SORT[tableKey] || { key: 'category', dir: 'asc' };
+  if(cur.key === key) cur.dir = (cur.dir === 'asc') ? 'desc' : 'asc';
+  else TABLE_SORT[tableKey] = { key, dir: 'asc' };
+  const handlers = {
+    ov_gacha: renderHeaderAndOverview,
+    ov_events: renderHeaderAndOverview,
+    slots: renderSlots,
+    users: renderUsers,
+    mail: renderMailCatalog,
+    gacha_banners: renderGachaBanners,
+    gacha_catalog: renderGachaCatalog,
+    events: renderEvents,
+    event_defs: renderEventDefs,
+    hubs: renderHubs,
+    hub_catalog: renderHubCatalog,
+    passes: renderPassCatalog,
+    notices: renderNotices,
+    unlocks: renderUnlocks,
+    cheats_log: renderCheats,
+    baselines: renderBaselines,
+  };
+  if(handlers[tableKey]) handlers[tableKey]();
+}
 
 function targetHeaders(extra){
   const h=Object.assign({},extra||{});
@@ -1060,9 +1250,17 @@ function gachaCategory(gid){
   if(!m) return 'special';
   return m.Category || (Number(m.GachaType)===2 ? 'equip' : (Number(m.GachaType)===1 ? 'costume' : 'special'));
 }
-function gachaTitle(gid){
+function gachaCategoryLabel(cat){
+  if(cat==='equip') return '专武池';
+  if(cat==='costume') return '服装池';
+  return '特殊';
+}
+function gachaTitleText(gid){
   const m=GACHA_CAT_MAP.get(Number(gid));
-  return m ? escHtml(m.Title) : `卡池 #${gid}`;
+  return m ? String(m.Title||`卡池 #${gid}`) : `卡池 #${gid}`;
+}
+function gachaTitle(gid){
+  return escHtml(gachaTitleText(gid));
 }
 function gachaTypeBadge(cat){
   if(cat==='equip') return '<span class="badge warn">专武池</span>';
@@ -1073,16 +1271,22 @@ function eventTypeLabel(et){
   const m=EVENT_TYPE_MAP.get(Number(et));
   return m ? m.label : `Type${et}`;
 }
-function eventTitle(ev){
+function eventTitleText(ev){
   const def=EVENT_DEF_MAP.get(`${Number(ev.EventType)}:${Number(ev.EventId)}`);
-  if(def) return escHtml(def.Title);
+  if(def) return String(def.Title||'');
   const cat=EVENT_CAT.find(x=>Number(x.Id)===Number(ev.Id));
-  if(cat) return escHtml(cat.Title);
-  return `${escHtml(eventTypeLabel(ev.EventType))} #${ev.EventId}`;
+  if(cat) return String(cat.Title||'');
+  return `${eventTypeLabel(ev.EventType)} #${ev.EventId}`;
+}
+function eventTitle(ev){
+  return escHtml(eventTitleText(ev));
+}
+function hubTitleText(hid){
+  const h=HUB_CAT_MAP.get(Number(hid));
+  return h ? String(h.Title||`Hub #${hid}`) : `Hub #${hid}`;
 }
 function hubTitle(hid){
-  const h=HUB_CAT_MAP.get(Number(hid));
-  return h ? escHtml(h.Title) : `Hub #${hid}`;
+  return escHtml(hubTitleText(hid));
 }
 
 /* ------------------ 顶部 + 总览看板渲染 ------------------ */
@@ -1124,7 +1328,12 @@ function renderHeaderAndOverview(){
   document.getElementById('ovGachaMeta').textContent=`倍率 x${g.rate_multiplier??1} · 服装${ovCos} / 专武${ovEq}`;
 
   const ovCat=GACHA_CAT_FILTER.ov||'all';
-  const ovBanners=banners.filter(b=>ovCat==='all'||gachaCategory(b.GroupId)===ovCat).slice(0,16);
+  const ovBanners=sortTableRows('ov_gacha', banners.filter(b=>ovCat==='all'||gachaCategory(b.GroupId)===ovCat), {
+    category:b=>gachaCategoryLabel(gachaCategory(b.GroupId)),
+    name:b=>gachaTitleText(b.GroupId),
+    id:b=>Number(b.GroupId||0),
+  });
+  updateSortHeaders('ov_gacha');
   document.getElementById('ovGachaRows').innerHTML=ovBanners.map(b=>{
     const exp=b.EndTime&&Number(b.EndTime)<now;
     const st=!b.IsActive?'<span class="badge off">停用</span>':(exp?'<span class="badge warn">过期</span>':'<span class="badge active">生效</span>');
@@ -1132,12 +1341,18 @@ function renderHeaderAndOverview(){
       <td class="act"><button class="sm" onclick="toggleBanner(${b.GroupId},${!b.IsActive})">${b.IsActive?'停用':'启用'}</button> <button class="sm" onclick="extendBanner(${b.GroupId},30)">+30天</button></td></tr>`;
   }).join('')||'<tr><td colspan="6" class="muted">暂无该类别卡池</td></tr>';
 
-  document.getElementById('ovEventRows').innerHTML=events.slice(0,14).map(e=>{
+  const ovEvents=sortTableRows('ov_events', events, {
+    category:e=>eventTypeLabel(e.EventType),
+    name:e=>eventTitleText(e),
+    id:e=>Number(e.Id||0),
+  });
+  updateSortHeaders('ov_events');
+  document.getElementById('ovEventRows').innerHTML=ovEvents.map(e=>{
     const exp=e.EndDate&&Number(e.EndDate)<now;
     const st=!e.IsActive?'<span class="badge off">停用</span>':(exp?'<span class="badge warn">过期</span>':'<span class="badge active">启用</span>');
-    return `<tr><td><b>${e.Id}</b></td><td><span class="badge">${escHtml(eventTypeLabel(e.EventType))}</span> ${eventTitle(e)}</td><td>${st}</td>
+    return `<tr><td><b>${e.Id}</b></td><td><span class="badge">${escHtml(eventTypeLabel(e.EventType))}</span></td><td>${eventTitle(e)}</td><td>${st}</td>
       <td class="act"><button class="sm" onclick="toggleEvent(${e.Id},${!e.IsActive})">${e.IsActive?'停用':'启用'}</button></td></tr>`;
-  }).join('')||'<tr><td colspan="4" class="muted">暂无活动排期</td></tr>';
+  }).join('')||'<tr><td colspan="5" class="muted">暂无活动排期</td></tr>';
 
   const p=OPS_CFG.passes||{}, n=OPS_CFG.notices||{}, ov=OPS_CFG.overrides||{};
   document.getElementById('ovPassStat').textContent=`${passIds.length} 个 · ${p.free_premium?'免扣费':'正常扣费'}`;
@@ -1149,10 +1364,14 @@ function renderHeaderAndOverview(){
 }
 
 /* ------------------ 存档槽位与改档 ------------------ */
-async function loadSlots(){
-  const r=await jget('/admin/slots');
-  SLOTS=r.slots||[];
-  document.getElementById('slotsBody').innerHTML=SLOTS.map((s,idx)=>{
+function renderSlots(){
+  const sorted=sortTableRows('slots', SLOTS, {
+    category:s=>String(s.slot_tag||''),
+    name:s=>String(s.slot_name||''),
+    id:s=>Number(s.slot_no||s.id||0),
+  });
+  updateSortHeaders('slots');
+  document.getElementById('slotsBody').innerHTML=sorted.map((s,idx)=>{
     const no=s.slot_no||(idx+1);
     const c=s.counts||{};
     const bActive=s.is_active?'<span class="badge active">当前激活</span>':'';
@@ -1161,7 +1380,8 @@ async function loadSlots(){
     const qName=escJs(s.slot_name);
     return `<tr>
       <td><b>#${no}</b></td>
-      <td><b>${escHtml(s.slot_name)}</b> ${bActive} ${bLock} ${bTag}</td>
+      <td>${bTag}</td>
+      <td><b>${escHtml(s.slot_name)}</b> ${bActive} ${bLock}</td>
       <td class="muted">Owner=${s.owner_index} | Pack=${s.last_play_pack}</td>
       <td class="num">${c.characters||0} / ${c.costumes||0}</td>
       <td class="num">${c.items||0}</td>
@@ -1174,7 +1394,12 @@ async function loadSlots(){
         <button class="sm danger" onclick="deleteSlot(${s.id},${no},${qName})" ${(s.is_protected||s.is_active)?'disabled':''}>删除</button>
       </td>
     </tr>`;
-  }).join('')||'<tr><td colspan="7" class="muted">暂无存档</td></tr>';
+  }).join('')||'<tr><td colspan="8" class="muted">暂无存档</td></tr>';
+}
+async function loadSlots(){
+  const r=await jget('/admin/slots');
+  SLOTS=r.slots||[];
+  renderSlots();
   renderHeaderAndOverview();
 }
 
@@ -1289,11 +1514,15 @@ function gradeBadgeHtml(item){
     const g=Number(item.Grade||1);
     const lbl={4:'UR',3:'SR',2:'R',1:'N'}[g]||`G${g}`;
     const cls=g>=4?'warn':(g===3?'active':'');
-    return `<span class="badge ${cls}">${lbl}</span>`;
+    const q=Number(item.Quality||0);
+    const qCls=q>=3?'active':(q===2?'warn':'');
+    const qHtml=item.QualityLabel?` <span class="badge ${qCls}">${escHtml(item.QualityLabel)}</span>`:'';
+    return `<span class="badge ${cls}">${lbl}</span>${qHtml}`;
   }
   return item.Grade?`<span class="badge">★${item.Grade}</span>`:'';
 }
 function renderMailCatalog(){
+  updateSortHeaders('mail');
   const items=MAIL_CAT_CACHE[ACTIVE_MAIL_CAT];
   if(!items){
     document.getElementById('mailCatalogBody').innerHTML='<tr><td colspan="5" class="muted">正在加载目录…</td></tr>';
@@ -1312,12 +1541,21 @@ function renderMailCatalog(){
       || String(it.Type).includes(q)
       || (it.Name||'').toLowerCase().includes(q)
       || (it.SubLabel||'').toLowerCase().includes(q)
+      || (it.QualityLabel||'').toLowerCase().includes(q)
       || (it.Desc||'').toLowerCase().includes(q)
       || (it.CharName||'').toLowerCase().includes(q);
   });
-  const sliced=matched.slice(0,250);
-  document.getElementById('mailResultCount').textContent=`匹配 ${matched.length} 项`+(matched.length>250?'（显示前 250 条）':'');
-  document.getElementById('mailCatalogBody').innerHTML=sliced.map(it=>{
+  const sorted=sortTableRows('mail', matched, {
+    category:r=>String(r.SubLabel||''),
+    name:r=>String(r.Name||''),
+    id:r=>Number(r.Id||0),
+    idCmp:(a,b)=>cmpNum(a.Type,b.Type)||cmpNum(a.Id,b.Id),
+    tie:(a,b)=>cmpNum(b.Grade,a.Grade)||cmpNum(b.Quality,a.Quality)||cmpNum(a.Type,b.Type)||cmpNum(a.Id,b.Id),
+  });
+  document.getElementById('mailResultCount').textContent=(matched.length!==items.length)
+    ? `匹配 ${matched.length} / ${items.length} 项`
+    : `匹配 ${matched.length} 项`;
+  document.getElementById('mailCatalogBody').innerHTML=sorted.map(it=>{
     const qid=`mq_${it.Type}_${it.Id}`;
     const ownedTag=(ACTIVE_MAIL_CAT==='costume')
       ? (it.owned?`<span class="badge owned">已拥有 +${it.level}</span>`:`<span class="badge">未拥有</span>`)
@@ -1457,23 +1695,29 @@ function renderGachaBanners(){
   const q=(document.getElementById('gbQ').value||'').trim().toLowerCase();
   const mode=document.getElementById('gbFilter').value;
   const now=Date.now();
-  const filtered=list.filter(b=>{
+  const filtered=sortTableRows('gacha_banners', list.filter(b=>{
     const bCat=gachaCategory(b.GroupId);
     if(cat!=='all' && bCat!==cat) return false;
     const exp=b.EndTime&&Number(b.EndTime)<now;
     const isAct=b.IsActive&&!exp;
     if(mode==='active'&&!isAct) return false;
     if(mode==='off'&&isAct) return false;
-    const t=gachaTitle(b.GroupId).toLowerCase();
+    const t=gachaTitleText(b.GroupId).toLowerCase();
     return !q||String(b.GroupId).includes(q)||t.includes(q);
+  }), {
+    category:b=>gachaCategoryLabel(gachaCategory(b.GroupId)),
+    name:b=>gachaTitleText(b.GroupId),
+    id:b=>Number(b.GroupId||0),
   });
+  updateSortHeaders('gacha_banners');
   document.getElementById('gachaBannersBody').innerHTML=filtered.map(b=>{
     const bCat=gachaCategory(b.GroupId);
     const exp=b.EndTime&&Number(b.EndTime)<now;
     const st=!b.IsActive?'<span class="badge off">已停用</span>':(exp?'<span class="badge warn">已过期</span>':'<span class="badge active">生效中</span>');
     return `<tr>
       <td><b>${b.GroupId}</b></td>
-      <td>${gachaTypeBadge(bCat)} ${gachaTitle(b.GroupId)}</td>
+      <td>${gachaTypeBadge(bCat)}</td>
+      <td>${gachaTitle(b.GroupId)}</td>
       <td class="muted">${fmtTime(b.EndTime)}</td>
       <td>${st}</td>
       <td class="act">
@@ -1482,18 +1726,23 @@ function renderGachaBanners(){
         <button class="sm danger" onclick="deleteBanner(${b.GroupId})">下架</button>
       </td>
     </tr>`;
-  }).join('')||'<tr><td colspan="5" class="muted">无匹配已上架卡池</td></tr>';
+  }).join('')||'<tr><td colspan="6" class="muted">无匹配已上架卡池</td></tr>';
 }
 
 function renderGachaCatalog(){
   const cat=GACHA_CAT_FILTER.gc||'all';
   const q=(document.getElementById('gq').value||'').trim().toLowerCase();
   const activeSet=new Set(((OPS_CFG.gacha||{}).schedules||[]).map(x=>Number(x.GroupId)));
-  const list=GACHA_CAT.filter(c=>{
+  const list=sortTableRows('gacha_catalog', GACHA_CAT.filter(c=>{
     const cCat=c.Category||(Number(c.GachaType)===2?'equip':(Number(c.GachaType)===1?'costume':'special'));
     if(cat!=='all' && cCat!==cat) return false;
     return !q||String(c.GroupId).includes(q)||String(c.PickUpItemId).includes(q)||(c.Title||'').toLowerCase().includes(q)||(c.PickUpName||'').toLowerCase().includes(q);
+  }), {
+    category:c=>gachaCategoryLabel(c.Category||(Number(c.GachaType)===2?'equip':(Number(c.GachaType)===1?'costume':'special'))),
+    name:c=>String(c.Title||''),
+    id:c=>Number(c.GroupId||0),
   });
+  updateSortHeaders('gacha_catalog');
   document.getElementById('gachaCatalogBody').innerHTML=list.map(c=>{
     const on=activeSet.has(Number(c.GroupId));
     const cCat=c.Category||(Number(c.GachaType)===2?'equip':(Number(c.GachaType)===1?'costume':'special'));
@@ -1587,15 +1836,20 @@ function renderEvents(){
   const mode=document.getElementById('evFilter').value;
   const origId=Number(document.getElementById('evOrigId').value||0);
   const now=Date.now();
-  const filtered=list.filter(e=>{
+  const filtered=sortTableRows('events', list.filter(e=>{
     if(tf!=='all' && Number(e.EventType)!==Number(tf)) return false;
     const exp=e.EndDate&&Number(e.EndDate)<now;
     const isAct=e.IsActive&&!exp;
     if(mode==='active'&&!isAct) return false;
     if(mode==='off'&&isAct) return false;
-    const t=eventTitle(e).toLowerCase(), tl=eventTypeLabel(e.EventType).toLowerCase();
+    const t=eventTitleText(e).toLowerCase(), tl=eventTypeLabel(e.EventType).toLowerCase();
     return !q||String(e.Id).includes(q)||String(e.EventId).includes(q)||t.includes(q)||tl.includes(q);
+  }), {
+    category:e=>eventTypeLabel(e.EventType),
+    name:e=>eventTitleText(e),
+    id:e=>Number(e.Id||0),
   });
+  updateSortHeaders('events');
   document.getElementById('eventListBody').innerHTML=filtered.map(e=>{
     const exp=e.EndDate&&Number(e.EndDate)<now;
     const st=!e.IsActive?'<span class="badge off">停用</span>':(exp?'<span class="badge warn">过期</span>':'<span class="badge active">启用</span>');
@@ -1620,10 +1874,15 @@ function renderEvents(){
 function renderEventDefs(){
   const tf=document.getElementById('evDefTypeFilter').value;
   const q=(document.getElementById('eq').value||'').trim().toLowerCase();
-  const list=EVENT_DEFS.filter(d=>{
+  const list=sortTableRows('event_defs', EVENT_DEFS.filter(d=>{
     if(tf!=='all' && Number(d.EventType)!==Number(tf)) return false;
     return !q||String(d.EventId).includes(q)||(d.Title||'').toLowerCase().includes(q)||(d.TypeLabel||'').toLowerCase().includes(q);
+  }), {
+    category:d=>String(d.TypeLabel||''),
+    name:d=>String(d.Title||''),
+    id:d=>Number(d.EventId||0),
   });
+  updateSortHeaders('event_defs');
   document.getElementById('eventDefsBody').innerHTML=list.map(d=>`<tr>
     <td><span class="badge">${escHtml(d.TypeLabel)}</span></td>
     <td><b>${d.EventId}</b></td>
@@ -1726,10 +1985,15 @@ function renderHubs(){
   const q=(document.getElementById('hubListQ').value||'').trim().toLowerCase();
   const origUid=Number(document.getElementById('hubOrigUid').value||0);
   const now=Date.now();
-  const filtered=list.filter(h=>{
-    const t=hubTitle(h.HubId).toLowerCase();
+  const filtered=sortTableRows('hubs', list.filter(h=>{
+    const t=hubTitleText(h.HubId).toLowerCase();
     return !q||String(h.Uid).includes(q)||String(h.HubId).includes(q)||t.includes(q);
+  }), {
+    category:h=>(!h.IsActive?'停用':((h.EndTime&&Number(h.EndTime)<now)?'过期':'生效')),
+    name:h=>hubTitleText(h.HubId),
+    id:h=>Number(h.Uid||0),
   });
+  updateSortHeaders('hubs');
   document.getElementById('hubListBody').innerHTML=filtered.map(h=>{
     const exp=h.EndTime&&Number(h.EndTime)<now;
     const st=!h.IsActive?'<span class="badge off">停用</span>':(exp?'<span class="badge warn">过期</span>':'<span class="badge active">生效</span>');
@@ -1752,10 +2016,15 @@ function renderHubs(){
 }
 function renderHubCatalog(){
   const q=(document.getElementById('hq').value||'').trim().toLowerCase();
-  const list=HUB_CAT.filter(h=>{
+  const list=sortTableRows('hub_catalog', HUB_CAT.filter(h=>{
     const slotTxt=(h.Slots||[]).map(s=>s.Name||'').join(' ').toLowerCase();
     return !q||String(h.HubId).includes(q)||(h.Title||'').toLowerCase().includes(q)||slotTxt.includes(q);
+  }), {
+    category:h=>h.PackId?`Pack ${h.PackId}`:'-',
+    name:h=>String(h.Title||''),
+    id:h=>Number(h.HubId||0),
   });
+  updateSortHeaders('hub_catalog');
   document.getElementById('hubCatalogBody').innerHTML=list.map(h=>{
     const slotPreview=(h.Slots||[]).slice(0,4).map(s=>s.Name||`T${s.HubContentType}`).join(' / ');
     return `<tr>
@@ -1870,10 +2139,15 @@ function renderPassCatalog(){
   const q=(document.getElementById('pq').value||'').trim().toLowerCase();
   const onlyAct=document.getElementById('passOnlyActive').checked;
   const active=new Set(((OPS_CFG.passes||{}).active_ids||[]).map(Number));
-  const list=PASS_CAT.filter(p=>{
+  const list=sortTableRows('passes', PASS_CAT.filter(p=>{
     if(onlyAct && !active.has(Number(p.Id))) return false;
     return !q||String(p.Id).includes(q)||(p.Title||'').toLowerCase().includes(q);
+  }), {
+    category:p=>String(p.PassType??''),
+    name:p=>String(p.Title||''),
+    id:p=>Number(p.Id||0),
   });
+  updateSortHeaders('passes');
   document.getElementById('passCatalogBody').innerHTML=list.map(p=>`<tr>
     <td><input type="checkbox" class="pass-chk" value="${p.Id}" ${active.has(Number(p.Id))?'checked':''}></td>
     <td><b>${p.Id}</b></td>
@@ -1895,7 +2169,12 @@ async function savePassConfig(){
   await loadOps();
 }
 function renderNotices(){
-  const list=(OPS_CFG.notices||{}).items||[];
+  const list=sortTableRows('notices', (OPS_CFG.notices||{}).items||[], {
+    category:n=>n.IsPin?'置顶':'普通',
+    name:n=>String(n.Title||''),
+    id:n=>Number(n.Id||0),
+  });
+  updateSortHeaders('notices');
   document.getElementById('noticeListBody').innerHTML=list.map(n=>`<tr>
     <td><b>#${n.Id}</b></td>
     <td>${escHtml(n.Title)}</td>
@@ -1974,7 +2253,7 @@ function renderUnlocks(){
 
   const stF=document.getElementById('unlockStateFilter').value||'all';
   const q=(document.getElementById('uq').value||'').trim().toLowerCase();
-  const list=cat.filter(r=>{
+  const list=sortTableRows('unlocks', cat.filter(r=>{
     if(UNLOCK_CAT_FILTER!=='all' && r.Category!==UNLOCK_CAT_FILTER) return false;
     const tid=Number(r.TicketId||0);
     const isEff=effSet.has(tid);
@@ -1984,7 +2263,12 @@ function renderUnlocks(){
     if(stF==='override' && !isOv) return false;
     if(!q) return true;
     return String(tid).includes(q)||String(r.Id).includes(q)||(r.Title||'').toLowerCase().includes(q)||(r.GroupLabel||'').toLowerCase().includes(q)||(r.HelpText||'').toLowerCase().includes(q);
+  }), {
+    category:r=>String(r.GroupLabel||''),
+    name:r=>String(r.Title||''),
+    id:r=>Number(r.TicketId||0),
   });
+  updateSortHeaders('unlocks');
 
   document.getElementById('unlocksBody').innerHTML=list.map(r=>{
     const tid=Number(r.TicketId||0);
@@ -2078,7 +2362,13 @@ function renderBaselines(){
   if(cnt) cnt.textContent=String(BASELINES.length);
   const tb=document.getElementById('baselinesBody');
   if(!tb) return;
-  tb.innerHTML=BASELINES.map(b=>{
+  const list=sortTableRows('baselines', BASELINES, {
+    category:b=>b.is_auto?'自动备份':'手动基线',
+    name:b=>String(b.name||b.id||''),
+    id:b=>String(b.id||''),
+  });
+  updateSortHeaders('baselines');
+  tb.innerHTML=list.map(b=>{
     const tags=[];
     if(b.is_auto) tags.push('<span class="badge warn">自动备份</span>');
     if(b.has_ops) tags.push('<span class="badge">Live-Ops</span>');
@@ -2257,7 +2547,12 @@ function renderCheats(){
   const lp=ec.last_ping;
   document.getElementById('chEcPoint').textContent=lp?`关#${lp.StageIndex} · ${lp.Point}pt`:'Point: -';
 
-  const logs=s.client_logs||[];
+  const logs=sortTableRows('cheats_log', s.client_logs||[], {
+    category:l=>String(l.source||'client'),
+    name:l=>String(l.log_data||''),
+    id:l=>Number(l.owner_index||0),
+  });
+  updateSortHeaders('cheats_log');
   const tb=document.getElementById('chLogBody');
   tb.innerHTML=logs.length?logs.map(l=>`<tr><td>${escHtml(fmtTime(l.ts))}</td><td class="num">${escHtml(l.owner_index)}</td><td><span class="badge">${escHtml(l.source||'client')}</span></td><td>${escHtml(l.log_data)}</td></tr>`).join('')
     :'<tr><td colspan="4" class="muted" style="text-align:center;padding:12px">暂无 ClientCustomLog 记录</td></tr>';
@@ -2352,19 +2647,21 @@ async function setTargetUser(uid, jumpOverview){
   const tu=(USERS_LIST||[]).find(x=>String(x.id)===String(TARGET_USER_ID));
   toast('已切换管理视角至：'+(tu?tu.username:('#'+TARGET_USER_ID)));
 }
-async function loadUsers(){
+function renderUsers(){
   if(!CURRENT_USER || CURRENT_USER.role !== 'admin') return;
-  const r=await jget('/admin/users');
-  if(r.ok===false) return;
-  USERS_LIST=r.users||[];
-  renderTargetUserSelector();
   const cntEl=document.getElementById('navCntUsers');
   if(cntEl) cntEl.textContent=String(USERS_LIST.length);
   const badge=document.getElementById('usersCountBadge');
   if(badge) badge.textContent=USERS_LIST.length+' 个账号';
   const tb=document.getElementById('usersBody');
   if(!tb) return;
-  tb.innerHTML=USERS_LIST.map(u=>{
+  const sorted=sortTableRows('users', USERS_LIST, {
+    category:u=>u.role==='admin'?'管理员':'普通玩家',
+    name:u=>String(u.username||''),
+    id:u=>Number(u.id||0),
+  });
+  updateSortHeaders('users');
+  tb.innerHTML=sorted.map(u=>{
     const isAdmin=u.role==='admin';
     const isSelf=CURRENT_USER && Number(CURRENT_USER.id)===Number(u.id);
     const isTargeted=String(TARGET_USER_ID||CURRENT_USER.id)===String(u.id);
@@ -2387,6 +2684,14 @@ async function loadUsers(){
       </td>
     </tr>`;
   }).join('') || '<tr><td colspan="9" class="muted" style="text-align:center;padding:14px">暂无注册账号</td></tr>';
+}
+async function loadUsers(){
+  if(!CURRENT_USER || CURRENT_USER.role !== 'admin') return;
+  const r=await jget('/admin/users');
+  if(r.ok===false) return;
+  USERS_LIST=r.users||[];
+  renderTargetUserSelector();
+  renderUsers();
 }
 async function adminCreateUser(){
   const username=(document.getElementById('newUserName').value||'').trim();

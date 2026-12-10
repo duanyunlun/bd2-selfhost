@@ -1393,6 +1393,13 @@ _EQUIP_SLOT_LABEL: dict[int | None, str] = {
     4: "手套",
 }
 
+_EQUIP_QUALITY_LABEL: dict[int, str] = {
+    0: "I普通",
+    1: "II高级",
+    2: "III顶级",
+    3: "IV传说",
+}
+
 _CURRENCY_CATALOG_SPECS: list[tuple[int, str, str, str, int]] = [
     # (ElementType, sub, subLabel, fallbackName, defaultCount)
     (3, "core", "核心货币", "免费钻石", 3000),
@@ -1468,6 +1475,8 @@ def _build_mail_catalog() -> dict[str, list[dict]]:
         puid = int(r.get("PrivateUniqueCharId") or 0)
         slot_lbl = _EQUIP_SLOT_LABEL.get(r.get("SlotType"), "装备")
         grade = int(r.get("Grade") or 1)
+        quality = int(r.get("QualityType") or 0)
+        q_lbl = _EQUIP_QUALITY_LABEL.get(quality, "")
         if puid:
             owner_ch = base_char_for_unique(puid)
             owner_nm = names.get(int((owner_ch or {}).get("CharNameTextId") or 0), f"角色#{puid}")
@@ -1484,9 +1493,11 @@ def _build_mail_catalog() -> dict[str, list[dict]]:
             "SubLabel": sub_lbl,
             "Desc": desc,
             "Grade": grade,
+            "Quality": quality,
+            "QualityLabel": q_lbl,
             "DefaultCount": 1,
         })
-    cat_equip.sort(key=lambda x: (-x["Grade"], 0 if x["Sub"] == "exclusive" else 1, x["Id"]))
+    cat_equip.sort(key=lambda x: (x["SubLabel"], x["Name"], -x["Grade"], -x["Quality"], x["Id"]))
 
     # 3. currency
     cur_tbl: dict = _cached_table("currency", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "CurrencyTable.jsonl")))
