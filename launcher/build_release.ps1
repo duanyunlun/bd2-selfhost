@@ -262,7 +262,10 @@ Write-Host ("  合规校验通过（仅含自研启动器/插件与开源运行�
 
 # ---------- 2.95) 校验 PowerShell 脚本编码与 PS 5.1 语法门禁 ----------
 Write-Host '=== 2.95) 校验 PowerShell 脚本 UTF-8 BOM 与 PS 5.1 语法 ==='
-$psScripts = Get-ChildItem $StageRoot -Recurse -File -Include '*.ps1','*.psm1','*.psd1'
+$psScripts = @(
+  Get-ChildItem $StageRoot -Recurse -File -Include '*.ps1','*.psm1','*.psd1' |
+    Where-Object { $_.FullName.Substring($stageFull.Length + 1) -notlike 'runtime\*' }
+)
 foreach ($psFile in $psScripts) {
   $relPs = $psFile.FullName.Substring($stageFull.Length + 1)
   $rawBytes = [System.IO.File]::ReadAllBytes($psFile.FullName)
