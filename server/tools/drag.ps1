@@ -1,4 +1,4 @@
-param(
+﻿param(
   [int]$FromX = 348, [int]$FromY = 1095,
   [int]$ToX = 420, [int]$ToY = 1000,
   [int]$HoldMs = 1500,

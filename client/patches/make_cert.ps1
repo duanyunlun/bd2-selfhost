@@ -1,4 +1,4 @@
-# 生成自签证书（给 hosts + 443 的本地化部署用）
+﻿# 生成自签证书（给 hosts + 443 的本地化部署用）
 # 用法：pwsh tools/make_cert.ps1 [-OutDir cert] [-Days 3650]
 param(
     [string]$OutDir = "cert",

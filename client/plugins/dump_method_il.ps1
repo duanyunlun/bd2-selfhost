@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$Dll = 'D:\Neowiz\Browndust2\BrownDust2_10000002\BrownDust II_Data\Managed\Assembly-CSharp.dll',
   [string]$TypeLike = 'NetworkManager',
   [string]$Method = 'ὠὤὤὥὬὥὥὧὫὡὬ',

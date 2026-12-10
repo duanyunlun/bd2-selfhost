@@ -1,4 +1,4 @@
-# 实机测试一键准备（可逆）
+﻿# 实机测试一键准备（可逆）
 #   pwsh tools\prepare_realtest.ps1
 # 做：检查代理关闭 -> 校验原始态 -> 打 [4b] 补丁 -> 开 hosts -> 校验 443 服务
 param(

@@ -1,4 +1,4 @@
-# 一键还原游戏目录（只碰被授权的 5 个文件）
+﻿# 一键还原游戏目录（只碰被授权的 5 个文件）
 #
 # 用法：
 #   pwsh tools\restore_game.ps1                 # 从 BD2_original_managed 还原

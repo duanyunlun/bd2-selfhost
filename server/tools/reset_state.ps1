@@ -1,4 +1,4 @@
-# 重置玩家状态（谨慎：会清空当前存档进度）
+﻿# 重置玩家状态（谨慎：会清空当前存档进度）
 #
 #   pwsh tools\reset_state.ps1              # 先自动备份，再清空
 #   pwsh tools\reset_state.ps1 -DryRun      # 只看会做什么

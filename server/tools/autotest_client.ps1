@@ -1,4 +1,4 @@
-param(
+﻿param(
   [int]$WaitLaunch = 55,
   [int]$MaxRounds = 8,
   [switch]$SkipClick

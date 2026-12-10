@@ -1,4 +1,4 @@
-# 关闭 BD2 本地重定向（实机测试结束后运行，恢复官方连接）
+﻿# 关闭 BD2 本地重定向（实机测试结束后运行，恢复官方连接）
 #   pwsh tools\disable_hosts.ps1
 # 做的事：备份 hosts -> 删掉 3 条 127.0.0.1 映射 -> 刷新 DNS -> 校验回到真实 IP
 $ErrorActionPreference = "Stop"

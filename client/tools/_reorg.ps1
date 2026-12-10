@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Continue'
+﻿$ErrorActionPreference = 'Continue'
 $Root = 'D:\BD2SelfHost'
 $Eval = 'D:\Neowiz\BD2离线化评估'
 

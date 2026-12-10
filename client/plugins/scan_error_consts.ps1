@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$Dnlib = 'D:\BD2SelfHost\tools\bin\dnlib\lib\net45\dnlib.dll'
 )
 $ErrorActionPreference = 'Stop'

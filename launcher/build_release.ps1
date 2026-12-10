@@ -260,6 +260,24 @@ foreach ($bin in $binaries) {
 }
 Write-Host ("  合规校验通过（仅含自研启动器/插件与开源运行时，共 {0} 个受控文件）" -f $binaries.Count)
 
+# ---------- 2.95) 校验 PowerShell 脚本编码与 PS 5.1 语法门禁 ----------
+Write-Host '=== 2.95) 校验 PowerShell 脚本 UTF-8 BOM 与 PS 5.1 语法 ==='
+$psScripts = Get-ChildItem $StageRoot -Recurse -File -Include '*.ps1','*.psm1','*.psd1'
+foreach ($psFile in $psScripts) {
+  $relPs = $psFile.FullName.Substring($stageFull.Length + 1)
+  $rawBytes = [System.IO.File]::ReadAllBytes($psFile.FullName)
+  $hasBom = ($rawBytes.Length -ge 3 -and $rawBytes[0] -eq 0xEF -and $rawBytes[1] -eq 0xBB -and $rawBytes[2] -eq 0xBF)
+  if (-not $hasBom) {
+    throw "编码拦截：$relPs 缺少 UTF-8 BOM，中文系统 PowerShell 5.1 运行会报错，已中止打包"
+  }
+  $parseErrs = $null
+  [System.Management.Automation.Language.Parser]::ParseFile($psFile.FullName, [ref]$null, [ref]$parseErrs) | Out-Null
+  if ($parseErrs -and $parseErrs.Count -gt 0) {
+    throw "语法拦截：$relPs 存在 $($parseErrs.Count) 处 PowerShell 解析错误（首错 L$($parseErrs[0].Extent.StartLineNumber): $($parseErrs[0].Message)），已中止打包"
+  }
+}
+Write-Host ("  PS 5.1 编码与语法校验通过（共 {0} 个脚本均含 UTF-8 BOM 且零错误）" -f $psScripts.Count)
+
 # ---------- 3) 打绿色免安装版 ZIP 与单文件版 EXE ----------
 Write-Host '=== 3) 生成 ZIP 与单文件 EXE ==='
 Add-Type -AssemblyName System.IO.Compression

@@ -1,4 +1,4 @@
-# patch_login_bypass.ps1
+﻿# patch_login_bypass.ps1
 # 目的：修 `Recv(RPE_REQUEST_MISSING_PARAM) : LoginUser`（-8）。
 #
 # 根因（IL 定位）：

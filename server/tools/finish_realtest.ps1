@@ -1,4 +1,4 @@
-# 实机测试一键还原（测试结束必须运行）
+﻿# 实机测试一键还原（测试结束必须运行）
 #   pwsh tools\finish_realtest.ps1
 # 做：停游戏 -> 还原 5 个 DLL -> 关 hosts 重定向 -> 双重校验
 param(

@@ -1,4 +1,4 @@
-# 把客户端里写死的官服地址改成 https://localhost/
+﻿# 把客户端里写死的官服地址改成 https://localhost/
 #
 #   pwsh client\patches\patch_host_local.ps1
 #

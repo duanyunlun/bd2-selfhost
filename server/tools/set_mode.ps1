@@ -1,4 +1,4 @@
-# 一键切换三档模式（改配置 + 按模式准备状态）
+﻿# 一键切换三档模式（改配置 + 按模式准备状态）
 #   pwsh tools\set_mode.ps1 -Mode hybrid    # 默认：已实现动态，未实现回模板
 #   pwsh tools\set_mode.ps1 -Mode fresh     # 全新账号 + 动态生成（缺口记进覆盖率）
 #   pwsh tools\set_mode.ps1 -Mode template  # 保底：回官方字节（状态按官方模板重新播种）

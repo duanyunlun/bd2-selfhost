@@ -1,4 +1,4 @@
-param(
+﻿param(
   [ValidateSet('fresh','hybrid','template')]
   [string]$Mode = 'fresh',
   [int]$WaitReady = 60,

@@ -1,4 +1,4 @@
-# 开启 BD2 本地重定向（实机测试前运行）
+﻿# 开启 BD2 本地重定向（实机测试前运行）
 #   pwsh tools\enable_hosts.ps1
 # 做的事：备份 hosts -> 追加 3 条 127.0.0.1 映射 -> 刷新 DNS -> 校验
 $ErrorActionPreference = "Stop"

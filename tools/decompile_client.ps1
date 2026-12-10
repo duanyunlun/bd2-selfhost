@@ -1,4 +1,4 @@
-# 官服更新后：重新反编译客户端源码（只做"源代码"，不碰资源）
+﻿# 官服更新后：重新反编译客户端源码（只做"源代码"，不碰资源）
 #
 #   pwsh tools\decompile_client.ps1 -Version 2.40.16
 #   pwsh tools\decompile_client.ps1 -Version 2.41.0 -Force   # 覆盖已有

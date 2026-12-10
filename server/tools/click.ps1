@@ -1,4 +1,4 @@
-param(
+﻿param(
   [int]$X = 1280,
   [int]$Y = 720,
   [int]$Times = 1,

@@ -291,7 +291,7 @@ namespace BD2Launcher
                 }
             }
             catch { }
-            return "1.1.10";
+            return "1.1.11";
         }
 
         public static int CompareSemVer(string a, string b)
