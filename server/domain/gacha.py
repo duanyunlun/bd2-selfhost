@@ -253,11 +253,12 @@ def buy_gacha(
         "G3EquipFixedCount": 10,
     }
     mode = str(cfg.get("mode") or "table")
+    is_infinite = int((gg or {}).get("GachaSubType") or 0) == 3
     log_type = 2 if gtype == 2 else 1
 
     with UnitOfWork(account_id):
         decreased: list[dict] = []
-        if not cfg.get("free", True):
+        if not cfg.get("free", True) and not is_infinite:
             decreased = _consume_gacha_cost(account_id, gt, count, use_tickets)
 
         users = _load_dict(account_id, SEC_USER)
@@ -279,7 +280,35 @@ def buy_gacha(
         new_sorts: list[int] = []
         sel_sorts: list[int] = []
 
-        if mode == "fixed":
+        if is_infinite:
+            prev_doc = _load_dict(account_id, "qol:gacha_preview")
+            last_prev = prev_doc.get("last_preview") or {}
+            for c_row in (last_prev.get("CostumeInfo") or []):
+                cid = int(c_row.get("Id") or 0)
+                if cid > 0 and gamedata.costume_row(cid):
+                    reward_entries.append({"Type": economy.REWARD_TYPE_COSTUME, "Id": cid, "Count": 1})
+            for e_row in (last_prev.get("EquipInfo") or []):
+                eid = int(((e_row.get("BaseInfo") or {}).get("Id")) or 0)
+                eq_meta = gamedata.equip_row(eid) if eid > 0 else None
+                if eq_meta and int(eq_meta.get("PrivateUniqueCharId") or 0) > 0:
+                    reward_entries.append({"Type": economy.REWARD_TYPE_EQUIP, "Id": eid, "Count": 1})
+            if not reward_entries:
+                cpools = gamedata.gacha_costume_pools()
+                epools = gamedata.gacha_equip_pools()
+                for g_k, k_n, fb_c in ((5, 1, 101), (4, 2, 1501), (3, 2, 901)):
+                    pool = list(cpools.get(g_k) or [fb_c])
+                    chosen = random.sample(pool, k_n) if len(pool) >= k_n else [random.choice(pool) for _ in range(k_n)]
+                    for cid in chosen:
+                        reward_entries.append({"Type": economy.REWARD_TYPE_COSTUME, "Id": int(cid), "Count": 1})
+                for g_k, k_n, fb_e in ((4, 1, 943001), (3, 2, 933001), (2, 2, 923001)):
+                    pool = list(epools.get(g_k) or [fb_e])
+                    chosen = random.sample(pool, k_n) if len(pool) >= k_n else [random.choice(pool) for _ in range(k_n)]
+                    for eid in chosen:
+                        reward_entries.append({"Type": economy.REWARD_TYPE_EQUIP, "Id": int(eid), "Count": 1})
+            prev_doc.pop("last_preview", None)
+            repo.save_section(account_id, "qol:gacha_preview", prev_doc)
+            new_sorts = list(range(len(reward_entries)))
+        elif mode == "fixed":
             fixed_cid = int(cfg.get("fixed_char_id") or DEFAULT_CHAR_ID)
             for idx in range(count):
                 reward_entries.append({"Type": economy.REWARD_TYPE_CHAR, "Id": fixed_cid, "Count": 1})

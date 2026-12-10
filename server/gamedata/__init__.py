@@ -990,7 +990,9 @@ def gacha_costume_pools() -> dict[int, list[int]]:
         for c in playable_costumes():
             g = int(c.get("Grade") or 0)
             cid = int(c.get("CostumeId") or 0)
-            if cid and g in pools:
+            row = costume_row(cid) or {}
+            uid = int(row.get("UseUniqueCharId") or 0)
+            if cid and g in pools and uid > 0 and base_char_for_unique(uid) is not None:
                 pools[g].append(cid)
         return pools
     cached: dict = _cached_table("gacha_costume_pools", _build)
@@ -1001,10 +1003,26 @@ def gacha_equip_pools() -> dict[int, list[int]]:
     def _build():
         pools: dict[int, list[int]] = {4: [], 3: [], 2: [], 1: []}
         tbl: dict = _cached_table("equip", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "EquipmentTable.jsonl")))
+        pic_ids: set[int] = set()
+        for pr in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "EquipmentPictorialBookTable.jsonl")):
+            peid = pr.get("EquipmentId")
+            if isinstance(peid, list):
+                pic_ids.update(int(x) for x in peid if x)
+            elif peid:
+                pic_ids.add(int(peid))
         for eid, row in tbl.items():
+            eid_i = int(eid)
+            puid = int(row.get("PrivateUniqueCharId") or 0)
+            quality = int(row.get("QualityType") or 0)
             g = int(row.get("Grade") or 0)
-            if g in pools:
-                pools[g].append(int(eid))
+            if (
+                eid_i in pic_ids
+                and puid > 0
+                and quality == 3
+                and g in pools
+                and base_char_for_unique(puid) is not None
+            ):
+                pools[g].append(eid_i)
         for g in pools:
             pools[g].sort()
         return pools

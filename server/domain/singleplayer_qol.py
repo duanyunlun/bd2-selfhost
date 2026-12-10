@@ -819,7 +819,7 @@ def field_object_preview(account_id: int, pack_id: int) -> dict:
 
 
 def gacha_buy_preview(account_id: int, gid: int, prod_gid: int, prod_id: int) -> dict:
-    _ = (gid, prod_gid, prod_id)
+    _ = (prod_gid, prod_id)
     cpools = gamedata.gacha_costume_pools()
     epools = gamedata.gacha_equip_pools()
 
@@ -836,12 +836,15 @@ def gacha_buy_preview(account_id: int, gid: int, prod_gid: int, prod_id: int) ->
         + _pick(list(cpools.get(3) or []), 2, 901)
     )
     cos_list = [
-        {"InvenIndex": idx, "Id": int(cid), "Level": 1, "UseChar": 0}
+        {"InvenIndex": idx, "Id": int(cid), "Level": 0, "UseChar": 0}
         for idx, cid in enumerate(cos_ids, 1)
     ]
 
-    eq_pool_all = list(epools.get(4) or []) + list(epools.get(3) or []) + list(epools.get(2) or [])
-    eq_ids = _pick(eq_pool_all, 5, 40010)
+    eq_ids = (
+        _pick(list(epools.get(4) or []), 1, 943001)
+        + _pick(list(epools.get(3) or []), 2, 933001)
+        + _pick(list(epools.get(2) or epools.get(3) or []), 2, 923001)
+    )
     eq_list = [
         {
             "InvenIndex": idx,
@@ -853,11 +856,18 @@ def gacha_buy_preview(account_id: int, gid: int, prod_gid: int, prod_id: int) ->
         for idx, eid in enumerate(eq_ids, len(cos_list) + 1)
     ]
 
+    view_items = (
+        [{"Id": int(cid), "Type": economy.REWARD_TYPE_COSTUME, "Count": 1} for cid in cos_ids]
+        + [{"Id": int(eid), "Type": economy.REWARD_TYPE_EQUIP, "Count": 1} for eid in eq_ids]
+    )
+
     bundle = economy.empty_bundle()
     bundle["CostumeInfo"] = cos_list
     bundle["EquipInfo"] = eq_list
+    bundle["ViewItemInfo"] = view_items
     with UnitOfWork(account_id):
         st = _load_dict(account_id, SEC_GACHA_PREVIEW)
+        st["gacha_id"] = int(gid or 0)
         st["last_preview"] = bundle
         repo.save_section(account_id, SEC_GACHA_PREVIEW, st)
     return {"PreviewItemInfo": bundle}

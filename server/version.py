@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(HERE)
 VERSION_FILE = os.path.join(ROOT_DIR, "VERSION")
 
-DEFAULT_VERSION = "1.1.7"
+DEFAULT_VERSION = "1.1.8"
 GITHUB_REPO = "duanyunlun/bd2-selfhost"
 RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases"
 LATEST_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
