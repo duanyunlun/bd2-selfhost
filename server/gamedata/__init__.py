@@ -1465,7 +1465,7 @@ def _build_mail_catalog() -> dict[str, list[dict]]:
         })
 
     # 2. equip
-    cat_equip: list[dict] = []
+    best_equip: dict[tuple[str, int, str], dict] = {}
     eq_tbl: dict = _cached_table("equip", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "EquipmentTable.jsonl")))
     pic_equip_ids: set[int] = set()
     for pr in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "EquipmentPictorialBookTable.jsonl")):
@@ -1503,7 +1503,8 @@ def _build_mail_catalog() -> dict[str, list[dict]]:
         else:
             sub, sub_lbl = "regular", "普通装备"
             desc = f"{slot_lbl} · MaxLv={int(r.get('MaxLevel') or 9)}"
-        cat_equip.append({
+        dedup_key = (sub, puid, nm)
+        item = {
             "Type": 10,
             "Id": int(eid),
             "Name": nm,
@@ -1514,7 +1515,11 @@ def _build_mail_catalog() -> dict[str, list[dict]]:
             "Quality": quality,
             "QualityLabel": q_lbl,
             "DefaultCount": 1,
-        })
+        }
+        prev = best_equip.get(dedup_key)
+        if prev is None or (grade, quality, int(eid)) > (prev["Grade"], prev["Quality"], prev["Id"]):
+            best_equip[dedup_key] = item
+    cat_equip: list[dict] = list(best_equip.values())
     cat_equip.sort(key=lambda x: (x["SubLabel"], x["Name"], -x["Grade"], -x["Quality"], x["Id"]))
 
     # 3. currency
