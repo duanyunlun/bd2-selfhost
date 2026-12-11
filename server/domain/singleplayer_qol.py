@@ -704,19 +704,28 @@ def costume_all_rounder_upgrade(account_id: int, costume_inven: int, use_items: 
 
 def costume_burst(account_id: int, costume_id: int, use_items: list[dict] | None = None) -> dict:
     cid = int(costume_id or 0)
+    rows = gamedata.costume_burst_rows(cid) if cid > 0 else []
+    max_lv = max((int(r.get("Id") or 0) for r in rows), default=3) or 3
     with UnitOfWork(account_id):
-        for it in (use_items or []):
-            t, i, c = int(it.get("Type") or 0), int(it.get("Id") or 0), int(it.get("Count") or 0)
-            if t > 0 and c > 0:
-                try:
-                    economy.consume_currency(account_id, t, c, i)
-                except ValueError:
-                    pass
         st = _load_dict(account_id, SEC_COSTUME_BURST)
-        lv = min(5, int(st.get(str(cid)) or 0) + 1)
-        st[str(cid)] = lv
+        owned = [c for c in roster_repo.list_costumes(account_id) if int(c.get("Id") or 0) == cid]
+        cur_lv = max([int(st.get(str(cid)) or 0)] + [int(c.get("BurstLevel") or 0) for c in owned])
+        cur_lv = max(0, min(max_lv, cur_lv))
+        if cur_lv < max_lv:
+            for it in (use_items or []):
+                t, i, c = int(it.get("Type") or 0), int(it.get("Id") or 0), int(it.get("Count") or 0)
+                if t > 0 and c > 0:
+                    try:
+                        economy.consume_currency(account_id, t, c, i)
+                    except ValueError:
+                        pass
+        new_lv = min(max_lv, cur_lv + 1)
+        st[str(cid)] = new_lv
         repo.save_section(account_id, SEC_COSTUME_BURST, st)
-    return {"Level": lv}
+        for cos in owned:
+            cos["BurstLevel"] = new_lv
+            roster_repo.upsert_costume(account_id, cos)
+    return {"Level": new_lv}
 
 
 def event_reward(account_id: int, schedule_id: int, group_id: int, reward_id: int) -> None:

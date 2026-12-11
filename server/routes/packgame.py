@@ -68,13 +68,12 @@ def quest_clear(req: Request) -> Response:
         "DeckInfo": projectors.project_deck_info(aid)["DeckInfo"],
         "EndingRewardInfoBundle": ending_bundle or economy_dom.empty_bundle(),
         "ImmortalRewardInfoBundle": economy_dom.empty_bundle(),
+        "QuestInfo": nxt if nxt else {},
     }
     if added_temps:
         body["CharInfo"] = added_temps
     if deleted_temp_invens:
         body["DeleteCharInvenIndex"] = deleted_temp_invens
-    if nxt:
-        body["QuestInfo"] = nxt
     return reply(req, "QuestClear", body)
 
 

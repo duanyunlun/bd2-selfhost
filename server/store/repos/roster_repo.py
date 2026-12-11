@@ -145,12 +145,41 @@ def _row_to_costume(r) -> dict:
     return d
 
 
+def _load_legacy_burst_map(account_id: int) -> dict:
+    try:
+        row = get_conn().execute(
+            "SELECT payload FROM section WHERE account_id=? AND name=?",
+            (int(account_id), "qol:costume_burst"),
+        ).fetchone()
+    except Exception:
+        return {}
+    if not row:
+        return {}
+    data = _loads(row["payload"], {})
+    return data if isinstance(data, dict) else {}
+
+
+def _apply_burst_level(costume: dict, legacy_burst: dict) -> dict:
+    import gamedata
+
+    cid = int(costume.get("Id") or 0)
+    rows = gamedata.costume_burst_rows(cid) if cid > 0 else []
+    max_lv = max((int(r.get("Id") or 0) for r in rows), default=0)
+    lv = max(int(costume.get("BurstLevel") or 0), int(legacy_burst.get(str(cid)) or 0))
+    if max_lv > 0 and lv > 0:
+        costume["BurstLevel"] = min(max_lv, lv)
+    else:
+        costume.pop("BurstLevel", None)
+    return costume
+
+
 def list_costumes(account_id: int) -> list[dict]:
     rows = get_conn().execute(
         "SELECT * FROM player_costume WHERE account_id=? ORDER BY inven_index",
         (int(account_id),),
     ).fetchall()
-    return [_row_to_costume(r) for r in rows]
+    legacy_burst = _load_legacy_burst_map(account_id)
+    return [_apply_burst_level(_row_to_costume(r), legacy_burst) for r in rows]
 
 
 def get_costume(account_id: int, inven_index: int) -> dict | None:
@@ -158,7 +187,9 @@ def get_costume(account_id: int, inven_index: int) -> dict | None:
         "SELECT * FROM player_costume WHERE account_id=? AND inven_index=?",
         (int(account_id), int(inven_index)),
     ).fetchone()
-    return _row_to_costume(row) if row else None
+    if not row:
+        return None
+    return _apply_burst_level(_row_to_costume(row), _load_legacy_burst_map(account_id))
 
 
 def upsert_costume(account_id: int, co: dict) -> dict:

@@ -108,6 +108,9 @@ def encode(msg_name: str, data: dict | None) -> bytes:
     if msg_name == "EquipBaseInfo" and isinstance(data, dict) and not isinstance(data.get("PrivateOption"), dict):
         data = dict(data)
         data["PrivateOption"] = {}
+    if msg_name == "QuestClearResponse" and isinstance(data, dict) and not isinstance(data.get("QuestInfo"), dict):
+        data = dict(data)
+        data["QuestInfo"] = {}
     out = bytearray()
     for num_s, f in spec["fields"].items():
         key = f["name"]
