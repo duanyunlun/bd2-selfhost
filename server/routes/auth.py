@@ -177,11 +177,13 @@ def logout_user(req: Request) -> Response:
 @route("LoginUser")
 def login_user(req: Request) -> Response:
     from domain import events_daily as ed_dom
+    from domain import social_life as sl_dom
     acct = _resolve_login_account(req, "LoginUser")
     if acct is None:
         return Response(build_envelope("LoginUser", obj={}, error_type=2), dict(JSON_HDR))
     aid = int(acct["id"])
     ed_dom.ensure_daily_reset(aid)
+    sl_dom.backfill_friendship_episode_event_rewards(aid)
     user = store.user_for_account(acct)
     store.touch_login(user)
     account_repo.touch_login(aid)

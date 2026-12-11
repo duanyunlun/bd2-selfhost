@@ -500,7 +500,8 @@ def friendship_gift(account_id: int, costume_id: int, item_infos: list[dict]) ->
                 economy_repo.consume_item(account_id, it_type, it_id, cnt)
             grow = gamedata.friendship_gift_row(it_type, it_id) or {}
             favs = [int(x) for x in (grow.get("FavorFriendshipCostumeId") or [])]
-            unit_exp = int(grow.get("FavorExp") or 40) if cid in favs else int(grow.get("ExpValue") or 20)
+            is_favor = (int(grow.get("GiftType") or 0) == 1) or (cid in favs)
+            unit_exp = int(grow.get("FavorExp") or 40) if is_favor else int(grow.get("ExpValue") or 20)
             gained += unit_exp * cnt
 
         st = _fr_state(account_id)
@@ -583,7 +584,31 @@ def friendship_event_missions(account_id: int) -> list[dict]:
     return out
 
 
+def backfill_friendship_episode_event_rewards(account_id: int) -> int:
+    """幂等补发旧档已通关亲密度个人剧情漏发的 EventReward（如季节活动兑换道具）。"""
+    eps = list(_fr_state(account_id).get("special_episodes") or [])
+    if not eps:
+        return 0
+    entries: list[dict] = []
+    repaired = 0
+    with UnitOfWork(account_id):
+        for ep in eps:
+            gid = int(ep.get("GroupId") or 0)
+            eid = int(ep.get("Id") or 0)
+            if gid <= 0 or eid <= 0:
+                continue
+            row = gamedata.friendship_special_episode_row(gid, eid) or {}
+            ev_rw = _rw_entries(row.get("EventRewardType"), row.get("EventRewardId"), row.get("EventRewardCount"))
+            if ev_rw and economy_repo.grant_once(account_id, f"friendship_ep_event:{gid}", eid):
+                entries.extend(ev_rw)
+                repaired += 1
+        if entries:
+            economy.grant_rewards(account_id, entries, source="friendship_ep_event_backfill")
+    return repaired
+
+
 def friendship_special_episode_info(account_id: int) -> dict:
+    backfill_friendship_episode_event_rewards(account_id)
     st = _fr_state(account_id)
     return {"Info": list(st.get("special_episodes") or [])}
 
@@ -600,7 +625,10 @@ def friendship_special_episode_clear(account_id: int, group_id: int, ep_id: int)
             st["special_episodes"] = eps
             repo.save_section(account_id, SEC_FRIENDSHIP, st)
             row = gamedata.friendship_special_episode_row(gid, eid) or {}
-            rw = _rw_entries(row.get("RewardType"), row.get("RewardId"), row.get("RewardCount"))
+            rw = list(_rw_entries(row.get("RewardType"), row.get("RewardId"), row.get("RewardCount")))
+            ev_rw = _rw_entries(row.get("EventRewardType"), row.get("EventRewardId"), row.get("EventRewardCount"))
+            if ev_rw and economy_repo.grant_once(account_id, f"friendship_ep_event:{gid}", eid):
+                rw.extend(ev_rw)
             bundle = economy.grant_rewards(account_id, rw, source=f"friendship_ep {gid}/{eid}") if rw else economy.empty_bundle()
         else:
             bundle = economy.empty_bundle()
