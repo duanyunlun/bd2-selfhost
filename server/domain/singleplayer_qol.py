@@ -1155,6 +1155,8 @@ def pictorial_buff_stats(account_id: int) -> list[dict]:
 
     out: list[dict] = []
     for (cat, st), val in sorted(by_cat_stat.items()):
+        if cat == 1 and st == 9:
+            val = min(val, 0.50)
         if val == 0.0:
             continue
         entry: dict = {"StatType": st, "StatValue": round(val, 6)}

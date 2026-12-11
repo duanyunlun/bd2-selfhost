@@ -415,8 +415,12 @@ def project_mission_info(account_id: int) -> dict:
     nxt_weekly = _next_reset(now, 1)
     while (nxt_weekly // 86400000 + 4) % 7 != 0:
         nxt_weekly += 86400000
+    missions = [
+        m for m in mail_mission_repo.list_missions(account_id)
+        if int(m.get("GroupType") or 0) != 2
+    ]
     return {
-        "MissionInfo": mail_mission_repo.list_missions(account_id),
+        "MissionInfo": missions,
         "DailyMissionResetTime": _next_reset(now, 1),
         "WeeklyMissionResetTime": nxt_weekly,
     }

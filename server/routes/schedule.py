@@ -8,19 +8,67 @@
 """
 from __future__ import annotations
 
+import gamedata
 import live_ops
 from protocol import now_ms
 from routes import Request, Response, route
 from state.player import player
+from templates import templates
 
 from ._util import reply, reply_raw
 
 SENTINEL = 1 << 63
+PERM_START_MS = -32400000
+PERM_END_MS = 253370732400000
 
 
 def _signed(v: int) -> int:
     v = int(v or 0)
     return v - (1 << 64) if v > SENTINEL else v
+
+
+def _permanent_event_schedules(now: int) -> list[dict]:
+    """提取模板中常驻（Id == 0）活动排期（如亲密度增益 EventMission 41001）。"""
+    out: list[dict] = []
+    seen: set[tuple[int, int, int]] = set()
+    tpl_events = (templates.obj("EventScheduleInfo") or {}).get("EventScheduleInfo") or []
+    for ev in tpl_events:
+        if not isinstance(ev, dict) or int(ev.get("Id") or 0) > 0:
+            continue
+        eid = int(ev.get("EventId") or 0)
+        if eid <= 0:
+            continue
+        et = int(ev.get("EventType") or 0)
+        esub = int(ev.get("EventSubId") or 0)
+        key = (et, eid, esub)
+        if key in seen:
+            continue
+        seen.add(key)
+        end = _signed(ev.get("EndDate"))
+        active = bool(ev.get("IsActive", True))
+        if active and end and end < now:
+            active = False
+        out.append({
+            "Id": 0,
+            "EventType": et,
+            "EventId": eid,
+            "EventSubId": esub,
+            "StartDate": _signed(ev.get("StartDate")),
+            "EndDate": end,
+            "IsActive": active,
+        })
+    fr_gid = int(gamedata.friendship_default().get("EventMissionGroupId") or 41001)
+    if (4, fr_gid, 0) not in seen:
+        out.append({
+            "Id": 0,
+            "EventType": 4,
+            "EventId": fr_gid,
+            "EventSubId": 0,
+            "StartDate": PERM_START_MS,
+            "EndDate": PERM_END_MS,
+            "IsActive": True,
+        })
+    return out
 
 
 @route("EventScheduleInfo")
@@ -30,12 +78,19 @@ def event_schedule_info(req: Request) -> Response:
     if ops_events is not None:
         now = now_ms()
         out = []
+        seen: set[tuple[int, int, int]] = set()
         for ev in ops_events:
             row = dict(ev)
             end = _signed(row.get("EndDate"))
             if row.get("IsActive") and end and end < now:
                 row["IsActive"] = False
             out.append(row)
+            seen.add((int(row.get("EventType") or 0), int(row.get("EventId") or 0), int(row.get("EventSubId") or 0)))
+        for perm in _permanent_event_schedules(now):
+            key = (perm["EventType"], perm["EventId"], perm["EventSubId"])
+            if key not in seen:
+                out.append(perm)
+                seen.add(key)
         return reply(req, ep, {"EventScheduleInfo": out})
     raw = player.raw_if_clean(ep)
     obj = player.section(ep) or {"EventScheduleInfo": []}
