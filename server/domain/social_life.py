@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import random
 import time
 
 import gamedata
@@ -77,16 +78,38 @@ def _consume_choice_or_default(account_id: int, use_item: dict | None, ptypes, p
                 raise
 
 
+def _today_key() -> str:
+    return str((_now_ms() + 8 * 3600 * 1000) // 86400000)
+
+
 # ------------------------------------------------------------------ 格鲁菲餐厅（Cafeteria）
-def _caf_state(account_id: int) -> dict:
+def _caf_base_defaults() -> tuple[list[int], list[int]]:
+    rows = gamedata.cafeteria_manage_rows(0)
+    facs = [int(r["FacilityId"]) for r in rows if int(r.get("FacilityId") or 0) > 0]
+    pts = [int(r["ParttimeId"]) for r in rows if int(r.get("ParttimeId") or 0) > 0]
+    return (facs or [1, 2]), (pts or [1, 1001])
+
+
+def _caf_state(account_id: int) -> tuple[dict, bool]:
     st = _load_dict(account_id, SEC_CAFETERIA)
     now = _now_ms()
-    st.setdefault("level", 1)
-    st.setdefault("reward_receipt_time", now)
-    st.setdefault("spawn_time", now)
-    st.setdefault("ongoing_manage_id", 1)
-    st.setdefault("facilities", [])
-    st.setdefault("part_timers", [])
+    init_fac, init_pt = _caf_base_defaults()
+    dirty = False
+
+    if "level" not in st:
+        st["level"] = 1
+    if "reward_receipt_time" not in st:
+        st["reward_receipt_time"] = now
+    if "spawn_time" not in st:
+        st["spawn_time"] = now
+    if "ongoing_manage_id" not in st:
+        st["ongoing_manage_id"] = 0
+    if not st.get("facilities"):
+        st["facilities"] = list(init_fac)
+        dirty = True
+    if not st.get("part_timers"):
+        st["part_timers"] = list(init_pt)
+        dirty = True
     st.setdefault("daily_regular_costumes", [])
     st.setdefault("rewarded_daily_regular", [])
     st.setdefault("daily_connection_costume_id", 0)
@@ -94,7 +117,18 @@ def _caf_state(account_id: int) -> dict:
     st.setdefault("daily_npc_currency", 0)
     st.setdefault("regular_notes", {})
     st.setdefault("intro_rewarded", False)
-    return st
+    st.setdefault("spawn_day", "")
+
+    # 兼容迁移：旧服务端默认 ongoing_manage_id=1，但未买过 Lv.1 首个管理项 (FacilityId=3)
+    if (
+        int(st.get("level") or 1) == 1
+        and int(st.get("ongoing_manage_id") or 0) == 1
+        and 3 not in (st.get("facilities") or [])
+    ):
+        st["ongoing_manage_id"] = 0
+        dirty = True
+
+    return st, dirty
 
 
 def _caf_dto(st: dict) -> dict:
@@ -102,7 +136,7 @@ def _caf_dto(st: dict) -> dict:
         "Level": int(st.get("level") or 1),
         "RewardReceiptTime": int(st.get("reward_receipt_time") or _now_ms()),
         "SpawnTime": int(st.get("spawn_time") or _now_ms()),
-        "OngoingManageId": int(st.get("ongoing_manage_id") or 1),
+        "OngoingManageId": int(st.get("ongoing_manage_id") or 0),
         "DailyRegularCostumeId": [int(x) for x in (st.get("daily_regular_costumes") or [])],
         "RewardedDailyRegularCostumeId": [int(x) for x in (st.get("rewarded_daily_regular") or [])],
         "DailyConnectionCostumeId": int(st.get("daily_connection_costume_id") or 0),
@@ -111,8 +145,125 @@ def _caf_dto(st: dict) -> dict:
     }
 
 
+def _calc_cafeteria_cumulative_entries(level: int, last_receipt_ms: int, now_ms: int) -> list[dict]:
+    dflt = gamedata.cafeteria_default()
+    max_sec = max(60, int(dflt.get("MaxRewardTime") or 1440) * 60)
+    elapsed_sec = max(0, min(max_sec, (int(now_ms) - int(last_receipt_ms or now_ms)) // 1000))
+    lv_row = gamedata.cafeteria_level_row(int(level or 1)) or {}
+    sv1 = list(lv_row.get("SkillValue1") or [])
+    sv2 = list(lv_row.get("SkillValue2") or [])
+    sv3 = list(lv_row.get("SkillValue3") or [])
+    sv4 = list(lv_row.get("SkillValue4") or [])
+    entries: list[dict] = []
+    for val1, val2, val3, val4 in zip(sv1, sv2, sv3, sv4):
+        per_tick = int(val1 or 0)
+        rtype = int(val2 or 0)
+        period = int(val3 or 0)
+        rid = int(val4 or 0)
+        if per_tick <= 0 or rtype <= 0 or period <= 0:
+            continue
+        ticks = elapsed_sec // period
+        if ticks > 0:
+            entries.append({"Type": rtype, "Id": rid, "Count": per_tick * ticks})
+    return entries
+
+
+def _pick_daily_visitors(
+    account_id: int,
+    st: dict,
+    *,
+    force_regular: bool = False,
+    force_connection: bool = False,
+) -> bool:
+    changed = False
+    owned_list = [int(c.get("Id") or 0) for c in roster_repo.list_costumes(account_id) if int(c.get("Id") or 0) > 0]
+    owned_set = set(owned_list)
+    dating_eps = (_load_dict(account_id, SEC_DATING).get("episodes") or {})
+
+    # 1. 缘分客人：必须属于 DatingCostumeTable；同一天已获取号码牌后保留当天客人(CanGetPhoneNumber=False)，
+    #    仅在首次(cur_conn<=0)、刷新(force_connection=True)或失效(非缘分/未拥有)时切换下一位未解锁角色
+    all_dating_owned = {
+        int(r.get("CostumeId") or 0)
+        for r in gamedata.dating_costume_rows()
+        if int(r.get("CostumeId") or 0) in owned_set
+    }
+    conn_candidates: list[int] = []
+    for r in gamedata.dating_costume_rows():
+        cid = int(r.get("CostumeId") or 0)
+        egid = int(r.get("EpisodeGroupId") or 0)
+        if cid > 0 and cid in owned_set:
+            ep = dating_eps.get(str(egid)) or {}
+            if int(ep.get("LastClearId") or 0) < 1:
+                conn_candidates.append(cid)
+
+    cur_conn = int(st.get("daily_connection_costume_id") or 0)
+    if not force_connection and cur_conn > 0 and cur_conn in all_dating_owned:
+        should_can = cur_conn in conn_candidates
+        if bool(st.get("can_get_phone", False)) != should_can:
+            st["can_get_phone"] = should_can
+            changed = True
+    elif force_connection or cur_conn <= 0 or cur_conn not in all_dating_owned:
+        if conn_candidates:
+            if force_connection and cur_conn in conn_candidates and len(conn_candidates) > 1:
+                idx = (conn_candidates.index(cur_conn) + 1) % len(conn_candidates)
+                nxt_conn = conn_candidates[idx]
+            else:
+                nxt_conn = conn_candidates[0]
+            if st.get("daily_connection_costume_id") != nxt_conn or not st.get("can_get_phone"):
+                st["daily_connection_costume_id"] = nxt_conn
+                st["can_get_phone"] = True
+                changed = True
+        else:
+            if cur_conn != 0 or st.get("can_get_phone"):
+                st["daily_connection_costume_id"] = 0
+                st["can_get_phone"] = False
+                changed = True
+
+    # 2. 常客：必须在 CafeteriaCostumeTable 中，且不与当日缘分客人重复
+    conn_id = int(st.get("daily_connection_costume_id") or 0)
+    caf_ids = gamedata.cafeteria_costume_ids()
+    caf_set = set(caf_ids)
+    reg_pool = [cid for cid in caf_ids if cid in owned_set and cid != conn_id]
+    lv_row = gamedata.cafeteria_level_row(int(st.get("level") or 1)) or {}
+    max_reg = max(1, int(lv_row.get("CafeteriaCostumeMax") or 5))
+
+    cur_reg = [
+        int(x) for x in (st.get("daily_regular_costumes") or [])
+        if int(x) in caf_set and int(x) in owned_set and int(x) != conn_id
+    ]
+    if force_regular or len(cur_reg) != len(st.get("daily_regular_costumes") or []) or (not cur_reg and reg_pool):
+        if force_regular and reg_pool:
+            picked = random.sample(reg_pool, min(len(reg_pool), max_reg))
+        elif cur_reg:
+            picked = cur_reg[:max_reg]
+        else:
+            picked = reg_pool[:max_reg]
+        if st.get("daily_regular_costumes") != picked:
+            st["daily_regular_costumes"] = picked
+            changed = True
+        if force_regular and st.get("rewarded_daily_regular"):
+            st["rewarded_daily_regular"] = []
+            changed = True
+
+    return changed
+
+
 def cafeteria_info(account_id: int) -> dict:
-    st = _caf_state(account_id)
+    st, dirty = _caf_state(account_id)
+    today = _today_key()
+    day_changed = st.get("spawn_day") != today
+    if day_changed:
+        st["spawn_day"] = today
+        st["daily_npc_currency"] = 0
+        _pick_daily_visitors(account_id, st, force_regular=True, force_connection=True)
+        dirty = True
+    elif _pick_daily_visitors(account_id, st, force_regular=False, force_connection=False):
+        dirty = True
+
+    if dirty:
+        with UnitOfWork(account_id):
+            repo.save_section(account_id, SEC_CAFETERIA, st)
+
     return {
         "CafeteriaInfo": _caf_dto(st),
         "FacilityInfo": [{"FacilityId": int(x)} for x in (st.get("facilities") or [])],
@@ -121,59 +272,70 @@ def cafeteria_info(account_id: int) -> dict:
 
 
 def cafeteria_level_up(account_id: int) -> dict:
+    now = _now_ms()
     with UnitOfWork(account_id):
-        st = _caf_state(account_id)
+        st, _ = _caf_state(account_id)
         cur_lv = int(st.get("level") or 1)
-        nxt = cur_lv + 1 if gamedata.cafeteria_level_row(cur_lv + 1) else cur_lv
+        last_receipt = int(st.get("reward_receipt_time") or now)
+        entries = _calc_cafeteria_cumulative_entries(cur_lv, last_receipt, now)
+        bundle = economy.grant_rewards(account_id, entries, source=f"cafeteria_lvup {cur_lv}") if entries else economy.empty_bundle()
+        st["reward_receipt_time"] = now
+        max_lv = gamedata.cafeteria_max_level()
+        nxt = min(max_lv, cur_lv + 1) if gamedata.cafeteria_level_row(cur_lv + 1) else cur_lv
         st["level"] = nxt
-        bundle = economy.grant_rewards(account_id, [{"Type": 40, "Id": 0, "Count": 100 * nxt}], source=f"cafeteria_lvup {nxt}")
+        st["ongoing_manage_id"] = 0
         repo.save_section(account_id, SEC_CAFETERIA, st)
         return {"NewCafeteriaInfo": _caf_dto(st), "CumulativeRewardInfo": bundle}
 
 
 def cafeteria_manage_item_add(account_id: int) -> dict:
     with UnitOfWork(account_id):
-        st = _caf_state(account_id)
-        mid = int(st.get("ongoing_manage_id") or 1)
-        row = gamedata.cafeteria_manage_row(mid) or {}
+        st, _ = _caf_state(account_id)
+        lv = int(st.get("level") or 1)
+        target_mid = int(st.get("ongoing_manage_id") or 0) + 1
+        row = gamedata.cafeteria_manage_row(lv, target_mid)
+        if not row:
+            raise ValueError(f"CafeteriaManageTable row not found: level={lv} id={target_mid}")
         if not live_ops.get_overrides().get("shop_free", False):
             ct = int(row.get("CostType") or 0)
+            ci = int(row.get("CostId") or 0)
             cc = int(row.get("CostValue") or 0)
             if ct > 0 and cc > 0:
-                economy.consume_currency(account_id, ct, cc, 0)
+                economy.consume_currency(account_id, ct, cc, ci)
 
         fid = int(row.get("FacilityId") or 0)
         pid = int(row.get("ParttimeId") or 0)
-        added_f = {"FacilityId": fid} if fid else {"FacilityId": 0}
-        added_p = {"PartTimeManagerId": pid} if pid else {"PartTimeManagerId": 0}
         if fid and fid not in st["facilities"]:
             st["facilities"].append(fid)
         if pid and pid not in st["part_timers"]:
             st["part_timers"].append(pid)
-        nxt = mid + 1 if gamedata.cafeteria_manage_row(mid + 1) else mid
-        st["ongoing_manage_id"] = nxt
+        st["ongoing_manage_id"] = target_mid
         repo.save_section(account_id, SEC_CAFETERIA, st)
         return {
-            "NextManageId": nxt,
-            "AddedFacilityInfo": added_f,
-            "AddedPartTimeManagerInfo": added_p,
+            "NextManageId": target_mid,
+            "AddedFacilityInfo": {"FacilityId": fid},
+            "AddedPartTimeManagerInfo": {"PartTimeManagerId": pid},
         }
 
 
 def cafeteria_cumulative_reward(account_id: int) -> dict:
     now = _now_ms()
     with UnitOfWork(account_id):
-        st = _caf_state(account_id)
+        st, _ = _caf_state(account_id)
         last = int(st.get("reward_receipt_time") or now)
-        mins = max(1, min(1440, (now - last) // 60000 or 10))
         lv = int(st.get("level") or 1)
-        amt = max(10, mins * lv * 5)
-        bundle = economy.grant_rewards(account_id, [{"Type": 40, "Id": 0, "Count": amt}], source="cafeteria_cumulative")
-        st["reward_receipt_time"] = now
-        repo.save_section(account_id, SEC_CAFETERIA, st)
+        entries = _calc_cafeteria_cumulative_entries(lv, last, now)
+        if entries:
+            bundle = economy.grant_rewards(account_id, entries, source="cafeteria_cumulative")
+            st["reward_receipt_time"] = now
+            repo.save_section(account_id, SEC_CAFETERIA, st)
+            receipt = now
+        else:
+            bundle = economy.empty_bundle()
+            receipt = last
         return {
             "CumulativeRewardInfo": bundle,
-            "RewardReceiptTime": now,
+            "RewardReceiptTime": receipt,
             "DailyNpcRewardCurrencyCount": int(st.get("daily_npc_currency") or 0),
         }
 
@@ -183,11 +345,17 @@ def cafeteria_event_npc_reward(account_id: int, group_id: int, event_id: int) ->
     rt = int(row.get("RewardType") or 44)
     ri = int(row.get("RewardId") or 0)
     rc = max(1, int(row.get("RewardCount") or 5))
+    daily_limit = max(1, int(gamedata.cafeteria_default().get("DailyShopCurrencyLimit") or 20))
     with UnitOfWork(account_id):
-        st = _caf_state(account_id)
-        st["daily_npc_currency"] = int(st.get("daily_npc_currency") or 0) + rc
+        st, _ = _caf_state(account_id)
+        cur_daily = int(st.get("daily_npc_currency") or 0)
+        remain = max(0, daily_limit - cur_daily)
+        if remain <= 0:
+            return {"RewardInfo": economy.empty_bundle(), "DailyNpcRewardCurrencyCount": cur_daily}
+        grant_cnt = min(rc, remain)
+        st["daily_npc_currency"] = cur_daily + grant_cnt
         repo.save_section(account_id, SEC_CAFETERIA, st)
-        bundle = economy.grant_rewards(account_id, [{"Type": rt, "Id": ri, "Count": rc}], source=f"cafeteria_npc {group_id}/{event_id}")
+        bundle = economy.grant_rewards(account_id, [{"Type": rt, "Id": ri, "Count": grant_cnt}], source=f"cafeteria_npc {group_id}/{event_id}")
         return {"RewardInfo": bundle, "DailyNpcRewardCurrencyCount": st["daily_npc_currency"]}
 
 
@@ -204,7 +372,7 @@ def cafeteria_rare_npc_reward(account_id: int, npc_id: int) -> dict:
         entries = [{"Type": 44, "Id": 0, "Count": 10}]
         add_daily = 10
     with UnitOfWork(account_id):
-        st = _caf_state(account_id)
+        st, _ = _caf_state(account_id)
         if add_daily > 0:
             st["daily_npc_currency"] = int(st.get("daily_npc_currency") or 0) + add_daily
             repo.save_section(account_id, SEC_CAFETERIA, st)
@@ -213,7 +381,7 @@ def cafeteria_rare_npc_reward(account_id: int, npc_id: int) -> dict:
 
 def cafeteria_intro_reward(account_id: int) -> dict:
     with UnitOfWork(account_id):
-        st = _caf_state(account_id)
+        st, _ = _caf_state(account_id)
         if st.get("intro_rewarded"):
             return {"RewardInfo": economy.empty_bundle()}
         st["intro_rewarded"] = True
@@ -229,13 +397,18 @@ def cafeteria_intro_reward(account_id: int) -> dict:
 def cafeteria_regular_interaction_reward(account_id: int, costume_ids: list[int]) -> dict:
     cids = [int(x) for x in (costume_ids or []) if int(x) > 0]
     with UnitOfWork(account_id):
-        st = _caf_state(account_id)
+        st, _ = _caf_state(account_id)
         notes = st.setdefault("regular_notes", {})
         rewarded_daily = set(int(x) for x in (st.get("rewarded_daily_regular") or []))
         entries: list[dict] = []
         done_cids: list[int] = []
+        updated_notes: list[dict] = []
         last_note = None
         for cid in cids:
+            if cid in rewarded_daily:
+                existing_note = dict(notes.get(str(cid)) or {"CostumeId": cid, "ServeCount": 1, "IsReceivedReward": False})
+                last_note = existing_note
+                continue
             row = gamedata.cafeteria_costume_row(cid) or {}
             rt = int(row.get("RewardType") or 8)
             ri = int(row.get("RewardId") or 111)
@@ -245,6 +418,7 @@ def cafeteria_regular_interaction_reward(account_id: int, costume_ids: list[int]
             note["ServeCount"] = int(note.get("ServeCount") or 0) + 1
             notes[str(cid)] = note
             last_note = note
+            updated_notes.append(note)
             rewarded_daily.add(cid)
             done_cids.append(cid)
         st["rewarded_daily_regular"] = sorted(rewarded_daily)
@@ -253,12 +427,16 @@ def cafeteria_regular_interaction_reward(account_id: int, costume_ids: list[int]
         return {
             "RewardInfo": bundle,
             "RewardedCostumeId": done_cids,
+            "RegularCostumeInfos": updated_notes,
             "RegularCostumeInfo": last_note or {"CostumeId": (cids[0] if cids else 0), "ServeCount": 0, "IsReceivedReward": False},
         }
 
 
 def cafeteria_regular_note_info(account_id: int) -> dict:
-    st = _caf_state(account_id)
+    st, dirty = _caf_state(account_id)
+    if dirty:
+        with UnitOfWork(account_id):
+            repo.save_section(account_id, SEC_CAFETERIA, st)
     notes = st.get("regular_notes") or {}
     return {
         "RegularCostumeInfo": [notes[k] for k in sorted(notes, key=lambda s: int(s) if s.isdigit() else 0)],
@@ -268,19 +446,22 @@ def cafeteria_regular_note_info(account_id: int) -> dict:
 
 def cafeteria_regular_note_reward(account_id: int, costume_id: int | None = None) -> dict:
     with UnitOfWork(account_id):
-        st = _caf_state(account_id)
+        st, _ = _caf_state(account_id)
         notes = st.setdefault("regular_notes", {})
         dflt = gamedata.cafeteria_default()
         n_rt = int(dflt.get("NoteRewardType") or 3)
         n_ri = int(dflt.get("NoteRewardId") or 0)
         n_rc = max(1, int(dflt.get("NoteRewardValue") or 100))
+        cond_val = max(1, int(dflt.get("CafeteriaNoteConditionValue") or 3))
 
         targets = [int(costume_id)] if costume_id else [int(k) for k in notes]
         entries: list[dict] = []
         done: list[int] = []
         for cid in targets:
-            note = dict(notes.get(str(cid)) or {"CostumeId": cid, "ServeCount": 3, "IsReceivedReward": False})
+            note = dict(notes.get(str(cid)) or {"CostumeId": cid, "ServeCount": cond_val, "IsReceivedReward": False})
             if not note.get("IsReceivedReward"):
+                if costume_id is None and int(note.get("ServeCount") or 0) < cond_val:
+                    continue
                 note["IsReceivedReward"] = True
                 notes[str(cid)] = note
                 entries.append({"Type": n_rt, "Id": n_ri, "Count": n_rc})
@@ -292,14 +473,18 @@ def cafeteria_regular_note_reward(account_id: int, costume_id: int | None = None
 
 def cafeteria_spawn_reset(account_id: int, *, connection_only: bool = False) -> dict:
     with UnitOfWork(account_id):
-        st = _caf_state(account_id)
+        st, _ = _caf_state(account_id)
         st["spawn_time"] = _now_ms()
-        owned = [int(c.get("Id") or 0) for c in roster_repo.list_costumes(account_id) if int(c.get("Id") or 0) > 0]
-        if not connection_only and not st.get("daily_regular_costumes"):
-            st["daily_regular_costumes"] = owned[:3]
-        if owned and not int(st.get("daily_connection_costume_id") or 0):
-            st["daily_connection_costume_id"] = owned[0]
-            st["can_get_phone"] = True
+        st["spawn_day"] = _today_key()
+        if not connection_only:
+            st["rewarded_daily_regular"] = []
+            st["daily_npc_currency"] = 0
+        _pick_daily_visitors(
+            account_id,
+            st,
+            force_regular=not connection_only,
+            force_connection=True,
+        )
         repo.save_section(account_id, SEC_CAFETERIA, st)
         return {
             "DailyConnectionCostumeId": int(st.get("daily_connection_costume_id") or 0),
@@ -314,7 +499,7 @@ def cafeteria_cheat_rewind_time(account_id: int, minutes: int = 60) -> dict:
     """调试作弊：将格鲁菲餐厅上次领奖时间倒扣指定分钟数以提前累积挂机收益。"""
     mins = max(1, min(10080, int(minutes or 60)))
     with UnitOfWork(account_id):
-        st = _caf_state(account_id)
+        st, _ = _caf_state(account_id)
         cur = int(st.get("reward_receipt_time") or _now_ms())
         new_ts = max(0, cur - mins * 60_000)
         st["reward_receipt_time"] = new_ts
@@ -324,11 +509,6 @@ def cafeteria_cheat_rewind_time(account_id: int, minutes: int = 60) -> dict:
 
 def cafeteria_cheat_spawn_reset(account_id: int) -> dict:
     """调试作弊：强制刷新当日餐厅缘分与常客来访状态并清零当日已领记录。"""
-    with UnitOfWork(account_id):
-        st = _caf_state(account_id)
-        st["rewarded_daily_regular"] = []
-        st["daily_npc_currency"] = 0
-        repo.save_section(account_id, SEC_CAFETERIA, st)
     return cafeteria_spawn_reset(account_id, connection_only=False)
 
 
@@ -387,6 +567,19 @@ def dating_episode_clear(account_id: int, group_id: int, ep_id: int) -> dict:
         })
         row = gamedata.dating_episode_row(gid, eid) or {}
         if eid > int(ep.get("LastClearId") or 0):
+            if eid > 1 and not live_ops.get_overrides().get("shop_free", False):
+                prof = account_repo.get_profile(account_id)
+                extra = dict(prof.get("extra_user") or {})
+                free_ap = int(extra.get("DatingApFree") or 0)
+                stack_ap = int(extra.get("DatingApStack") or 0)
+                if free_ap > 0:
+                    extra["DatingApFree"] = free_ap - 1
+                    prof["extra_user"] = extra
+                    account_repo.upsert_profile(account_id, prof)
+                elif stack_ap > 0:
+                    extra["DatingApStack"] = stack_ap - 1
+                    prof["extra_user"] = extra
+                    account_repo.upsert_profile(account_id, prof)
             ep["LastClearId"] = eid
             ep["DatingPoint"] = int(ep.get("DatingPoint") or 0) + max(1, int(row.get("RewardDatingPoint") or 1))
             rw = _rw_entries(row.get("RewardType"), row.get("RewardId"), row.get("RewardCount"))
@@ -395,28 +588,37 @@ def dating_episode_clear(account_id: int, group_id: int, ep_id: int) -> dict:
             bundle = economy.empty_bundle()
         eps[str(gid)] = ep
         repo.save_section(account_id, SEC_DATING, st)
+
+        if eid == 1:
+            dc_row = gamedata.dating_costume_by_episode_group(gid)
+            if dc_row:
+                caf_st, _ = _caf_state(account_id)
+                if int(caf_st.get("daily_connection_costume_id") or 0) == int(dc_row.get("CostumeId") or 0) and caf_st.get("can_get_phone"):
+                    caf_st["can_get_phone"] = False
+                    repo.save_section(account_id, SEC_CAFETERIA, caf_st)
+
         return {"RewardInfoBundle": bundle, "EpisodeInfo": ep}
 
 
 def dating_message_update(account_id: int, group_id: int, msg_id: int, select_text_id: int) -> dict:
-    gid, mid, tid = int(group_id or 1), int(msg_id or 1), int(select_text_id or 0)
+    msg_gid, mid, tid = int(group_id or 1), int(msg_id or 1), int(select_text_id or 0)
+    ep_gid = gamedata.dating_episode_group_for_message_group(msg_gid) or msg_gid
     now = _now_ms()
     with UnitOfWork(account_id):
         st = _dating_state(account_id)
         eps = st.setdefault("episodes", {})
-        ep = dict(eps.get(str(gid)) or {
-            "GroupId": gid, "DatingPoint": 0, "LastClearId": 0,
-            "LastMessageGroupId": gid, "LastMessageId": 0, "LastMessageUpdateTime": now,
+        ep = dict(eps.get(str(ep_gid)) or {
+            "GroupId": ep_gid, "DatingPoint": 0, "LastClearId": 0,
+            "LastMessageGroupId": msg_gid, "LastMessageId": 0, "LastMessageUpdateTime": now,
         })
-        ep["LastMessageGroupId"] = gid
+        ep["LastMessageGroupId"] = msg_gid
         ep["LastMessageId"] = mid
         ep["LastMessageUpdateTime"] = now
-        eps[str(gid)] = ep
-        choice = {"GroupId": gid, "Id": mid, "SelectTextId": tid}
-        st.setdefault("choices", {})[f"{gid}:{mid}"] = choice
+        eps[str(ep_gid)] = ep
+        choice = {"GroupId": msg_gid, "Id": mid, "SelectTextId": tid}
+        st.setdefault("choices", {})[f"{msg_gid}:{mid}"] = choice
         repo.save_section(account_id, SEC_DATING, st)
-        ch_map = st["choices"]
-        return {"EpisodeInfo": ep, "MessageChoiceInfo": [ch_map[k] for k in sorted(ch_map)]}
+        return {"EpisodeInfo": ep, "MessageChoiceInfo": choice}
 
 
 def dating_message_reward(account_id: int, group_id: int, msg_id: int) -> dict:

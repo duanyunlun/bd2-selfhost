@@ -122,13 +122,6 @@ KV_FIELD_SPECS: list[dict] = [
         "info_defaults": {"ShopId": []},
     },
     {
-        "info_ep": "SpineInteractionAchievementInfo",
-        "save_ep": "SpineInteractionAchievementSave",
-        "section": "crud:spine_achievement",
-        "save_to_info": {"SpineInteractionAchievementInfo": "SpineInteractionAchievementInfo"},
-        "info_defaults": {"SpineInteractionAchievementInfo": []},
-    },
-    {
         "info_ep": "AvatarInfo",
         "save_ep": "AvatarSave",
         "section": "crud:avatar",

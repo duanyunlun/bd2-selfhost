@@ -2403,10 +2403,57 @@ def cafeteria_level_row(level: int) -> dict | None:
     return dict(r) if r else None
 
 
-def cafeteria_manage_row(manage_id: int) -> dict | None:
-    tbl: dict = _cached_table("caf_mng", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "CafeteriaManageTable.jsonl")))
-    r = tbl.get(int(manage_id or 1))
+def cafeteria_max_level() -> int:
+    def _build():
+        tbl = _load_id_map(os.path.join(COMMON_TABLE_DIR, "CafeteriaLevelTable.jsonl"))
+        return max((int(k) for k in tbl), default=1)
+    return int(_cached_table("caf_max_lvl", _build))
+
+
+def _cafeteria_manage_map() -> dict[tuple[int, int], dict]:
+    def _build():
+        out: dict[tuple[int, int], dict] = {}
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "CafeteriaManageTable.jsonl")):
+            gid = int(r.get("GroupId") or 0)
+            rid = int(r.get("Id") or 0)
+            if rid > 0:
+                out[(gid, rid)] = r
+        return out
+    return _cached_table("caf_mng_gid", _build)
+
+
+def cafeteria_manage_row(group_id: int, manage_id: int | None = None) -> dict | None:
+    if manage_id is None:
+        gid, mid = 1, int(group_id or 1)
+    else:
+        gid, mid = int(group_id or 0), int(manage_id or 0)
+    r = _cafeteria_manage_map().get((gid, mid))
     return dict(r) if r else None
+
+
+def cafeteria_manage_rows(group_id: int) -> list[dict]:
+    gid = int(group_id or 0)
+    rows = [dict(r) for (g, _), r in _cafeteria_manage_map().items() if g == gid]
+    rows.sort(key=lambda r: int(r.get("Id") or 0))
+    return rows
+
+
+def cafeteria_manage_last_id(group_id: int) -> int:
+    rows = cafeteria_manage_rows(group_id)
+    return max((int(r.get("Id") or 0) for r in rows), default=0)
+
+
+def cafeteria_costume_ids() -> list[int]:
+    def _build():
+        seen: set[int] = set()
+        out: list[int] = []
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "CafeteriaCostumeTable.jsonl")):
+            cid = int(r.get("CostumeId") or 0)
+            if cid > 0 and cid not in seen:
+                seen.add(cid)
+                out.append(cid)
+        return out
+    return list(_cached_table("caf_cos_ids", _build))
 
 
 def cafeteria_costume_row(costume_id: int) -> dict | None:
@@ -2434,6 +2481,35 @@ def cafeteria_npc_row(npc_id: int) -> dict | None:
 def dating_default() -> dict:
     rows: list = _cached_table("dat_def", lambda: _load_jsonl(os.path.join(COMMON_TABLE_DIR, "DatingDefaultTable.jsonl")))
     return dict(rows[0]) if rows else {}
+
+
+def dating_costume_rows() -> list[dict]:
+    rows: list = _cached_table("dat_cos", lambda: _load_jsonl(os.path.join(COMMON_TABLE_DIR, "DatingCostumeTable.jsonl")))
+    return [dict(r) for r in rows]
+
+
+def dating_costume_by_episode_group(ep_group_id: int) -> dict | None:
+    egid = int(ep_group_id or 0)
+    for r in dating_costume_rows():
+        if int(r.get("EpisodeGroupId") or 0) == egid:
+            return r
+    return None
+
+
+def dating_episode_group_for_message_group(msg_group_id: int) -> int:
+    def _build():
+        mp: dict[int, int] = {}
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "DatingEpisodeTable.jsonl")):
+            egid = int(r.get("GroupId") or 0)
+            if egid <= 0:
+                continue
+            for k in ("DatingMessage1", "DatingMessage2", "DatingMessage3"):
+                mg = int(r.get(k) or 0)
+                if mg > 0:
+                    mp[mg] = egid
+        return mp
+    mp: dict = _cached_table("dat_msg_ep_map", _build)
+    return int(mp.get(int(msg_group_id or 0)) or 0)
 
 
 def dating_episode_row(group_id: int, ep_id: int) -> dict | None:

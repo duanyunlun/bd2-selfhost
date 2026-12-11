@@ -32,12 +32,14 @@ def cafeteria_level_up(req: Request) -> Response:
 
 @route("CafeteriaManageItemAdd")
 def cafeteria_manage_item_add(req: Request) -> Response:
+    aid = account_id_of(req)
     try:
-        res = sl_dom.cafeteria_manage_item_add(account_id_of(req))
+        res = sl_dom.cafeteria_manage_item_add(aid)
     except ValueError as e:
         print(f"[CafeteriaManageItemAdd] 失败: {e}")
+        st, _ = sl_dom._caf_state(aid)
         return reply(req, "CafeteriaManageItemAdd", {
-            "NextManageId": 1,
+            "NextManageId": int(st.get("ongoing_manage_id") or 0),
             "AddedFacilityInfo": {"FacilityId": 0},
             "AddedPartTimeManagerInfo": {"PartTimeManagerId": 0},
         }, error_type=1)
@@ -90,13 +92,13 @@ def cafeteria_regular_reward(req: Request) -> Response:
 @route("CafeteriaRegularCostumeInteractionAllReward")
 def cafeteria_regular_all_reward(req: Request) -> Response:
     aid = account_id_of(req)
-    st = sl_dom._caf_state(aid)
+    st, _ = sl_dom._caf_state(aid)
     res = sl_dom.cafeteria_regular_interaction_reward(aid, list(st.get("daily_regular_costumes") or []))
     res.setdefault("RewardInfo", economy_dom.empty_bundle())
     return reply(req, "CafeteriaRegularCostumeInteractionAllReward", {
         "RewardedCostumeId": res["RewardedCostumeId"],
         "RewardInfo": res["RewardInfo"],
-        "RegularCostumeInfo": [res["RegularCostumeInfo"]] if res["RewardedCostumeId"] else [],
+        "RegularCostumeInfo": res.get("RegularCostumeInfos") or [],
     })
 
 

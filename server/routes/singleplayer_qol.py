@@ -603,6 +603,18 @@ def skyway_enter(req: Request) -> Response:
     ))
 
 
+@route("SpineInteractionAchievementInfo")
+def spine_interaction_achievement_info(req: Request) -> Response:
+    return reply(req, "SpineInteractionAchievementInfo", qol_dom.spine_achievement_info(account_id_of(req)))
+
+
+@route("SpineInteractionAchievementSave")
+def spine_interaction_achievement_save(req: Request) -> Response:
+    r = _req("SpineInteractionAchievementSave", req)
+    qol_dom.spine_achievement_save(account_id_of(req), r.get("SpineInteractionAchievementInfo") or [])
+    return reply(req, "SpineInteractionAchievementSave", {})
+
+
 @route("SpineInteractionRecordInfo")
 def spine_interaction_record_info(req: Request) -> Response:
     return reply(req, "SpineInteractionRecordInfo", qol_dom.spine_record_info(account_id_of(req)))

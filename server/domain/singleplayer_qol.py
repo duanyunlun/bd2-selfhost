@@ -37,6 +37,7 @@ SEC_NPC_QUIZ = "qol:npc_quiz"
 SEC_SKYWAY = "qol:skyway"
 SEC_SPINE_RECORDS = "qol:spine_records"
 SEC_SPINE_REWARDS = "qol:spine_rewards"
+SEC_SPINE_ACHIEVEMENTS = "crud:spine_achievement"
 SEC_TIME_PAUSE = "qol:time_pause"
 
 
@@ -1454,6 +1455,80 @@ def spine_reward_claim(account_id: int, info: dict) -> dict:
             bundle = economy.grant_rewards(account_id, entries, source=f"spine_rw {ig}/{gid}/{pid}")
             return {"RewardInfoBundle": bundle}
         return {"RewardInfoBundle": economy.empty_bundle()}
+
+
+def spine_achievement_info(account_id: int) -> dict:
+    st = _load_dict(account_id, SEC_SPINE_ACHIEVEMENTS)
+    items = [copy.deepcopy(x) for x in (st.get("SpineInteractionAchievementInfo") or []) if isinstance(x, dict)]
+    return {"SpineInteractionAchievementInfo": items}
+
+
+def spine_achievement_save(account_id: int, incoming: list[dict] | None) -> None:
+    """增量合并 Spine 交互点位与动作解锁记录，防止客户端增量上报覆盖已有进度。"""
+    rows = [x for x in (incoming or []) if isinstance(x, dict)]
+    if not rows:
+        return
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_SPINE_ACHIEVEMENTS)
+        existing_list = [copy.deepcopy(x) for x in (st.get("SpineInteractionAchievementInfo") or []) if isinstance(x, dict)]
+        by_key: dict[tuple[int, int], dict] = {}
+        order: list[tuple[int, int]] = []
+        extra_rows: list[dict] = []
+
+        for entry in existing_list:
+            ig = int(entry.get("InteractionGroupId") or 0)
+            gid = int(entry.get("GroupId") or 0)
+            if ig <= 0 and gid <= 0:
+                extra_rows.append(entry)
+                continue
+            key = (ig, gid)
+            by_key[key] = entry
+            order.append(key)
+
+        for entry in rows:
+            ig = int(entry.get("InteractionGroupId") or 0)
+            gid = int(entry.get("GroupId") or 0)
+            if ig <= 0 and gid <= 0:
+                extra_rows.append(copy.deepcopy(entry))
+                continue
+            key = (ig, gid)
+            cur = by_key.get(key)
+            if cur is None:
+                cur = {"InteractionGroupId": ig, "GroupId": gid, "PointInfo": []}
+                by_key[key] = cur
+                order.append(key)
+            pt_map: dict[int, dict] = {}
+            pt_order: list[int] = []
+            for pt in (cur.get("PointInfo") or []):
+                if not isinstance(pt, dict):
+                    continue
+                pid = int(pt.get("PointId") or 0)
+                if pid <= 0:
+                    continue
+                if pid not in pt_map:
+                    pt_map[pid] = {"PointId": pid, "MotionId": [int(m) for m in (pt.get("MotionId") or [])]}
+                    pt_order.append(pid)
+            for pt in (entry.get("PointInfo") or []):
+                if not isinstance(pt, dict):
+                    continue
+                pid = int(pt.get("PointId") or 0)
+                if pid <= 0:
+                    continue
+                dst = pt_map.get(pid)
+                if dst is None:
+                    dst = {"PointId": pid, "MotionId": []}
+                    pt_map[pid] = dst
+                    pt_order.append(pid)
+                seen_m = set(int(m) for m in dst["MotionId"])
+                for m in (pt.get("MotionId") or []):
+                    mi = int(m)
+                    if mi not in seen_m:
+                        seen_m.add(mi)
+                        dst["MotionId"].append(mi)
+            cur["PointInfo"] = [pt_map[p] for p in pt_order]
+
+        st["SpineInteractionAchievementInfo"] = [by_key[k] for k in order] + extra_rows
+        repo.save_section(account_id, SEC_SPINE_ACHIEVEMENTS, st)
 
 
 def time_pause(account_id: int, action_type: int) -> dict:

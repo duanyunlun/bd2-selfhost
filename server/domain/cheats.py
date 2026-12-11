@@ -94,7 +94,7 @@ def admin_battle_end_test(account_id: int, pack_id: int = 1, battle_result: int 
 
 def get_cheat_state(account_id: int) -> dict:
     now = int(time.time() * 1000)
-    caf = sl_dom._caf_state(account_id)
+    caf, _ = sl_dom._caf_state(account_id)
     last_rt = int(caf.get("reward_receipt_time") or now)
     accum_mins = max(0, (now - last_rt) // 60_000)
 

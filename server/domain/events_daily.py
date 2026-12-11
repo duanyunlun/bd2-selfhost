@@ -115,7 +115,7 @@ def charge_cost_info(account_id: int, element_types: list[int] | None = None) ->
     for rt in req_types:
         field = field_map.get(rt)
         if field:
-            if field == "FriendshipApFree" and field not in extra:
+            if field in ("FriendshipApFree", "DatingApFree") and field not in extra:
                 cnt = 3
             else:
                 cnt = int(extra.get(field) or 0)
