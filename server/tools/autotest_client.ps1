@@ -28,12 +28,7 @@ function LogLines {
 }
 
 Write-Host '==== 1) 前置检查 ===='
-$proxy = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings').ProxyEnable
-Write-Host "  ProxyEnable = $proxy"
-if ($proxy -ne 0) {
-  Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' -Name ProxyEnable -Value 0 -Type DWord
-  Write-Host '  已关闭系统代理'
-}
+& (Join-Path $s2 'tools\ensure_proxy_bypass.ps1') | ForEach-Object { Write-Host "  $_" }
 $hostsOk = (Select-String -Path 'C:\Windows\System32\drivers\etc\hosts' -Pattern 'mt\.bd2\.pmang\.cloud' -ErrorAction SilentlyContinue).Count -gt 0
 Write-Host "  hosts 映射 = $hostsOk"
 if (-not (Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue)) {

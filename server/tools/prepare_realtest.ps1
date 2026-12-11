@@ -7,13 +7,18 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 
-Write-Host "== 1/5 检查系统代理 =="
+Write-Host "== 1/5 检查系统代理绕过 (ProxyOverride) =="
 $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings"
-$proxy = (Get-ItemProperty $k).ProxyEnable
-if ($proxy -ne 0) {
-    Write-Host "  [警告] ProxyEnable=$proxy，Hiddify 等代理会绕过 hosts！建议先设 0：" -ForegroundColor Yellow
-    Write-Host "         Set-ItemProperty '$k' -Name ProxyEnable -Value 0"
-} else { Write-Host "  OK ProxyEnable=0" }
+$po = [string]((Get-ItemProperty $k -Name ProxyOverride -ErrorAction SilentlyContinue).ProxyOverride)
+$parts = @($po -split ';' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
+$needBypass = @('mt.bd2.pmang.cloud', 'api.bd2.pmang.cloud', 'dl.bd2.pmang.cloud', '*.bd2.pmang.cloud')
+$missingBypass = @($needBypass | Where-Object { $parts -notcontains $_ })
+if ($missingBypass.Count -gt 0) {
+    Write-Host "  [提示] ProxyOverride 缺少 $($missingBypass -join ', ')；如需自动追加请运行：" -ForegroundColor Yellow
+    Write-Host "         pwsh tools\ensure_proxy_bypass.ps1"
+} else {
+    Write-Host "  OK ProxyOverride 已包含全部 bd2 绕过域名"
+}
 
 Write-Host "== 2/5 校验游戏目录原始态 =="
 & pwsh -NoProfile -File (Join-Path $PSScriptRoot "restore_game.ps1") -VerifyOnly -GameRoot $GameDir

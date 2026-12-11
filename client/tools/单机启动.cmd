@@ -26,9 +26,9 @@ if errorlevel 1 (
 )
 echo [OK] hosts 映射存在
 
-rem ---------- 2) 关系统代理 ----------
-reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings" /v ProxyEnable /t REG_DWORD /d 0 /f >nul
-echo [OK] 已关闭系统代理（Hiddify 可开着，但代理开关必须关）
+rem ---------- 2) 系统代理绕过（仅去重追加，不关系统代理） ----------
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SRV%\tools\ensure_proxy_bypass.ps1"
+echo [OK] 代理绕过检查完成（不改动 ProxyEnable / 不覆盖已有规则）
 
 rem ---------- 3) 检查/启动服务器 ----------
 powershell -NoProfile -Command "if (Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"

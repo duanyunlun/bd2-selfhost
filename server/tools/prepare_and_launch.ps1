@@ -20,16 +20,9 @@ Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue | ForEach-Object { 
 Get-Process -Name 'python' -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 3
 
-# ---------- 2) 系统代理 ----------
-Write-Host '[2/6] 检查系统代理'
-$k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
-$proxy = (Get-ItemProperty $k).ProxyEnable
-if ($proxy -ne 0) {
-  Set-ItemProperty $k -Name ProxyEnable -Value 0 -Type DWord
-  Write-Host '      ProxyEnable 1 -> 0 （Unity 走代理会连不到本机服务器）'
-} else {
-  Write-Host '      ProxyEnable = 0 OK'
-}
+# ---------- 2) 系统代理绕过（仅去重追加，绝不关闭或覆盖已有代理） ----------
+Write-Host '[2/6] 检查系统代理绕过 (ProxyOverride)'
+& (Join-Path $PSScriptRoot 'ensure_proxy_bypass.ps1') | ForEach-Object { Write-Host "      $_" }
 
 # ---------- 3) hosts ----------
 Write-Host '[3/6] 检查 hosts'
