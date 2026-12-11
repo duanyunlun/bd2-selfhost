@@ -40,6 +40,8 @@ $refs = @(
   "/r:$fxRoot\System.dll",
   "/r:$fxRoot\System.Core.dll",
   "/r:$fxRoot\System.Drawing.dll",
+  "/r:$fxRoot\System.IO.Compression.dll",
+  "/r:$fxRoot\System.IO.Compression.FileSystem.dll",
   "/r:$fxRoot\System.Windows.Forms.dll",
   "/r:$fxRoot\System.Web.Extensions.dll",
   "/r:$fxRoot\System.Xaml.dll",

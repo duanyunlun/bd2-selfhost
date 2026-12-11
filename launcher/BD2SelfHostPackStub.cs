@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -225,6 +226,21 @@ namespace BD2SelfHostPackStub
                 catch { }
             }
 
+            if (!forceExtract && File.Exists(launcherExe))
+            {
+                try
+                {
+                    string diskVer = ReadDiskVersion(extractDir);
+                    string embVer = ReadEmbeddedVersion(footer);
+                    if (!string.IsNullOrEmpty(diskVer) && !string.IsNullOrEmpty(embVer) && CompareSemVer(diskVer, embVer) > 0)
+                    {
+                        if (!noLaunch) LaunchInner(launcherExe, extractDir);
+                        return 0;
+                    }
+                }
+                catch { }
+            }
+
             Application app = new Application();
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             ExtractWindow win = new ExtractWindow();
@@ -423,6 +439,63 @@ namespace BD2SelfHostPackStub
             psi.WorkingDirectory = extractDir;
             psi.UseShellExecute = true;
             Process.Start(psi);
+        }
+
+        private static string ReadDiskVersion(string extractDir)
+        {
+            string vp = Path.Combine(extractDir, "VERSION");
+            if (!File.Exists(vp)) return "";
+            return (File.ReadAllText(vp, Encoding.UTF8) ?? "").Trim().TrimStart('v', 'V');
+        }
+
+        private static string ReadEmbeddedVersion(PayloadFooter footer)
+        {
+            using (FileStream fs = new FileStream(footer.ExePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (SubReadStream sub = new SubReadStream(fs, footer.ZipOffset, footer.ZipLength))
+            using (ZipArchive zip = new ZipArchive(sub, ZipArchiveMode.Read, true))
+            {
+                ZipArchiveEntry e = zip.GetEntry("VERSION");
+                if (e == null) return "";
+                using (Stream es = e.Open())
+                using (StreamReader sr = new StreamReader(es, Encoding.UTF8))
+                {
+                    return (sr.ReadToEnd() ?? "").Trim().TrimStart('v', 'V');
+                }
+            }
+        }
+
+        private static int CompareSemVer(string a, string b)
+        {
+            int[] pa = ParseSemVer(a);
+            int[] pb = ParseSemVer(b);
+            int n = Math.Max(pa.Length, pb.Length);
+            for (int i = 0; i < n; i++)
+            {
+                int va = i < pa.Length ? pa[i] : 0;
+                int vb = i < pb.Length ? pb[i] : 0;
+                if (va != vb) return va < vb ? -1 : 1;
+            }
+            return 0;
+        }
+
+        private static int[] ParseSemVer(string s)
+        {
+            string raw = (s ?? "").Trim().TrimStart('v', 'V');
+            if (raw.Length == 0) return new int[0];
+            int dash = raw.IndexOfAny(new char[] { '-', '+' });
+            if (dash >= 0) raw = raw.Substring(0, dash);
+            string[] parts = raw.Split('.');
+            List<int> nums = new List<int>(parts.Length);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string p = parts[i].Trim();
+                int end = 0;
+                while (end < p.Length && char.IsDigit(p[end])) end++;
+                if (end == 0) break;
+                int val;
+                if (int.TryParse(p.Substring(0, end), out val)) nums.Add(val);
+            }
+            return nums.ToArray();
         }
     }
 }

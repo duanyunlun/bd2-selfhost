@@ -129,7 +129,7 @@ foreach ($rf in @('README.md', 'README_EN.md', 'LICENSE', 'THIRD_PARTY_NOTICES.m
   if (Test-Path $rfPath) { Copy-Item $rfPath (Join-Path $StageRoot $rf) -Force }
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $StageRoot 'launcher') | Out-Null
-foreach ($lf in @('setup_env.ps1', 'create_launcher_shortcut.ps1', 'README.md')) {
+foreach ($lf in @('setup_env.ps1', 'create_launcher_shortcut.ps1', 'apply_update.ps1', 'README.md')) {
   Copy-Item (Join-Path $RootDir "launcher\$lf") (Join-Path $StageRoot "launcher\$lf") -Force
 }
 
@@ -328,6 +328,26 @@ try {
   $outFs.Dispose()
 }
 
+# 生成轻量热更新补丁 ZIP（仅含脚本/代码/启动器/插件/协议清单，排除 42MB analysis 与 12MB runtime）
+$updateStage = Join-Path $WorkDir 'update_stage'
+New-Item -ItemType Directory -Force -Path $updateStage | Out-Null
+Get-ChildItem $StageRoot -Recurse -File | ForEach-Object {
+  $rel = $_.FullName.Substring($stageFull.Length + 1)
+  if (($rel -like 'analysis\*') -or
+      ($rel -like 'runtime\*') -or
+      ($rel -like 'tools\*') -or
+      ($rel -like 'client\bepinex-base\*')) {
+    return
+  }
+  $dst = Join-Path $updateStage $rel
+  $dp = Split-Path -Parent $dst
+  if (-not (Test-Path $dp)) { New-Item -ItemType Directory -Force -Path $dp | Out-Null }
+  Copy-Item -LiteralPath $_.FullName -Destination $dst -Force
+}
+$updateOut = Join-Path $OutDir 'BD2SelfHost-热更新补丁.zip'
+if (Test-Path $updateOut) { Remove-Item $updateOut -Force }
+[System.IO.Compression.ZipFile]::CreateFromDirectory($updateStage, $updateOut, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+
 # 清理临时构建目录
 Remove-Item $StageParent -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -346,10 +366,13 @@ function Get-Sha256Hex([string]$FilePath) {
 
 $exeInfo = Get-Item $exeOut
 $zipInfo = Get-Item $zipOut
+$updInfo = Get-Item $updateOut
 $exeHash = Get-Sha256Hex $exeOut
 $zipHash = Get-Sha256Hex $zipOut
+$updHash = Get-Sha256Hex $updateOut
 
 Write-Host ''
 Write-Host '=== 打包完成 ==='
 Write-Host ("  [1] 单文件版 EXE : {0} ({1:N2} MB) SHA256={2}" -f $exeInfo.FullName, ($exeInfo.Length / 1MB), $exeHash)
 Write-Host ("  [2] 绿色免安装 ZIP: {0} ({1:N2} MB) SHA256={2}" -f $zipInfo.FullName, ($zipInfo.Length / 1MB), $zipHash)
+Write-Host ("  [3] 热更新补丁 ZIP: {0} ({1:N2} MB) SHA256={2}" -f $updInfo.FullName, ($updInfo.Length / 1MB), $updHash)

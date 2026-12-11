@@ -57,7 +57,18 @@ def _clean_summary(body: str, limit: int = 140) -> str:
     return ""
 
 
-def _fetch_via_api(api_url: str, timeout: float, current: str) -> dict:
+def _default_asset_urls(releases_url: str, tag: str) -> tuple[str, str]:
+    t = str(tag or "").strip()
+    if not t:
+        return "", ""
+    base = f"{releases_url.rstrip('/')}/download/{t}"
+    return (
+        f"{base}/BD2SelfHost-{t}-Update.zip",
+        f"{base}/SHA256SUMS.txt",
+    )
+
+
+def _fetch_via_api(api_url: str, releases_url: str, timeout: float, current: str) -> dict:
     req = urllib.request.Request(
         api_url,
         headers={
@@ -70,11 +81,28 @@ def _fetch_via_api(api_url: str, timeout: float, current: str) -> dict:
     tag = str(data.get("tag_name") or "").strip()
     if not tag:
         raise ValueError("GitHub API missing tag_name")
+    def_zip, def_sums = _default_asset_urls(releases_url, tag)
+    upd_zip_url = ""
+    sums_url = ""
+    for asset in (data.get("assets") or []):
+        if not isinstance(asset, dict):
+            continue
+        aname = str(asset.get("name") or "").strip()
+        dl = str(asset.get("browser_download_url") or "").strip()
+        if not aname or not dl:
+            continue
+        low = aname.lower()
+        if low.endswith("-update.zip"):
+            upd_zip_url = dl
+        elif low == "sha256sums.txt":
+            sums_url = dl
     return {
         "latest_version": version.normalize_version(tag),
         "latest_tag": tag,
         "release_title": str(data.get("name") or tag).strip(),
         "release_url": str(data.get("html_url") or "").strip(),
+        "update_zip_url": upd_zip_url or def_zip,
+        "sha256sums_url": sums_url or def_sums,
         "summary": _clean_summary(str(data.get("body") or "")),
     }
 
@@ -103,11 +131,14 @@ def _fetch_via_web_redirect(web_latest_url: str, releases_url: str, timeout: flo
     if not m:
         raise ValueError(f"Unexpected latest redirect location: {loc!r}")
     tag = m.group(1).strip()
+    def_zip, def_sums = _default_asset_urls(releases_url, tag)
     return {
         "latest_version": version.normalize_version(tag),
         "latest_tag": tag,
         "release_title": tag,
         "release_url": f"{releases_url}/tag/{tag}",
+        "update_zip_url": def_zip,
+        "sha256sums_url": def_sums,
         "summary": "",
     }
 
@@ -121,10 +152,19 @@ def _build_payload(
     latest_tag: str = "",
     title: str = "",
     url: str = "",
+    update_zip_url: str = "",
+    sha256sums_url: str = "",
     summary: str = "",
     error: str = "",
 ) -> dict:
     has_update = bool(enabled and checked and latest and version.is_newer(latest, current))
+    if latest_tag and (not update_zip_url or not sha256sums_url) and "/releases" in url:
+        rel_base = url.split("/releases", 1)[0] + "/releases"
+        def_zip, def_sums = _default_asset_urls(rel_base, latest_tag)
+        if not update_zip_url:
+            update_zip_url = def_zip
+        if not sha256sums_url:
+            sha256sums_url = def_sums
     return {
         "ok": True,
         "enabled": enabled,
@@ -135,6 +175,8 @@ def _build_payload(
         "latest_tag": latest_tag,
         "release_title": title,
         "release_url": url,
+        "update_zip_url": update_zip_url,
+        "sha256sums_url": sha256sums_url,
         "summary": summary,
         "error": error,
     }
@@ -189,7 +231,7 @@ def check_github_update(force: bool = False) -> dict:
     err_msg = ""
     info: dict | None = None
     try:
-        info = _fetch_via_api(api_url, timeout, current)
+        info = _fetch_via_api(api_url, releases_url, timeout, current)
     except Exception as e1:
         err_msg = str(e1)
         try:
@@ -207,6 +249,8 @@ def check_github_update(force: bool = False) -> dict:
             latest_tag=info.get("latest_tag", ""),
             title=info.get("release_title", ""),
             url=info.get("release_url", "") or releases_url,
+            update_zip_url=info.get("update_zip_url", ""),
+            sha256sums_url=info.get("sha256sums_url", ""),
             summary=info.get("summary", ""),
         )
         ok_flag = True

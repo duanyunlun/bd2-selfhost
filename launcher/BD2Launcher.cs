@@ -3,9 +3,11 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
@@ -275,8 +277,11 @@ namespace BD2Launcher
             public bool HasUpdate;
             public string CurrentVersion = "";
             public string LatestVersion = "";
+            public string LatestTag = "";
             public string Title = "";
             public string Url = "https://github.com/duanyunlun/bd2-selfhost/releases";
+            public string UpdateZipUrl = "";
+            public string Sha256SumsUrl = "";
         }
 
         public static string ReadLocalVersion(string rootDir)
@@ -291,7 +296,7 @@ namespace BD2Launcher
                 }
             }
             catch { }
-            return "1.1.11";
+            return "1.1.12";
         }
 
         public static int CompareSemVer(string a, string b)
@@ -328,10 +333,79 @@ namespace BD2Launcher
             return nums.ToArray();
         }
 
+        private static void FillDefaultAssetUrls(UpdateCheckResult res)
+        {
+            if (res == null) return;
+            if (string.IsNullOrEmpty(res.LatestTag) && !string.IsNullOrEmpty(res.LatestVersion))
+            {
+                res.LatestTag = "v" + res.LatestVersion.TrimStart('v', 'V');
+            }
+            if (string.IsNullOrEmpty(res.LatestTag)) return;
+            string relBase = "https://github.com/duanyunlun/bd2-selfhost/releases";
+            if (!string.IsNullOrEmpty(res.Url))
+            {
+                int idx = res.Url.IndexOf("/releases", StringComparison.OrdinalIgnoreCase);
+                if (idx > 0) relBase = res.Url.Substring(0, idx + "/releases".Length);
+            }
+            string dlBase = relBase.TrimEnd('/') + "/download/" + res.LatestTag;
+            if (string.IsNullOrEmpty(res.UpdateZipUrl)) res.UpdateZipUrl = dlBase + "/BD2SelfHost-" + res.LatestTag + "-Update.zip";
+            if (string.IsNullOrEmpty(res.Sha256SumsUrl)) res.Sha256SumsUrl = dlBase + "/SHA256SUMS.txt";
+        }
+
+        private static bool TryParseUpdateJson(string jsonText, string current, UpdateCheckResult res)
+        {
+            Dictionary<string, object> d = JsonSer.DeserializeObject(jsonText) as Dictionary<string, object>;
+            if (d == null) return false;
+            bool enabled = !d.ContainsKey("enabled") || Convert.ToBoolean(d["enabled"]);
+            if (!enabled) return true;
+            string lat = d.ContainsKey("latest_version") ? Convert.ToString(d["latest_version"]) : "";
+            string relUrl = d.ContainsKey("release_url") ? Convert.ToString(d["release_url"]) : "";
+            string title = d.ContainsKey("release_title") ? Convert.ToString(d["release_title"]) : "";
+            string tag = d.ContainsKey("latest_tag") ? Convert.ToString(d["latest_tag"]) : "";
+            string zipUrl = d.ContainsKey("update_zip_url") ? Convert.ToString(d["update_zip_url"]) : "";
+            string sumsUrl = d.ContainsKey("sha256sums_url") ? Convert.ToString(d["sha256sums_url"]) : "";
+            bool hasCheckedKey = d.ContainsKey("checked");
+            bool checkedOk = !hasCheckedKey || Convert.ToBoolean(d["checked"]);
+            if (checkedOk && !string.IsNullOrEmpty(lat))
+            {
+                res.LatestVersion = lat.TrimStart('v', 'V');
+                res.LatestTag = string.IsNullOrEmpty(tag) ? ("v" + res.LatestVersion) : tag.Trim();
+                res.Title = title ?? "";
+                if (!string.IsNullOrEmpty(relUrl)) res.Url = relUrl;
+                if (!string.IsNullOrEmpty(zipUrl)) res.UpdateZipUrl = zipUrl;
+                if (!string.IsNullOrEmpty(sumsUrl)) res.Sha256SumsUrl = sumsUrl;
+                FillDefaultAssetUrls(res);
+                res.HasUpdate = d.ContainsKey("has_update")
+                    ? Convert.ToBoolean(d["has_update"])
+                    : CompareSemVer(res.LatestVersion, current) > 0;
+                return true;
+            }
+            return false;
+        }
+
         public static UpdateCheckResult CheckUpdateInfo(string rootDir)
         {
             string current = ReadLocalVersion(rootDir);
             UpdateCheckResult res = new UpdateCheckResult { CurrentVersion = current };
+
+            // 0) Optional test override endpoint
+            string customUrl = Environment.GetEnvironmentVariable("BD2_UPDATE_CHECK_URL");
+            if (!string.IsNullOrEmpty(customUrl))
+            {
+                try
+                {
+                    HttpWebRequest creq = (HttpWebRequest)WebRequest.Create(customUrl);
+                    creq.Timeout = 2500;
+                    creq.ReadWriteTimeout = 2500;
+                    using (HttpWebResponse cresp = (HttpWebResponse)creq.GetResponse())
+                    using (Stream cst = cresp.GetResponseStream())
+                    using (StreamReader csr = new StreamReader(cst, Encoding.UTF8))
+                    {
+                        if (TryParseUpdateJson(csr.ReadToEnd(), current, res)) return res;
+                    }
+                }
+                catch { }
+            }
 
             // 1) Prefer local server cached check when Admin portal (8899) is already listening
             if (IsPortOpen("127.0.0.1", 8899, 250))
@@ -345,25 +419,7 @@ namespace BD2Launcher
                     using (Stream lst = lresp.GetResponseStream())
                     using (StreamReader lsr = new StreamReader(lst, Encoding.UTF8))
                     {
-                        Dictionary<string, object> d = JsonSer.DeserializeObject(lsr.ReadToEnd()) as Dictionary<string, object>;
-                        if (d != null)
-                        {
-                            bool enabled = !d.ContainsKey("enabled") || Convert.ToBoolean(d["enabled"]);
-                            if (!enabled) return res;
-                            string lat = d.ContainsKey("latest_version") ? Convert.ToString(d["latest_version"]) : "";
-                            string relUrl = d.ContainsKey("release_url") ? Convert.ToString(d["release_url"]) : "";
-                            string title = d.ContainsKey("release_title") ? Convert.ToString(d["release_title"]) : "";
-                            if (d.ContainsKey("checked") && Convert.ToBoolean(d["checked"]) && !string.IsNullOrEmpty(lat))
-                            {
-                                res.LatestVersion = lat.TrimStart('v', 'V');
-                                res.Title = title ?? "";
-                                if (!string.IsNullOrEmpty(relUrl)) res.Url = relUrl;
-                                res.HasUpdate = d.ContainsKey("has_update")
-                                    ? Convert.ToBoolean(d["has_update"])
-                                    : CompareSemVer(res.LatestVersion, current) > 0;
-                                return res;
-                            }
-                        }
+                        if (TryParseUpdateJson(lsr.ReadToEnd(), current, res)) return res;
                     }
                 }
                 catch { }
@@ -386,10 +442,26 @@ namespace BD2Launcher
                     string tag = d != null && d.ContainsKey("tag_name") ? Convert.ToString(d["tag_name"]) : "";
                     if (!string.IsNullOrEmpty(tag))
                     {
+                        res.LatestTag = tag.Trim();
                         res.LatestVersion = tag.TrimStart('v', 'V');
                         res.Title = d.ContainsKey("name") ? Convert.ToString(d["name"]) : tag;
                         string hu = d.ContainsKey("html_url") ? Convert.ToString(d["html_url"]) : "";
                         if (!string.IsNullOrEmpty(hu)) res.Url = hu;
+                        if (d.ContainsKey("assets") && d["assets"] is ArrayList)
+                        {
+                            ArrayList assets = (ArrayList)d["assets"];
+                            for (int i = 0; i < assets.Count; i++)
+                            {
+                                Dictionary<string, object> a = assets[i] as Dictionary<string, object>;
+                                if (a == null) continue;
+                                string aname = a.ContainsKey("name") ? Convert.ToString(a["name"]) : "";
+                                string dl = a.ContainsKey("browser_download_url") ? Convert.ToString(a["browser_download_url"]) : "";
+                                if (string.IsNullOrEmpty(aname) || string.IsNullOrEmpty(dl)) continue;
+                                if (aname.EndsWith("-Update.zip", StringComparison.OrdinalIgnoreCase)) res.UpdateZipUrl = dl;
+                                else if (string.Equals(aname, "SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase)) res.Sha256SumsUrl = dl;
+                            }
+                        }
+                        FillDefaultAssetUrls(res);
                         res.HasUpdate = CompareSemVer(res.LatestVersion, current) > 0;
                         return res;
                     }
@@ -415,9 +487,11 @@ namespace BD2Launcher
                         if (q >= 0) tag = tag.Substring(0, q);
                         if (tag.Length > 0)
                         {
+                            res.LatestTag = tag;
                             res.LatestVersion = tag.TrimStart('v', 'V');
                             res.Title = tag;
                             res.Url = "https://github.com/duanyunlun/bd2-selfhost/releases/tag/" + tag;
+                            FillDefaultAssetUrls(res);
                             res.HasUpdate = CompareSemVer(res.LatestVersion, current) > 0;
                         }
                     }
@@ -425,6 +499,244 @@ namespace BD2Launcher
             }
             catch { }
             return res;
+        }
+
+        private static string[] BuildMirrorCandidates(string primaryUrl)
+        {
+            List<string> list = new List<string>();
+            if (string.IsNullOrEmpty(primaryUrl)) return list.ToArray();
+            list.Add(primaryUrl);
+            if (primaryUrl.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
+            {
+                list.Add("https://gh-proxy.com/" + primaryUrl);
+                list.Add("https://ghfast.top/" + primaryUrl);
+            }
+            return list.ToArray();
+        }
+
+        public static string ComputeFileSha256(string path)
+        {
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(fs);
+                StringBuilder sb = new StringBuilder(64);
+                for (int i = 0; i < hash.Length; i++) sb.Append(hash[i].ToString("x2"));
+                return sb.ToString();
+            }
+        }
+
+        public static string ParseExpectedSha256(string sumsText, string targetFileName)
+        {
+            if (string.IsNullOrEmpty(sumsText) || string.IsNullOrEmpty(targetFileName)) return "";
+            string[] lines = sumsText.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim();
+                if (line.Length < 66) continue;
+                int sp = line.IndexOfAny(new char[] { ' ', '\t' });
+                if (sp != 64) continue;
+                string hex = line.Substring(0, 64).Trim().ToLowerInvariant();
+                string fname = line.Substring(sp + 1).Trim().TrimStart('*');
+                string leaf = Path.GetFileName(fname);
+                if (string.Equals(leaf, targetFileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return hex;
+                }
+            }
+            return "";
+        }
+
+        public static string DownloadTextWithFallback(string primaryUrl, Action<string> onLog)
+        {
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
+            string[] candidates = BuildMirrorCandidates(primaryUrl);
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                string u = candidates[i];
+                try
+                {
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(u);
+                    req.Timeout = 8000;
+                    req.ReadWriteTimeout = 8000;
+                    req.UserAgent = "BD2SelfHost-Updater";
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (Stream st = resp.GetResponseStream())
+                    using (StreamReader sr = new StreamReader(st, Encoding.UTF8))
+                    {
+                        return sr.ReadToEnd();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (onLog != null) onLog("[热更新] 校验清单通道失败 (" + u + "): " + ex.Message);
+                }
+            }
+            return "";
+        }
+
+        public static void DownloadFileWithFallback(string primaryUrl, string destPath, Action<int, long, long> onProgress, Action<string> onLog)
+        {
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
+            string[] candidates = BuildMirrorCandidates(primaryUrl);
+            if (candidates.Length == 0) throw new ArgumentException("下载地址为空");
+            string lastErr = "下载失败";
+            string partPath = destPath + ".part";
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                string u = candidates[i];
+                try
+                {
+                    if (onLog != null) onLog("[热更新] 正在从通道 " + (i + 1) + "/" + candidates.Length + " 下载: " + u);
+                    if (File.Exists(partPath)) File.Delete(partPath);
+
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(u);
+                    req.Timeout = 15000;
+                    req.ReadWriteTimeout = 15000;
+                    req.UserAgent = "BD2SelfHost-Updater";
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (Stream rs = resp.GetResponseStream())
+                    using (FileStream fs = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        long total = resp.ContentLength;
+                        long received = 0;
+                        byte[] buf = new byte[32768];
+                        int n;
+                        int lastPct = -1;
+                        while ((n = rs.Read(buf, 0, buf.Length)) > 0)
+                        {
+                            fs.Write(buf, 0, n);
+                            received += n;
+                            int pct = total > 0 ? (int)Math.Min(100, (received * 100L) / total) : -1;
+                            if (onProgress != null && (pct != lastPct || total <= 0))
+                            {
+                                lastPct = pct;
+                                onProgress(pct, received, total);
+                            }
+                        }
+                    }
+
+                    if (File.Exists(destPath)) File.Delete(destPath);
+                    File.Move(partPath, destPath);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    lastErr = ex.Message;
+                    try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+                    if (onLog != null) onLog("[热更新] 通道失败 (" + u + "): " + ex.Message);
+                }
+            }
+            throw new IOException("所有下载通道均失败：" + lastErr);
+        }
+
+        public static void ExtractZipSafe(string zipPath, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            string baseFull = Path.GetFullPath(destDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            using (ZipArchive zip = ZipFile.OpenRead(zipPath))
+            {
+                for (int i = 0; i < zip.Entries.Count; i++)
+                {
+                    ZipArchiveEntry entry = zip.Entries[i];
+                    string rel = entry.FullName.Replace('\\', '/').TrimStart('/');
+                    if (string.IsNullOrEmpty(rel)) continue;
+                    string dest = Path.GetFullPath(Path.Combine(destDir, rel.Replace('/', Path.DirectorySeparatorChar)));
+                    if (!dest.StartsWith(baseFull, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException("非法归档路径: " + rel);
+                    }
+                    if (rel.EndsWith("/"))
+                    {
+                        Directory.CreateDirectory(dest);
+                    }
+                    else
+                    {
+                        string dir = Path.GetDirectoryName(dest);
+                        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                        entry.ExtractToFile(dest, true);
+                    }
+                }
+            }
+        }
+
+        public static Process PrepareAndLaunchHotUpdate(
+            string rootDir,
+            string psExe,
+            string zipPath,
+            string expectedSha256,
+            bool noRelaunch,
+            Action<string> onLog)
+        {
+            if (string.IsNullOrEmpty(zipPath) || !File.Exists(zipPath))
+            {
+                throw new FileNotFoundException("找不到热更新压缩包: " + zipPath);
+            }
+            string actualSha = ComputeFileSha256(zipPath);
+            if (!string.IsNullOrEmpty(expectedSha256) &&
+                !string.Equals(actualSha, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException(
+                    "热更新包 SHA-256 校验失败！\n期望: " + expectedSha256 + "\n实际: " + actualSha);
+            }
+            if (onLog != null) onLog("[热更新] SHA-256 校验通过: " + actualSha);
+
+            string tmpRoot = Path.Combine(Path.GetTempPath(), "BD2SelfHost-Update-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            string stageDir = Path.Combine(tmpRoot, "staged");
+            Directory.CreateDirectory(stageDir);
+
+            ExtractZipSafe(zipPath, stageDir);
+
+            string effectiveStage = stageDir;
+            string nested = Path.Combine(stageDir, "BD2SelfHost");
+            if (!File.Exists(Path.Combine(effectiveStage, "VERSION")) &&
+                File.Exists(Path.Combine(nested, "VERSION")))
+            {
+                effectiveStage = nested;
+            }
+            if (!File.Exists(Path.Combine(effectiveStage, "VERSION")) ||
+                !File.Exists(Path.Combine(effectiveStage, "BD2Launcher.exe")))
+            {
+                throw new InvalidDataException("热更新包内容不完整（缺少 VERSION 或 BD2Launcher.exe）。");
+            }
+
+            string applySrc = Path.Combine(effectiveStage, "launcher", "apply_update.ps1");
+            if (!File.Exists(applySrc))
+            {
+                applySrc = Path.Combine(rootDir, "launcher", "apply_update.ps1");
+            }
+            if (!File.Exists(applySrc))
+            {
+                throw new FileNotFoundException("缺少热更新应用脚本 launcher\\apply_update.ps1");
+            }
+            string runApply = Path.Combine(tmpRoot, "run_apply.ps1");
+            File.Copy(applySrc, runApply, true);
+
+            string targetFull = Path.GetFullPath(rootDir).TrimEnd('\\', '/');
+            string targetLauncher = Path.Combine(targetFull, "BD2Launcher.exe");
+            int curPid = Process.GetCurrentProcess().Id;
+
+            StringBuilder args = new StringBuilder();
+            args.Append("-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ");
+            args.Append(EscapeWinArgv(runApply));
+            args.Append(" -ParentPid ").Append(curPid);
+            args.Append(" -StageDir ").Append(EscapeWinArgv(effectiveStage));
+            args.Append(" -TargetDir ").Append(EscapeWinArgv(targetFull));
+            args.Append(" -LauncherExe ").Append(EscapeWinArgv(targetLauncher));
+            args.Append(" -CleanupDir ").Append(EscapeWinArgv(tmpRoot));
+            if (noRelaunch) args.Append(" -NoRelaunch");
+
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = string.IsNullOrEmpty(psExe) ? GetWinPowerShellExe() : psExe;
+            psi.Arguments = args.ToString();
+            psi.WorkingDirectory = tmpRoot;
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.WindowStyle = ProcessWindowStyle.Hidden;
+
+            if (onLog != null) onLog("[热更新] 已拉起独立更新器，准备重启完成覆盖...");
+            return Process.Start(psi);
         }
 
         private static string EscapeWinArgv(string s)
@@ -1084,6 +1396,7 @@ namespace BD2Launcher
         private bool _logOpen;
         private bool _refreshInFlight;
         private bool _updateChecked;
+        private Backend.UpdateCheckResult _latestUpdate;
         private string _updateDownloadUrl = "https://github.com/duanyunlun/bd2-selfhost/releases";
 
         private TextBlock _pillMode;
@@ -1096,6 +1409,8 @@ namespace BD2Launcher
         private Border _summaryWrap;
         private Border _updateBar;
         private TextBlock _lblUpdateText;
+        private Button _btnHotUpdate;
+        private Button _btnUpdPage;
 
         private Button _btnPrivate;
         private Button _btnOfficial;
@@ -1104,6 +1419,7 @@ namespace BD2Launcher
         private Button _btnSrvStop;
         private Button _btnSettings;
         private Button _btnShortcut;
+        private Button _btnCheckUpdate;
         private Button _btnToggleLog;
 
         private TextBlock _lblEnvBadge;
@@ -1120,8 +1436,8 @@ namespace BD2Launcher
             _localVersion = Backend.ReadLocalVersion(_rootDir);
 
             Title = "棕色尘埃2 · 单机自建服启动器";
-            Width = 820;
-            MinWidth = 760;
+            Width = 860;
+            MinWidth = 800;
             Height = 470;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.CanMinimize;
@@ -1142,7 +1458,7 @@ namespace BD2Launcher
             {
                 AppendLog("启动器已就绪 (v" + _localVersion + ") · 根目录: " + _rootDir + " · PS: " + _psExe);
                 RefreshStatusAsync();
-                CheckUpdateAsync();
+                CheckUpdateAsync(false);
                 _pollTimer = new DispatcherTimer();
                 _pollTimer.Interval = TimeSpan.FromSeconds(3.0);
                 _pollTimer.Tick += delegate
@@ -1284,10 +1600,14 @@ namespace BD2Launcher
             _btnShortcut = MakeToolBtn("BtnShortcut", "创建桌面快捷方式", new Thickness(0, 0, 8, 0));
             _btnShortcut.Click += delegate { OnCreateShortcut(); };
 
+            _btnCheckUpdate = MakeToolBtn("BtnCheckUpdate", "检查更新", new Thickness(0, 0, 8, 0));
+            _btnCheckUpdate.Click += delegate { OnManualCheckUpdate(); };
+
             leftBtns.Children.Add(_btnSrvRestart);
             leftBtns.Children.Add(_btnSrvStop);
             leftBtns.Children.Add(_btnSettings);
             leftBtns.Children.Add(_btnShortcut);
+            leftBtns.Children.Add(_btnCheckUpdate);
 
             StackPanel rightSide = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             _lblEnvBadge = new TextBlock { Text = "", FontSize = 11.5, Foreground = Palette.Emerald, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
@@ -1331,6 +1651,7 @@ namespace BD2Launcher
             updGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             updGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             updGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            updGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             _lblUpdateText = new TextBlock
             {
@@ -1342,19 +1663,25 @@ namespace BD2Launcher
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
 
-            Button btnUpdGo = new Button
+            _btnHotUpdate = new Button
             {
-                Content = "前往下载更新",
+                Content = "一键热更新",
                 Background = Palette.EmeraldDark,
                 Foreground = Palette.TextMain,
                 BorderBrush = Palette.Emerald,
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(10, 3, 10, 3),
+                Padding = new Thickness(11, 3, 11, 3),
                 FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
                 Cursor = Cursors.Hand,
                 Margin = new Thickness(10, 0, 6, 0)
             };
-            btnUpdGo.Click += delegate
+            _btnHotUpdate.Click += delegate { OnHotUpdate(); };
+
+            _btnUpdPage = MakeToolBtn("BtnOpenReleasePage", "发布页", new Thickness(0, 0, 6, 0));
+            _btnUpdPage.Padding = new Thickness(9, 3, 9, 3);
+            _btnUpdPage.FontSize = 11.5;
+            _btnUpdPage.Click += delegate
             {
                 try { Process.Start(_updateDownloadUrl); }
                 catch { }
@@ -1366,10 +1693,12 @@ namespace BD2Launcher
             btnUpdDismiss.Click += delegate { _updateBar.Visibility = Visibility.Collapsed; };
 
             Grid.SetColumn(_lblUpdateText, 0);
-            Grid.SetColumn(btnUpdGo, 1);
-            Grid.SetColumn(btnUpdDismiss, 2);
+            Grid.SetColumn(_btnHotUpdate, 1);
+            Grid.SetColumn(_btnUpdPage, 2);
+            Grid.SetColumn(btnUpdDismiss, 3);
             updGrid.Children.Add(_lblUpdateText);
-            updGrid.Children.Add(btnUpdGo);
+            updGrid.Children.Add(_btnHotUpdate);
+            updGrid.Children.Add(_btnUpdPage);
             updGrid.Children.Add(btnUpdDismiss);
             _updateBar.Child = updGrid;
             outer.Children.Add(_updateBar);
@@ -1634,16 +1963,19 @@ namespace BD2Launcher
                 _btnSrvStop.IsEnabled = !busy;
                 _btnSettings.IsEnabled = !busy;
                 _btnShortcut.IsEnabled = !busy;
+                if (_btnCheckUpdate != null) _btnCheckUpdate.IsEnabled = !busy;
+                if (_btnHotUpdate != null) _btnHotUpdate.IsEnabled = !busy;
                 if (statusText != null) _lblStatus.Text = statusText;
                 _progBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
                 _progBar.IsIndeterminate = busy;
             }));
         }
 
-        private void CheckUpdateAsync()
+        private void CheckUpdateAsync(bool userInitiated)
         {
-            if (_updateChecked) return;
+            if (!userInitiated && _updateChecked) return;
             _updateChecked = true;
+            if (userInitiated) _lblStatus.Text = "正在检查 GitHub 最新版本...";
             ThreadPool.QueueUserWorkItem(delegate
             {
                 Backend.UpdateCheckResult res = null;
@@ -1653,6 +1985,7 @@ namespace BD2Launcher
                 {
                     if (res != null && res.HasUpdate && !string.IsNullOrEmpty(res.LatestVersion))
                     {
+                        _latestUpdate = res;
                         _updateDownloadUrl = string.IsNullOrEmpty(res.Url)
                             ? "https://github.com/duanyunlun/bd2-selfhost/releases"
                             : res.Url;
@@ -1663,13 +1996,174 @@ namespace BD2Launcher
                             res.CurrentVersion,
                             titlePart);
                         _updateBar.Visibility = Visibility.Visible;
+                        if (userInitiated) _lblStatus.Text = "发现新版本 v" + res.LatestVersion + "，可点击上方「一键热更新」";
                         AppendLog("[版本检测] 发现新版本 v" + res.LatestVersion + " -> " + _updateDownloadUrl);
                     }
                     else if (res != null && !string.IsNullOrEmpty(res.LatestVersion))
                     {
+                        _latestUpdate = res;
+                        if (userInitiated)
+                        {
+                            _lblStatus.Text = "当前已是最新版本 v" + res.CurrentVersion;
+                            MessageBox.Show(
+                                this,
+                                "当前已是最新版本 v" + res.CurrentVersion + "（远端最新：v" + res.LatestVersion + "）。",
+                                "检查更新",
+                                MessageBoxButton.OK,
+                                MessageBoxImage.Information);
+                        }
                         AppendLog("[版本检测] 当前已是最新版本 v" + res.CurrentVersion + " (GitHub: v" + res.LatestVersion + ")");
                     }
+                    else if (userInitiated)
+                    {
+                        _lblStatus.Text = "未能连接到 GitHub 版本检查接口";
+                        MessageBox.Show(
+                            this,
+                            "未能连接到 GitHub 检查更新，请确认网络或代理后重试。",
+                            "检查更新失败",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                    }
                 }));
+            });
+        }
+
+        private void OnManualCheckUpdate()
+        {
+            if (_busy) return;
+            CheckUpdateAsync(true);
+        }
+
+        private void OnHotUpdate()
+        {
+            if (_busy) return;
+            Backend.UpdateCheckResult upd = _latestUpdate;
+            if (upd == null || string.IsNullOrEmpty(upd.UpdateZipUrl))
+            {
+                MessageBox.Show(this, "尚未获取到热更新补丁地址，请先点击「检查更新」或前往发布页下载。", "无法热更新", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            try
+            {
+                Process[] gameProcs = Process.GetProcessesByName("BrownDust II");
+                if (gameProcs != null && gameProcs.Length > 0)
+                {
+                    MessageBox.Show(
+                        this,
+                        "检测到游戏客户端 BrownDust II.exe 正在运行，可能会占用 BepInEx 插件 DLL。\n\n请先关闭游戏客户端后再点击「一键热更新」。",
+                        "请先关闭游戏",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+            }
+            catch { }
+
+            MessageBoxResult confirm = MessageBox.Show(
+                this,
+                string.Format(
+                    "即将在线热更新自建服至 v{0}（增量补丁约 1~2 MB）：\n\n" +
+                    "• 严格保留你的所有存档数据库、账号、配置与热更缓存\n" +
+                    "• 更新前将自动停止本地服务端，完成后自动重启启动器\n\n" +
+                    "是否立即开始热更新？",
+                    upd.LatestVersion),
+                "一键热更新确认",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes) return;
+
+            SetBusy(true, "正在准备热更新至 v" + upd.LatestVersion + "...");
+            AppendLog("=== 开始一键热更新: v" + upd.CurrentVersion + " -> v" + upd.LatestVersion + " ===");
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string tmpZip = Path.Combine(
+                    Path.GetTempPath(),
+                    "BD2SelfHost-v" + (upd.LatestVersion ?? "latest") + "-Update.zip");
+                try
+                {
+                    if (Backend.IsPortOpen("127.0.0.1", 443, 200) || Backend.IsPortOpen("127.0.0.1", 8899, 200))
+                    {
+                        AppendLog("[热更新] 正在停止本地服务端...");
+                        string srvCtrl = Path.Combine(_rootDir, "server", "server_ctrl.ps1");
+                        if (File.Exists(srvCtrl))
+                        {
+                            Backend.RunPsStreaming(_psExe, srvCtrl, "-Action stop", _rootDir, delegate(string l) { AppendLog(l); });
+                        }
+                    }
+
+                    string expectedSha = "";
+                    if (!string.IsNullOrEmpty(upd.Sha256SumsUrl))
+                    {
+                        AppendLog("[热更新] 正在获取 SHA256SUMS.txt 校验清单...");
+                        string sumsText = Backend.DownloadTextWithFallback(upd.Sha256SumsUrl, AppendLog);
+                        string zipFileName = Path.GetFileName(new Uri(upd.UpdateZipUrl).AbsolutePath);
+                        expectedSha = Backend.ParseExpectedSha256(sumsText, zipFileName);
+                        if (!string.IsNullOrEmpty(expectedSha))
+                        {
+                            AppendLog("[热更新] 已匹配远端校验值 (" + zipFileName + "): " + expectedSha);
+                        }
+                    }
+
+                    Backend.DownloadFileWithFallback(
+                        upd.UpdateZipUrl,
+                        tmpZip,
+                        delegate(int pct, long got, long total)
+                        {
+                            Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                _progBar.Visibility = Visibility.Visible;
+                                if (pct >= 0)
+                                {
+                                    _progBar.IsIndeterminate = false;
+                                    _progBar.Value = pct;
+                                    _lblStatus.Text = string.Format("正在下载热更新包 v{0}... {1}% ({2:N0} KB)", upd.LatestVersion, pct, got / 1024);
+                                }
+                                else
+                                {
+                                    _progBar.IsIndeterminate = true;
+                                    _lblStatus.Text = string.Format("正在下载热更新包 v{0}... ({1:N0} KB)", upd.LatestVersion, got / 1024);
+                                }
+                            }));
+                        },
+                        AppendLog);
+
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        _progBar.IsIndeterminate = true;
+                        _lblStatus.Text = "正在校验并应用热更新...";
+                    }));
+
+                    Backend.PrepareAndLaunchHotUpdate(_rootDir, _psExe, tmpZip, expectedSha, false, AppendLog);
+
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        if (_pollTimer != null) _pollTimer.Stop();
+                        Application.Current.Shutdown(0);
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    try { if (File.Exists(tmpZip)) File.Delete(tmpZip); } catch { }
+                    AppendLog("[热更新失败] " + ex.Message);
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        SetBusy(false, "热更新失败");
+                        ToggleLogDrawer(true);
+                        MessageBoxResult openPage = MessageBox.Show(
+                            this,
+                            "在线热更新失败：\n" + ex.Message + "\n\n是否打开 GitHub Release 页面手动下载安装包（同样会保留你的存档）？",
+                            "热更新失败",
+                            MessageBoxButton.YesNo,
+                            MessageBoxImage.Error);
+                        if (openPage == MessageBoxResult.Yes)
+                        {
+                            try { Process.Start(_updateDownloadUrl); }
+                            catch { }
+                        }
+                    }));
+                }
             });
         }
 
@@ -2172,8 +2666,40 @@ namespace BD2Launcher
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static int Main(string[] args)
         {
+            string hotZip = null;
+            string expectedSha = "";
+            string targetDir = null;
+            bool noRelaunch = false;
+            if (args != null)
+            {
+                for (int i = 0; i < args.Length; i++)
+                {
+                    string a = args[i];
+                    if (a == "--hot-update-zip" && i + 1 < args.Length) hotZip = args[++i];
+                    else if (a == "--sha256" && i + 1 < args.Length) expectedSha = args[++i];
+                    else if (a == "--target-dir" && i + 1 < args.Length) targetDir = args[++i];
+                    else if (a == "--no-relaunch") noRelaunch = true;
+                }
+            }
+            if (!string.IsNullOrEmpty(hotZip))
+            {
+                try
+                {
+                    string root = string.IsNullOrEmpty(targetDir) ? Backend.ResolveRootDir() : Path.GetFullPath(targetDir);
+                    string psExe = Backend.ResolvePsExe();
+                    Process p = Backend.PrepareAndLaunchHotUpdate(root, psExe, hotZip, expectedSha, noRelaunch, delegate(string m) { Console.WriteLine(m); });
+                    if (p != null) Console.WriteLine("HOT_UPDATE_PID=" + p.Id);
+                    return 0;
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine("HOT_UPDATE_ERROR: " + ex.Message);
+                    return 2;
+                }
+            }
+
             AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e)
             {
                 try
@@ -2201,6 +2727,7 @@ namespace BD2Launcher
                 app.ShutdownMode = ShutdownMode.OnMainWindowClose;
                 MainWindow win = new MainWindow();
                 app.Run(win);
+                return 0;
             }
             catch (Exception ex)
             {
@@ -2211,6 +2738,7 @@ namespace BD2Launcher
                 }
                 catch { }
                 MessageBox.Show("启动器初始化失败：\n" + ex.ToString(), "BD2Launcher 错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                return 1;
             }
         }
     }
