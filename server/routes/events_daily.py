@@ -6,6 +6,7 @@ import copy
 
 from domain import economy as economy_dom
 from domain import events_daily as ed_dom
+from domain import social_life as sl_dom
 from protocol import fill_defaults, parse_request
 from routes import Request, Response, route
 from templates import templates
@@ -118,7 +119,13 @@ def daily_challenge_info(req: Request) -> Response:
 @route("EventMissionInfo")
 def event_mission_info(req: Request) -> Response:
     tpl = copy.deepcopy(templates.obj("EventMissionInfo") or {})
-    return reply(req, "EventMissionInfo", {"MissionInfo": list(tpl.get("MissionInfo") or [])})
+    fr_missions = sl_dom.friendship_event_missions(account_id_of(req))
+    fr_gids = {int(m.get("GroupId") or 0) for m in fr_missions}
+    base_list = [
+        m for m in (tpl.get("MissionInfo") or [])
+        if int(m.get("GroupId") or 0) not in fr_gids
+    ]
+    return reply(req, "EventMissionInfo", {"MissionInfo": base_list + fr_missions})
 
 
 @route("SeasonRewardInfo")

@@ -1119,25 +1119,48 @@ def _pictorial_collect(account_id: int) -> tuple[list[dict], list[int]]:
 
 
 def pictorial_buff_stats(account_id: int) -> list[dict]:
-    """按已解锁图鉴与 AdventuregroupBuffTable 汇总珍藏集属性增益。"""
+    """按已解锁图鉴与 BuffItem（如亲密度增益），汇总 AdventuregroupBuffTable 属性增益。"""
     _, buff_ids = _pictorial_collect(account_id)
-    if not buff_ids:
-        return []
     bmap = gamedata.adventure_group_buff_map()
-    by_stat: dict[int, float] = {}
+    by_cat_stat: dict[tuple[int, int], float] = {}
     for bid in buff_ids:
         row = bmap.get(int(bid))
         if not row:
             continue
+        cat = int(row.get("BuffCategory") or 0)
         st = int(row.get("StatType") or 0)
         sv = float(row.get("StatValue") or 0.0)
         if st > 0 and sv != 0.0:
-            by_stat[st] = by_stat.get(st, 0.0) + sv
-    return [
-        {"StatType": st, "StatValue": round(val, 6)}
-        for st, val in sorted(by_stat.items())
-        if val != 0.0
-    ]
+            by_cat_stat[(cat, st)] = by_cat_stat.get((cat, st), 0.0) + sv
+
+    for it in economy_repo.list_items(account_id):
+        if int(it.get("Type") or 0) != 63:
+            continue
+        cnt = int(it.get("Count") or 0)
+        if cnt <= 0:
+            continue
+        bi_row = gamedata.buff_item_row(int(it.get("Id") or 0))
+        if not bi_row:
+            continue
+        adv_id = int(bi_row.get("AdventuregroupBuffId") or 0)
+        row = bmap.get(adv_id) if adv_id > 0 else None
+        if not row:
+            continue
+        cat = int(row.get("BuffCategory") or 1)
+        st = int(row.get("StatType") or 0)
+        sv = float(row.get("StatValue") or 0.0)
+        if st > 0 and sv != 0.0:
+            by_cat_stat[(cat, st)] = by_cat_stat.get((cat, st), 0.0) + sv * cnt
+
+    out: list[dict] = []
+    for (cat, st), val in sorted(by_cat_stat.items()):
+        if val == 0.0:
+            continue
+        entry: dict = {"StatType": st, "StatValue": round(val, 6)}
+        if cat != 0:
+            entry["BuffCategory"] = cat
+        out.append(entry)
+    return out
 
 
 def pictorial_book_info(account_id: int, req_id: int = 0) -> dict:

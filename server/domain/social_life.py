@@ -8,7 +8,7 @@ import time
 import gamedata
 import live_ops
 from store import repo
-from store.repos import account_repo, economy_repo, roster_repo
+from store.repos import account_repo, economy_repo, mail_mission_repo, roster_repo
 from store.uow import UnitOfWork
 
 from . import economy
@@ -447,22 +447,38 @@ def friendship_info(account_id: int) -> dict:
 
 def _apply_friendship_exp(account_id: int, st: dict, costume_id: int, add_exp: int) -> tuple[dict, list[dict]]:
     cid = int(costume_id or 0)
+    max_lv = int(gamedata.friendship_default().get("FriendshipMaxLevel3") or 20)
     fs = st.setdefault("friendships", {})
     row = dict(fs.get(str(cid)) or {"FriendshipCostumeId": cid, "Level": 1, "Exp": 0, "LastCounselingDate": 0})
     row["Exp"] = int(row.get("Exp") or 0) + max(0, int(add_exp))
-    lv = max(1, int(row.get("Level") or 1))
+    lv = max(1, min(max_lv, int(row.get("Level") or 1)))
     rw_entries: list[dict] = []
-    while True:
+    while lv < max_lv:
         lrow = gamedata.friendship_level_row(cid, lv) or {}
         need = int(lrow.get("RequiredExpNextLevel") or 0)
-        if need <= 0 or row["Exp"] < need or lv >= 30:
+        if need <= 0 or row["Exp"] < need:
             break
         row["Exp"] -= need
         lv += 1
         rw_entries.extend(_rw_entries(lrow.get("RewardType"), lrow.get("RewardId"), lrow.get("RewardCount")))
+    if lv >= max_lv:
+        row["Exp"] = 0
     row["Level"] = lv
     fs[str(cid)] = row
     return row, rw_entries
+
+
+def _consume_friendship_ap(account_id: int) -> None:
+    prof = account_repo.get_profile(account_id)
+    extra = dict(prof.get("extra_user") or {})
+    free_val = int(extra.get("FriendshipApFree") or 0)
+    stack_val = int(extra.get("FriendshipApStack") or 0)
+    if free_val > 0:
+        extra["FriendshipApFree"] = free_val - 1
+    elif stack_val > 0:
+        extra["FriendshipApStack"] = stack_val - 1
+    prof["extra_user"] = extra
+    account_repo.upsert_profile(account_id, prof)
 
 
 def friendship_gift(account_id: int, costume_id: int, item_infos: list[dict]) -> dict:
@@ -496,26 +512,75 @@ def friendship_gift(account_id: int, costume_id: int, item_infos: list[dict]) ->
 
 def friendship_counseling(account_id: int, costume_id: int, session_id: int,
                           select_index: int = 0, is_quick: bool = False) -> dict:
-    _ = (int(select_index or 0), bool(is_quick))
+    _ = int(select_index or 0)
     cid = int(costume_id or 0)
     sid = int(session_id or 1)
     dflt = gamedata.friendship_default()
+    max_lv = int(dflt.get("FriendshipMaxLevel3") or 20)
     gained = max(50, int(dflt.get("CorrectExp") or 100))
     with UnitOfWork(account_id):
         st = _fr_state(account_id)
+        cur_row = (st.get("friendships") or {}).get(str(cid)) or {}
+        cur_lv = int(cur_row.get("Level") or 1)
+        if cur_lv < max_lv:
+            _consume_friendship_ap(account_id)
         finfo, lv_rw = _apply_friendship_exp(account_id, st, cid, gained)
         finfo["LastCounselingDate"] = _now_ms()
         st.setdefault("friendships", {})[str(cid)] = finfo
-        cs = st.setdefault("counseling", {})
-        sess_list = [int(x) for x in (cs.get(str(cid)) or [])]
-        if sid not in sess_list:
-            sess_list.append(sid)
-        cs[str(cid)] = sorted(sess_list)
+        if not bool(is_quick) and sid > 0:
+            cs = st.setdefault("counseling", {})
+            sess_list = [int(x) for x in (cs.get(str(cid)) or [])]
+            if sid not in sess_list:
+                sess_list.append(sid)
+            cs[str(cid)] = sorted(sess_list)
         repo.save_section(account_id, SEC_FRIENDSHIP, st)
         base_rw = _rw_entries(dflt.get("CounselingCompleteRewardType"), dflt.get("CounselingCompleteRewardId"), dflt.get("CounselingCompleteRewardCount"))
         all_rw = base_rw + lv_rw
         bundle = economy.grant_rewards(account_id, all_rw, source=f"friendship_counseling {cid}/{sid}") if all_rw else economy.empty_bundle()
         return {"RewardInfoBundle": bundle, "FriendshipInfo": finfo, "IsCorrect": True, "GainedExp": gained}
+
+
+def friendship_event_missions(account_id: int) -> list[dict]:
+    """按当前已拥有亲密度服装与好感等级，实时计算 EventMission Group 41001 进度。"""
+    gid = int(gamedata.friendship_default().get("EventMissionGroupId") or 41001)
+    rows = gamedata.missions_by_group(gid)
+    if not rows:
+        return []
+    owned_cids = {int(c.get("Id") or 0) for c in roster_repo.list_costumes(account_id)}
+    fs = _fr_state(account_id).get("friendships") or {}
+    level_by_cid: dict[int, int] = {}
+    for cid in gamedata.friendship_costume_ids():
+        if cid in owned_cids:
+            entry = fs.get(str(cid)) or {}
+            level_by_cid[cid] = max(1, int(entry.get("Level") or 1))
+        else:
+            level_by_cid[cid] = 0
+    completed_ids = {
+        int(m.get("Id") or 0)
+        for m in mail_mission_repo.list_missions(account_id)
+        if int(m.get("GroupId") or 0) == gid and m.get("IsComplete")
+    }
+    out: list[dict] = []
+    for r in rows:
+        mid = int(r.get("Id") or 0)
+        if mid <= 0:
+            continue
+        ctype = int(r.get("ConditionType") or 0)
+        sub = int(r.get("ConditionSubType") or 0)
+        if ctype == 350:
+            val = sum(1 for lv in level_by_cid.values() if lv >= sub)
+        elif ctype == 351:
+            val = level_by_cid.get(sub, 0)
+        else:
+            val = 0
+        out.append({
+            "EventId": gid,
+            "GroupId": gid,
+            "Id": mid,
+            "Value": int(val),
+            "IsComplete": mid in completed_ids,
+        })
+    return out
 
 
 def friendship_special_episode_info(account_id: int) -> dict:

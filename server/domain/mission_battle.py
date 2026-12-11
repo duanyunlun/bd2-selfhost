@@ -150,6 +150,19 @@ def claim_mission(account_id: int, is_all: bool, group_type: int, group_id: int,
                 if not m.get("IsComplete") and (group_type <= 0 or int(m.get("GroupType") or 0) == int(group_type)):
                     if group_id <= 0 or int(m.get("GroupId") or 0) == int(group_id):
                         targets.append((int(m["GroupId"]), int(m["Id"]), int(m.get("GroupType") or group_type)))
+            fr_gid = int(gamedata.friendship_default().get("EventMissionGroupId") or 41001)
+            if group_id == fr_gid or (group_id <= 0 and group_type in (0, 2)):
+                from . import social_life as sl_dom
+                seen = {(g, mid) for g, mid, _ in targets}
+                for em in sl_dom.friendship_event_missions(account_id):
+                    gid_e = int(em.get("GroupId") or 0)
+                    mid_e = int(em.get("Id") or 0)
+                    if em.get("IsComplete") or (gid_e, mid_e) in seen:
+                        continue
+                    row_e = gamedata.mission_row(gid_e, mid_e)
+                    if row_e and int(em.get("Value") or 0) >= int(row_e.get("ConditionValue") or 0):
+                        targets.append((gid_e, mid_e, 2))
+                        seen.add((gid_e, mid_e))
         elif group_id > 0 and mission_id > 0:
             targets.append((int(group_id), int(mission_id), int(group_type or 0)))
 

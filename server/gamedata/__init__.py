@@ -897,6 +897,18 @@ def mission_row(group_id: int, mission_id: int) -> dict | None:
     return tbl.get((int(group_id or 0), int(mission_id or 0)))
 
 
+def missions_by_group(group_id: int) -> list[dict]:
+    def _build():
+        by_grp: dict[int, list[dict]] = {}
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "MissionTable.jsonl")):
+            gid = int(r.get("GroupId") or 0)
+            if gid > 0:
+                by_grp.setdefault(gid, []).append(r)
+        return by_grp
+    mp: dict = _cached_table("mission_by_group", _build)
+    return [dict(r) for r in mp.get(int(group_id or 0), [])]
+
+
 def mission_section_reward_row(section_id: int) -> dict | None:
     tbl: dict = _cached_table("mission_section", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "MissionSectionRewardTable.jsonl")))
     return tbl.get(int(section_id or 0))
@@ -2365,6 +2377,19 @@ def friendship_special_episode_row(group_id: int, ep_id: int) -> dict | None:
     return dict(r) if r else None
 
 
+def friendship_costume_ids() -> list[int]:
+    def _build():
+        seen: set[int] = set()
+        out: list[int] = []
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "FriendshipCostumeTable.jsonl")):
+            cid = int(r.get("CostumeId") or r.get("Id") or 0)
+            if cid > 0 and cid not in seen:
+                seen.add(cid)
+                out.append(cid)
+        return out
+    return list(_cached_table("fr_costume_ids", _build))
+
+
 def likability_partner_rows() -> list[dict]:
     rows: list = _cached_table("partner_tbl", lambda: _load_jsonl(os.path.join(COMMON_TABLE_DIR, "LikabilityPartnerTable.jsonl")))
     return [dict(r) for r in rows]
@@ -2518,6 +2543,12 @@ def adventure_group_buff_map() -> dict[int, dict]:
         lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "AdventuregroupBuffTable.jsonl")),
     )
     return tbl
+
+
+def buff_item_row(item_id: int) -> dict | None:
+    tbl: dict = _cached_table("buff_item", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "BuffItemTable.jsonl")))
+    r = tbl.get(int(item_id or 0))
+    return dict(r) if r else None
 
 
 def prestige_skin_row(costume_design_id: int) -> dict | None:

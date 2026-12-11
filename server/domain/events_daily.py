@@ -30,6 +30,7 @@ DAILY_AP_FLOORS: list[tuple[int, str, int]] = [
     (35, "RogueLikeAp", 10),
     (41, "DatingApFree", 3),
     (52, "ColosseumApFree", 100),
+    (71, "FriendshipApFree", 3),
 ]
 
 
@@ -69,8 +70,6 @@ def ensure_daily_reset(account_id: int) -> dict:
             cur = int(extra.get(field) or 0)
             if cur < floor_val:
                 extra[field] = floor_val
-        if int(extra.get("FriendshipApFree") or 0) < 2:
-            extra["FriendshipApFree"] = 2
         prof["extra_user"] = extra
         account_repo.upsert_profile(account_id, prof)
 
@@ -115,7 +114,13 @@ def charge_cost_info(account_id: int, element_types: list[int] | None = None) ->
     out: list[dict] = []
     for rt in req_types:
         field = field_map.get(rt)
-        cnt = int(extra.get(field) or 0) if field else 0
+        if field:
+            if field == "FriendshipApFree" and field not in extra:
+                cnt = 3
+            else:
+                cnt = int(extra.get(field) or 0)
+        else:
+            cnt = 0
         out.append({
             "LastChargeTime": now,
             "CostItemInfo": {"Type": rt, "Count": cnt},

@@ -88,7 +88,7 @@ STARTER_USER = {
     "FreeTorchLightAp": 60,
     "RogueLikeAp": 10,
     "FishingMultiAp": 10,
-    "FriendshipApFree": 2,
+    "FriendshipApFree": 3,
     "ReturnStatusEndTime": SENTINEL,
     "OptimizeInfo": [
         {"OptimizeValue": True},

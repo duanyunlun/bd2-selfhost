@@ -61,6 +61,8 @@ EXTRA_USER_CURRENCY_FIELD: dict[int, str] = {
     60: "ColosseumCoin",
     68: "EquipMileage",
     70: "IbGold",
+    71: "FriendshipApFree",
+    72: "FriendshipApStack",
 }
 
 
