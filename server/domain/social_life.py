@@ -584,34 +584,223 @@ def char_partner_reward(account_id: int, char_inven: int, reward_step: int,
 
 
 # ------------------------------------------------------------------ 我的小屋（MyRoom + 商店）
-def _mr_state(account_id: int) -> dict:
-    st = _load_dict(account_id, SEC_MYROOM)
-    if st.get("rooms"):
-        return st
+def _default_skin_ids() -> tuple[int, int]:
+    d = gamedata.myroom_default()
+    floor_id = int(d.get("PresetHiddenFloorItemId") or 101)
+    wall_id = int(d.get("PresetHiddenWallItemId") or 501)
+    return floor_id, wall_id
+
+
+def _is_floor_skin(item_id: int) -> bool:
+    row = gamedata.myroom_item_row(item_id)
+    if not row:
+        return False
+    return (
+        int(row.get("ObjectType") or 0) == 0
+        and int(row.get("RoomItemType") or 0) == 0
+        and int(row.get("Location") or 0) == 0
+    )
+
+
+def _is_wall_skin(item_id: int) -> bool:
+    row = gamedata.myroom_item_row(item_id)
+    if not row:
+        return False
+    return (
+        int(row.get("ObjectType") or 0) == 0
+        and int(row.get("RoomItemType") or 0) == 0
+        and int(row.get("Location") or 0) == 1
+    )
+
+
+def _myroom_item_maps(account_id: int) -> tuple[dict[int, int], int, int, int, int]:
+    floor_id, wall_id = _default_skin_ids()
+    inv_to_id: dict[int, int] = {}
+    floor_inven = 0
+    wall_inven = 0
+    floor_cnt = 0
+    wall_cnt = 0
+    for it in economy_repo.list_items(account_id):
+        if int(it.get("Type") or 0) != 27:
+            continue
+        inv = int(it.get("InvenIndex") or 0)
+        iid = int(it.get("Id") or 0)
+        cnt = int(it.get("Count") or 0)
+        if inv > 0:
+            inv_to_id[inv] = iid
+        if iid == floor_id:
+            if not floor_inven and inv > 0:
+                floor_inven = inv
+            floor_cnt += cnt
+        elif iid == wall_id:
+            if not wall_inven and inv > 0:
+                wall_inven = inv
+            wall_cnt += cnt
+    return inv_to_id, floor_inven, wall_inven, floor_cnt, wall_cnt
+
+
+def _ensure_default_skin_items(account_id: int, room_count: int) -> tuple[dict[int, int], int, int]:
+    floor_id, wall_id = _default_skin_ids()
+    inv_to_id, floor_inven, wall_inven, floor_cnt, wall_cnt = _myroom_item_maps(account_id)
+    target_floor = max(int(room_count), 3)
+    target_wall = max(int(room_count) * 2, 6)
+    entries: list[dict] = []
+    if floor_cnt < target_floor:
+        entries.append({"Type": 27, "Id": floor_id, "Count": target_floor - floor_cnt})
+    if wall_cnt < target_wall:
+        entries.append({"Type": 27, "Id": wall_id, "Count": target_wall - wall_cnt})
+    if entries:
+        with UnitOfWork(account_id):
+            economy.grant_rewards(account_id, entries, source="myroom_default_skins")
+        inv_to_id, floor_inven, wall_inven, _, _ = _myroom_item_maps(account_id)
+    return inv_to_id, floor_inven, wall_inven
+
+
+def _make_skin_pos(inven_index: int, pos_type: int) -> dict:
     return {
+        "InvenIndex": int(inven_index),
+        "ObjectType": 0,
+        "PositionType": int(pos_type),
+        "X": 0,
+        "Y": 0,
+        "Rotate": 0,
+        "Interact": 0,
+        "ItemAnimation": 0,
+        "IsWallHidden": False,
+    }
+
+
+def _ensure_room_board_skins(
+    room: dict,
+    inven_to_item_id: dict[int, int],
+    floor_inven: int,
+    wall_inven: int,
+) -> tuple[dict, bool]:
+    out = dict(room)
+    pos_list = [copy.deepcopy(p) for p in (out.get("MyRoomPositionInfo") or []) if isinstance(p, dict)]
+    has_floor = False
+    has_wall_l = False
+    has_wall_r = False
+    for p in pos_list:
+        if int(p.get("ObjectType") or 0) != 0:
+            continue
+        iid = int(inven_to_item_id.get(int(p.get("InvenIndex") or 0)) or 0)
+        pt = int(p.get("PositionType") or 0)
+        if pt == 1 and _is_floor_skin(iid):
+            has_floor = True
+        elif pt == 2 and _is_wall_skin(iid):
+            has_wall_l = True
+        elif pt == 3 and _is_wall_skin(iid):
+            has_wall_r = True
+    missing: list[dict] = []
+    if not has_floor and floor_inven > 0:
+        missing.append(_make_skin_pos(floor_inven, 1))
+    if not has_wall_l and wall_inven > 0:
+        missing.append(_make_skin_pos(wall_inven, 2))
+    if not has_wall_r and wall_inven > 0:
+        missing.append(_make_skin_pos(wall_inven, 3))
+    changed = bool(missing)
+    if missing:
+        pos_list = missing + pos_list
+    out["MyRoomPositionInfo"] = pos_list
+    return out, changed
+
+
+def _compute_myroom_use_counts(rooms: list[dict]) -> tuple[dict[int, int], dict[int, int], dict[int, int]]:
+    item_use: dict[int, int] = {}
+    costume_use: dict[int, int] = {}
+    trophy_use: dict[int, int] = {}
+    for room in (rooms or []):
+        if not isinstance(room, dict):
+            continue
+        for p in (room.get("MyRoomPositionInfo") or []):
+            if not isinstance(p, dict):
+                continue
+            inv = int(p.get("InvenIndex") or 0)
+            if inv <= 0:
+                continue
+            otype = int(p.get("ObjectType") or 0)
+            if otype == 0:
+                item_use[inv] = item_use.get(inv, 0) + 1
+            elif otype == 1:
+                costume_use[inv] = costume_use.get(inv, 0) + 1
+            elif otype == 2:
+                trophy_use[inv] = trophy_use.get(inv, 0) + 1
+    return item_use, costume_use, trophy_use
+
+
+def _mr_state(account_id: int) -> dict:
+    raw = _load_dict(account_id, SEC_MYROOM)
+    had_rooms = bool(raw.get("rooms"))
+    st = dict(raw) if had_rooms else {
         "primary_room_id": 1,
         "allow_scope": 0,
         "like_count": 0,
         "like_date": 0,
-        "rooms": [{"Id": 1, "Name": "MyRoom 1", "MyRoomPositionInfo": [], "IsHidden": False}],
+        "rooms": [],
     }
+    rooms = [copy.deepcopy(r) for r in (st.get("rooms") or []) if isinstance(r, dict)]
+    by_id = {int(r.get("Id") or 0): r for r in rooms if int(r.get("Id") or 0) > 0}
+    dirty = not had_rooms
+    for rid in gamedata.myroom_default_room_ids():
+        if rid not in by_id:
+            by_id[rid] = {
+                "Id": rid,
+                "Name": f"MyRoom {rid}",
+                "MyRoomPositionInfo": [],
+                "IsHidden": False,
+            }
+            dirty = True
+    inv_to_id, floor_inven, wall_inven = _ensure_default_skin_items(account_id, len(by_id))
+    normalized: list[dict] = []
+    for k in sorted(by_id):
+        rm, chg = _ensure_room_board_skins(by_id[k], inv_to_id, floor_inven, wall_inven)
+        if chg:
+            dirty = True
+        normalized.append(rm)
+    st["rooms"] = normalized
+    if dirty:
+        with UnitOfWork(account_id):
+            repo.save_section(account_id, SEC_MYROOM, st)
+    return st
 
 
 def myroom_user_info(account_id: int) -> dict:
     acct = account_repo.get_account_by_id(account_id) or {}
     prof = account_repo.get_profile(account_id)
     st = _mr_state(account_id)
-    items = [x for x in economy_repo.list_items(account_id) if int(x.get("Type") or 0) in (27, 28)]
-    trophies = list((repo.get_section(account_id, "myroom:trophies") or {}).values()) if isinstance(repo.get_section(account_id, "myroom:trophies"), dict) else []
+    rooms = list(st.get("rooms") or [])
+    item_use, costume_use, trophy_use = _compute_myroom_use_counts(rooms)
+    items = []
+    for x in economy_repo.list_items(account_id):
+        if int(x.get("Type") or 0) not in (27, 28):
+            continue
+        it = dict(x)
+        it["UseCount"] = int(item_use.get(int(it.get("InvenIndex") or 0), 0))
+        items.append(it)
+    costumes = []
+    for c in roster_repo.list_costumes(account_id):
+        co = dict(c)
+        co["UseMyRoomCount"] = int(costume_use.get(int(co.get("InvenIndex") or 0), 0))
+        costumes.append(co)
+    trophies = []
+    raw_trophies = repo.get_section(account_id, "myroom:trophies")
+    if isinstance(raw_trophies, dict):
+        for tr in raw_trophies.values():
+            if not isinstance(tr, dict):
+                continue
+            t = dict(tr)
+            t["UseCount"] = int(trophy_use.get(int(t.get("InvenIndex") or 0), 0))
+            trophies.append(t)
     room_info = {
         "OwnerIndex": int(acct.get("owner_index") or 32000001),
         "UserId": str(acct.get("user_id") or "Player"),
         "PortraitCostumeId": int(prof.get("portrait_costume_id") or 64701),
         "PrimaryMyRoomId": int(st.get("primary_room_id") or 1),
         "ItemInfo": items,
-        "CostumeInfo": roster_repo.list_costumes(account_id),
+        "CostumeInfo": costumes,
         "TrophyInfo": trophies,
-        "MyRoom": list(st.get("rooms") or []),
+        "MyRoom": rooms,
         "MyRoomLikeCount": int(st.get("like_count") or 0),
         "MyRoomLikeDate": int(st.get("like_date") or 0),
         "PortraitCostumeDesignId": int(prof.get("portrait_costume_design_id") or 0),
@@ -625,12 +814,25 @@ def myroom_save(account_id: int, rooms: list[dict]) -> None:
         return
     with UnitOfWork(account_id):
         st = _mr_state(account_id)
-        by_id = {int(r.get("Id") or 0): dict(r) for r in (st.get("rooms") or []) if int(r.get("Id") or 0) > 0}
+        by_id = {int(r.get("Id") or 0): copy.deepcopy(r) for r in (st.get("rooms") or []) if int(r.get("Id") or 0) > 0}
+        inv_to_id, floor_inven, wall_inven = _ensure_default_skin_items(account_id, max(len(by_id), len(rooms)))
         for r in rooms:
             if not isinstance(r, dict):
                 continue
             rid = int(r.get("Id") or 0) or 1
-            by_id[rid] = copy.deepcopy(r)
+            prev = dict(by_id.get(rid) or {})
+            merged = dict(prev)
+            merged.update(copy.deepcopy(r))
+            merged["Id"] = rid
+            if not str(merged.get("Name") or "").strip():
+                merged["Name"] = str(prev.get("Name") or f"MyRoom {rid}")
+            if "IsHidden" not in r and "IsHidden" in prev:
+                merged["IsHidden"] = bool(prev["IsHidden"])
+            else:
+                merged["IsHidden"] = bool(merged.get("IsHidden", False))
+            merged.setdefault("MyRoomPositionInfo", [])
+            merged, _ = _ensure_room_board_skins(merged, inv_to_id, floor_inven, wall_inven)
+            by_id[rid] = merged
         st["rooms"] = [by_id[k] for k in sorted(by_id)]
         repo.save_section(account_id, SEC_MYROOM, st)
 
@@ -643,13 +845,40 @@ def myroom_expand(account_id: int, room_id: int, use_item: dict | None = None) -
         row = gamedata.myroom_expand_row(target_id) or {}
         _consume_choice_or_default(account_id, use_item, row.get("PriceType"), 0, row.get("PriceCount"), 1)
         new_room = next((r for r in rooms if int(r.get("Id") or 0) == target_id), None)
+        bundle = economy.empty_bundle()
         if new_room is None:
+            floor_id, wall_id = _default_skin_ids()
+            bundle = economy.grant_rewards(
+                account_id,
+                [
+                    {"Type": 27, "Id": floor_id, "Count": 1},
+                    {"Type": 27, "Id": wall_id, "Count": 2},
+                ],
+                source=f"myroom_expand room={target_id}",
+            )
+            inv_to_id, floor_inven, wall_inven, _, _ = _myroom_item_maps(account_id)
             new_room = {"Id": target_id, "Name": f"MyRoom {target_id}", "MyRoomPositionInfo": [], "IsHidden": False}
+            new_room, _ = _ensure_room_board_skins(new_room, inv_to_id, floor_inven, wall_inven)
             rooms.append(new_room)
-            st["rooms"] = rooms
+            st["rooms"] = sorted(rooms, key=lambda x: int(x.get("Id") or 0))
             repo.save_section(account_id, SEC_MYROOM, st)
             economy.expand_user_slot(account_id, "MyRoomSlot", 1, default_base=9)
-        return {"RewardInfoBundle": economy.empty_bundle(), "MyRoom": dict(new_room)}
+        return {"RewardInfoBundle": bundle, "MyRoom": dict(new_room)}
+
+
+def myroom_hide(account_id: int, room_id: int, is_hidden: bool) -> None:
+    rid = int(room_id or 0)
+    if rid <= 0:
+        return
+    with UnitOfWork(account_id):
+        st = _mr_state(account_id)
+        changed = False
+        for r in (st.get("rooms") or []):
+            if int(r.get("Id") or 0) == rid:
+                r["IsHidden"] = bool(is_hidden)
+                changed = True
+        if changed:
+            repo.save_section(account_id, SEC_MYROOM, st)
 
 
 def myroom_name_change(account_id: int, room_id: int, name: str) -> None:

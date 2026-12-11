@@ -2381,6 +2381,18 @@ def myroom_expand_row(room_id: int) -> dict | None:
     return dict(r) if r else None
 
 
+def myroom_item_row(item_id: int) -> dict | None:
+    tbl: dict = _cached_table("mr_item", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "MyRoomItemTable.jsonl")))
+    r = tbl.get(int(item_id or 0))
+    return dict(r) if r else None
+
+
+def myroom_default_room_ids() -> list[int]:
+    tbl: dict = _cached_table("mr_exp", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "MyRoomExpandTable.jsonl")))
+    ids = sorted(int(r.get("Id") or 0) for r in tbl.values() if int(r.get("DefaultRoom") or 0) == 1)
+    return ids or [1, 2, 3]
+
+
 def myroom_shop_row(shop_id: int) -> dict | None:
     tbl: dict = _cached_table("mr_shop", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "MyRoomItemShopTable.jsonl")))
     r = tbl.get(int(shop_id or 0))

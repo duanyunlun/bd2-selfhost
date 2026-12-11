@@ -373,6 +373,7 @@ soc_calls = [
     ("MyRoomMove", {"Seq": next_seq(), "Id": 1, "TargetId": 1}),
     ("MyRoomNameChange", {"Seq": next_seq(), "Id": 1, "Name": "新小屋名"}),
     ("MyRoomPrimaryChange", {"Seq": next_seq(), "ChangeId": 1}),
+    ("MyRoomHide", {"Seq": next_seq(), "Id": 2, "IsHidden": False}),
     ("MyRoomShareOptionUpdate", {"Seq": next_seq(), "AllowScopeType": 1}),
     ("MyRoomShopMultiBuy", {"Seq": next_seq(), "ItemInfo": [{"Id": 1, "ItemCount": 1}]}),
     ("MyRoomPresetSave", {"Seq": next_seq(), "PresetInfo": {"Slot": 2, "Name": "临时预设"}}),

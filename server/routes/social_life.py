@@ -299,6 +299,13 @@ def myroom_primary_change(req: Request) -> Response:
     return reply(req, "MyRoomPrimaryChange", {})
 
 
+@route("MyRoomHide")
+def myroom_hide(req: Request) -> Response:
+    r = _req("MyRoomHide", req)
+    sl_dom.myroom_hide(account_id_of(req), int(r.get("Id") or 0), bool(r.get("IsHidden")))
+    return reply(req, "MyRoomHide", {})
+
+
 @route("MyRoomPresetInfo")
 def myroom_preset_info(req: Request) -> Response:
     return reply(req, "MyRoomPresetInfo", sl_dom.myroom_preset_info(account_id_of(req)))
