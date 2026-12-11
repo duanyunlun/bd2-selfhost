@@ -227,6 +227,12 @@ def claim_attendance(account_id: int) -> dict:
                         "Id": int(hit.get("RewardId") or 0),
                         "Count": max(1, int(hit.get("RewardCount") or 1)),
                     })
+                else:
+                    lim_rows = gamedata.attendance_limit_rewards(gid)
+                    hit_lim = next((r for r in lim_rows if int(r.get("Id") or 0) == cur_day), None)
+                    rbox_id = int((hit_lim or {}).get("RandomBoxId") or 0)
+                    if rbox_id > 0:
+                        reward_entries.append({"Type": 9, "Id": rbox_id, "Count": 1})
                 if sid:
                     event_obtain.append({"EventScheduleId": sid, "GroupId": gid, "Id": cur_day})
 

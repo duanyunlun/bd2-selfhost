@@ -1446,7 +1446,12 @@ def spine_reward_claim(account_id: int, info: dict) -> dict:
             claimed.append({"InteractionGroupId": ig, "GroupId": gid, "Id": pid})
             st["claimed"] = claimed
             repo.save_section(account_id, SEC_SPINE_REWARDS, st)
-            bundle = economy.grant_rewards(account_id, [{"Type": 3, "Id": 0, "Count": 50}], source=f"spine_rw {ig}/{gid}/{pid}")
+            row = gamedata.spine_interaction_point_row(ig, gid, pid) or {}
+            rg_id = int(row.get("RewardGroupId") or 0)
+            entries = gamedata.roll_reward_group(rg_id) if rg_id > 0 else []
+            if not entries:
+                entries = [{"Type": 3, "Id": 0, "Count": 50}]
+            bundle = economy.grant_rewards(account_id, entries, source=f"spine_rw {ig}/{gid}/{pid}")
             return {"RewardInfoBundle": bundle}
         return {"RewardInfoBundle": economy.empty_bundle()}
 

@@ -514,14 +514,14 @@ check(len(si_resp.get("ShopInfo") or []) >= 30
       f"ShopInfo({len(si_resp.get('ShopInfo') or [])}店) / ShopBuy(-100金,+2特效药) / ShopSell(+55金) 闭环通过")
 
 # UseResourceItem 随机箱 & 自选箱
-economy.grant_rewards(s2_id, [{"Type": 9, "Id": 1, "Count": 1}], source="box test")
+economy.grant_rewards(s2_id, [{"Type": 9, "Id": 1, "Count": 1}], source="box test", auto_open_boxes=False)
 box_row = next((it for it in economy_repo.list_items(s2_id) if int(it.get("Type") or 0) == 9 and int(it.get("Id") or 0) == 1), {})
 uri_resp = dec("UseResourceItem", k2, ROUTES["UseResourceItem"](make_req(
     "UseResourceItem", k2, {"InvenIndex": int(box_row.get("InvenIndex") or 0), "UseCount": 1, "SelectValue": 0}
 )))
 check(economy_repo.item_count(s2_id, 9, 1) == 0
-      and len((uri_resp.get("RewardInfoBundle") or {}).get("ItemInfo") or []) >= 1,
-      f"UseResourceItem 开启随机箱(Id=1) 消耗箱子并发放: {(uri_resp.get('RewardInfoBundle') or {}).get('ItemInfo')}")
+      and any((uri_resp.get("RewardInfoBundle") or {}).get(k) for k in ("ItemInfo", "EquipInfo", "CostumeInfo", "CharInfo", "ItemAutoUpgradeInfo", "ItemAutoExchangeInfo")),
+      f"UseResourceItem 开启随机箱(Id=1) 消耗箱子并发放: {uri_resp.get('RewardInfoBundle')}")
 
 sel_box_id = next(
     (int(bid) for bid, br in gamedata._random_box_table().items()
@@ -664,15 +664,18 @@ ac_rep = dec("AchievementClear", k2, ROUTES["AchievementClear"](make_req(
 check(int(ac_resp.get("AddExp") or 0) == 3 and int(ac_rep.get("AddExp") or 0) == 0,
       f"AchievementUpdate/Clear 发放 AddExp={ac_resp.get('AddExp')} 并幂等")
 
+dia_pr0 = account_repo.get_profile(s2_id)["free_jewelry"]
 pr_resp = dec("PassReward", k2, ROUTES["PassReward"](make_req(
     "PassReward", k2, {"PassId": 1, "Id": 1, "RewardType": 0}
 )))
 pr_rep = dec("PassReward", k2, ROUTES["PassReward"](make_req(
     "PassReward", k2, {"PassId": 1, "Id": 1, "RewardType": 0}
 )))
-check(economy_repo.item_count(s2_id, 9, 504013) == 1
+dia_pr1 = account_repo.get_profile(s2_id)["free_jewelry"]
+check(dia_pr1 == dia_pr0 + 50
+      and economy_repo.item_count(s2_id, 9, 504013) == 0
       and _is_empty_present_bundle(pr_rep),
-      "PassReward(pass=1, lv=1) 发放箱子 504013 并幂等")
+      f"PassReward(pass=1, lv=1) 展开箱子 504013 发放+50钻({dia_pr0}->{dia_pr1})并幂等")
 
 dia_ul0 = economy_repo.item_count(s2_id, 3, 0)
 ulr_resp = dec("UserLevelReward", k2, ROUTES["UserLevelReward"](make_req("UserLevelReward", k2, {"Id": [1]})))

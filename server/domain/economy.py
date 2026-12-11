@@ -50,6 +50,7 @@ EXTRA_USER_CURRENCY_FIELD: dict[int, str] = {
     35: "RogueLikeAp",
     38: "RogueLikeApStack",
     39: "GuildCoin",
+    40: "CafeteriaCoin",
     41: "DatingApFree",
     42: "DatingApStack",
     43: "MiniGameCoin",
@@ -199,8 +200,18 @@ def _upgrade_costume(account_id: int, existing: dict, costume_id: int,
     for _ in range(count):
         before = int(existing.get("Level") or 0)
         if before >= max_level:
-            print(f"[rewards] 服装 {costume_id} 已满破 Level={before}/{max_level}，跳过多余重复")
-            break
+            mtype, mcnt = gamedata.costume_mileage_reward(costume_id)
+            _grant_item(account_id, mtype, 0, mcnt, bundle)
+            bundle.setdefault("ItemAutoExchangeInfo", []).append({
+                "OriginalItemType": REWARD_TYPE_COSTUME,
+                "OriginalItemId": int(costume_id),
+                "OriginalItemCount": 1,
+                "ExchangeItemType": int(mtype),
+                "ExchangeItemId": 0,
+                "ExchangeItemCount": int(mcnt),
+                "SortId": 0,
+            })
+            continue
         after = before + 1
         existing["Level"] = after
         roster_repo.update_costume_fields(account_id, int(existing["InvenIndex"]), level=after)
@@ -381,7 +392,7 @@ def _grant_char(account_id: int, char_id: int, count: int, bundle: dict) -> None
         return
 
     upgraded = _upgrade_costume(account_id, cos_obj, default_costume_id, max_lv, count, bundle)
-    if upgraded == 0 and "CharInfo" not in bundle:
+    if upgraded == 0 and "CharInfo" not in bundle and not bundle.get("ItemAutoExchangeInfo"):
         bundle.setdefault("CharInfo", []).append(dict(char_obj))
 
 
@@ -393,10 +404,23 @@ def _add_profile_currency(account_id: int, col: str, delta: int) -> int:
     return new_val
 
 
-def _add_extra_user_currency(account_id: int, field: str, delta: int) -> int:
+def _migrate_legacy_extra_currency(account_id: int, rtype: int, field: str, extra: dict) -> int:
+    """将早期误落入 player_item(Type=40 等) 的货币余额一次性迁移回 extra_user。"""
+    cur = int(extra.get(field) or 0)
+    if int(rtype) == 40:
+        legacy = economy_repo.item_count(account_id, 40, 0)
+        if legacy > 0:
+            cur = max(cur, legacy) if cur > 0 else legacy
+            extra[field] = cur
+            economy_repo.set_item_count(account_id, 40, 0, 0)
+    return cur
+
+
+def _add_extra_user_currency(account_id: int, field: str, delta: int, *, rtype: int = 0) -> int:
     prof = account_repo.get_profile(account_id)
     extra = dict(prof.get("extra_user") or {})
-    new_val = max(0, int(extra.get(field) or 0) + int(delta))
+    cur = _migrate_legacy_extra_currency(account_id, rtype, field, extra)
+    new_val = max(0, cur + int(delta))
     extra[field] = new_val
     prof["extra_user"] = extra
     account_repo.upsert_profile(account_id, prof)
@@ -442,7 +466,7 @@ def _grant_item(account_id: int, rtype: int, rid: int, count: int, bundle: dict)
 
     # 其余 UserDBInfo 货币与行动力：直接累加到 account_profile.extra_user
     if rt in EXTRA_USER_CURRENCY_FIELD:
-        _add_extra_user_currency(account_id, EXTRA_USER_CURRENCY_FIELD[rt], cnt)
+        _add_extra_user_currency(account_id, EXTRA_USER_CURRENCY_FIELD[rt], cnt, rtype=rt)
         entry = {"InvenIndex": 0, "Id": ri, "Type": rt, "Count": cnt}
         bundle.setdefault("ItemInfo", []).append(entry)
         bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": rt, "Count": cnt})
@@ -549,7 +573,43 @@ def _grant_equip(account_id: int, equip_id: int, count: int, bundle: dict) -> No
         })
 
 
-def grant_rewards(account_id: int, entries: list[dict], *, source: str = "") -> dict:
+def _grant_entry(account_id: int, rtype: int, rid: int, count: int, bundle: dict,
+                 *, auto_open_boxes: bool = True, _depth: int = 0) -> None:
+    if rtype in (REWARD_TYPE_CHAR, REWARD_TYPE_EQUIP, REWARD_TYPE_COSTUME) and count <= 0:
+        count = 1
+    if count <= 0:
+        return
+    if (
+        rtype == REWARD_TYPE_RANDOM_BOX
+        and auto_open_boxes
+        and _depth < 8
+        and gamedata.random_box_row(rid) is not None
+        and not gamedata.is_direct_random_box(rid)
+    ):
+        expanded = gamedata.open_random_box(rid, count)
+        for sub in expanded:
+            _grant_entry(
+                account_id,
+                int(sub.get("Type") or 0),
+                int(sub.get("Id") or 0),
+                int(sub.get("Count") or 0),
+                bundle,
+                auto_open_boxes=True,
+                _depth=_depth + 1,
+            )
+        return
+    if rtype == REWARD_TYPE_CHAR:
+        _grant_char(account_id, rid, count, bundle)
+    elif rtype == REWARD_TYPE_COSTUME:
+        _grant_costume(account_id, rid, count, bundle)
+    elif rtype == REWARD_TYPE_EQUIP:
+        _grant_equip(account_id, rid, count, bundle)
+    else:
+        _grant_item(account_id, rtype, rid, count, bundle)
+
+
+def grant_rewards(account_id: int, entries: list[dict], *, source: str = "",
+                  auto_open_boxes: bool = True) -> dict:
     """统一发奖出口（在 UoW 原子事务内直写正规表并构造 RewardDBInfoBundle）。"""
     bundle: dict = {}
     with UnitOfWork(account_id):
@@ -557,18 +617,10 @@ def grant_rewards(account_id: int, entries: list[dict], *, source: str = "") -> 
             rtype = int(e.get("Type") or 0)
             rid = int(e.get("Id") or 0)
             count = int(e.get("Count") or 0)
-            if rtype in (REWARD_TYPE_CHAR, REWARD_TYPE_EQUIP, REWARD_TYPE_COSTUME) and count <= 0:
-                count = 1
-            if count <= 0:
-                continue
-            if rtype == REWARD_TYPE_CHAR:
-                _grant_char(account_id, rid, count, bundle)
-            elif rtype == REWARD_TYPE_COSTUME:
-                _grant_costume(account_id, rid, count, bundle)
-            elif rtype == REWARD_TYPE_EQUIP:
-                _grant_equip(account_id, rid, count, bundle)
-            else:
-                _grant_item(account_id, rtype, rid, count, bundle)
+            _grant_entry(
+                account_id, rtype, rid, count, bundle,
+                auto_open_boxes=auto_open_boxes,
+            )
     if source:
         summary = {k: len(v) for k, v in bundle.items() if k != "ViewItemInfo"}
         print(f"[rewards] {source}: 发放 {summary}")
@@ -686,7 +738,7 @@ def consume_currency(account_id: int, currency_type: int, amount: int, item_id: 
             field = EXTRA_USER_CURRENCY_FIELD[ctype]
             prof = account_repo.get_profile(account_id)
             extra = dict(prof.get("extra_user") or {})
-            have = int(extra.get(field) or 0)
+            have = _migrate_legacy_extra_currency(account_id, ctype, field, extra)
             if have < need:
                 raise ValueError(f"Not enough {field}: need={need}, have={have}")
             extra[field] = have - need
@@ -710,22 +762,79 @@ def consume_currency(account_id: int, currency_type: int, amount: int, item_id: 
         economy_repo.consume_item(account_id, ctype, cid, need)
 
 
+def _resolve_resource_use_entries(iid: int, itype: int, cnt: int, select_value: int) -> list[dict]:
+    """按 ItemType / ResourceTable.Type 解析消耗品实际发放结果，防止 Type=8 与 RandomBox ID 冲突。"""
+    sel = int(select_value or 0)
+    if itype == REWARD_TYPE_RANDOM_BOX:
+        return gamedata.open_random_box(iid, cnt, sel)
+
+    if itype == REWARD_TYPE_RESOURCE:
+        res_row = gamedata.resource_row(iid)
+        if res_row:
+            res_type = int(res_row.get("Type") or 0)
+            magic = int(res_row.get("MagicValue") or 0)
+            if res_type == 6:
+                cs = gamedata.costume_select_row(magic) or {}
+                rg_id = int(cs.get("CostumeRewardGroupId") or 0)
+                rg = gamedata.reward_group(rg_id) if rg_id > 0 else None
+                if rg:
+                    types = rg.get("ItemType") or []
+                    ids = rg.get("ItemId") or []
+                    counts = rg.get("ItemCount") or []
+                    n = min(len(types), len(ids), len(counts))
+                    if sel > 0 and sel in ids[:n]:
+                        idx = list(ids[:n]).index(sel)
+                        t = int(types[idx] or REWARD_TYPE_COSTUME)
+                        raw_c = int(counts[idx] or 0)
+                        if t in (REWARD_TYPE_CHAR, REWARD_TYPE_EQUIP, REWARD_TYPE_COSTUME) and raw_c <= 0:
+                            raw_c = 1
+                        return [{"Type": t, "Id": int(ids[idx]), "Count": max(1, raw_c) * cnt}]
+                    if sel > 0 and gamedata.costume_row(sel) is not None:
+                        return [{"Type": REWARD_TYPE_COSTUME, "Id": sel, "Count": cnt}]
+                    if 0 <= sel < n and int(ids[sel] or 0) > 0:
+                        t = int(types[sel] or REWARD_TYPE_COSTUME)
+                        raw_c = int(counts[sel] or 0)
+                        if t in (REWARD_TYPE_CHAR, REWARD_TYPE_EQUIP, REWARD_TYPE_COSTUME) and raw_c <= 0:
+                            raw_c = 1
+                        return [{"Type": t, "Id": int(ids[sel]), "Count": max(1, raw_c) * cnt}]
+                if sel > 0 and gamedata.costume_row(sel) is not None:
+                    return [{"Type": REWARD_TYPE_COSTUME, "Id": sel, "Count": cnt}]
+                raise ValueError(f"Invalid costume select value={sel} for ticket={iid}")
+
+            if res_type == 2:
+                cid = sel if (sel > 0 and gamedata.costume_row(sel) is not None) else magic
+                if cid <= 0:
+                    raise ValueError(f"No costume target for resource={iid}")
+                return [{"Type": REWARD_TYPE_COSTUME, "Id": cid, "Count": cnt}]
+
+            raise ValueError(f"Unsupported resource item type={itype} id={iid} res_type={res_type}")
+
+        if gamedata.random_box_row(iid) is not None:
+            return gamedata.open_random_box(iid, cnt, sel)
+        raise ValueError(f"Unknown resource item id={iid}")
+
+    if gamedata.random_box_row(iid) is not None:
+        return gamedata.open_random_box(iid, cnt, sel)
+    raise ValueError(f"Unsupported item type={itype} id={iid}")
+
+
 def use_resource_item(account_id: int, inven_index: int, use_count: int = 1, select_value: int = 0) -> dict:
-    """使用背包消耗品 / 开启随机箱或自选箱（RandomBoxTable -> RewardGroupTable）。"""
+    """使用背包消耗品（自选服装券/碎片）或开启随机箱/自选箱（RandomBoxTable -> RewardGroupTable）。"""
     cnt = max(1, int(use_count or 1))
     with UnitOfWork(account_id):
         item = economy_repo.get_item_by_inven(account_id, int(inven_index))
         if not item:
             raise ValueError(f"Item not found: inven={inven_index}")
-        economy_repo.consume_item_by_inven(account_id, int(inven_index), cnt)
+        have = int(item.get("Count") or 0)
+        if have < cnt:
+            raise ValueError(f"Not enough item inven={inven_index}: need={cnt}, have={have}")
         iid = int(item.get("Id") or 0)
         itype = int(item.get("Type") or 0)
-        entries: list[dict] = []
-        if itype == 9 or gamedata.random_box_row(iid) is not None:
-            entries = gamedata.open_random_box(iid, cnt, int(select_value or 0))
-        if entries:
-            return grant_rewards(account_id, entries, source=f"use_box type={itype} id={iid} x{cnt}")
-    return empty_bundle()
+        entries = _resolve_resource_use_entries(iid, itype, cnt, int(select_value or 0))
+        if not entries:
+            raise ValueError(f"Item use produced empty reward: type={itype} id={iid}")
+        economy_repo.consume_item_by_inven(account_id, int(inven_index), cnt)
+        return grant_rewards(account_id, entries, source=f"use_item type={itype} id={iid} x{cnt}")
 
 
 def shop_buy(account_id: int, buy_infos: list[dict]) -> tuple[dict, list[dict]]:
@@ -1156,13 +1265,36 @@ def equip_smelting(account_id: int, equip_inven: int, *, max_tries: int = 1, tar
         eq["BaseInfo"] = base
         eq = economy_repo.upsert_equip(account_id, eq)
         owner = _find_char(account_id, int(eq.get("UseChar") or 0))
+
+        from store import repo as legacy_repo
+        mcfg = gamedata.equip_mileage_config()
+        m_use_type = int(mcfg.get("UseItemType") or 8)
+        m_use_id = int(mcfg.get("UseItemId") or 10)
+        threshold = max(1, int(mcfg.get("UseItemCount") or 1000))
+        m_type = int(mcfg.get("MileageItemType") or 68)
+        m_unit = max(1, int(mcfg.get("MileageItemCount") or 1))
+        spent_crystal = int(consumed.get((m_use_type, m_use_id), 0))
+        sec = dict(legacy_repo.get_section(account_id, "equip:mileage") or {})
+        gage = max(0, int(sec.get("gage") or 0)) + spent_crystal
+        mileage_bundle = empty_bundle()
+        if gage >= threshold:
+            award_cnt = (gage // threshold) * m_unit
+            gage = gage % threshold
+            mileage_bundle = grant_rewards(
+                account_id,
+                [{"Type": m_type, "Id": 0, "Count": award_cnt}],
+                source="equip_smelt_mileage",
+            )
+        sec["gage"] = gage
+        legacy_repo.save_section(account_id, "equip:mileage", sec)
+
         return {
             "EquipInfo": eq,
             "CharInfo": owner,
             "ResultType": result_type,
             "ResultGrade": cur_ranks,
-            "EquipMileageExchangeGage": tries,
-            "RewardInfoBundle": empty_bundle(),
+            "EquipMileageExchangeGage": gage,
+            "RewardInfoBundle": mileage_bundle,
             "TryCount": tries,
             "SuccessCount": successes,
             "ConsumeItemInfo": [{"Type": t, "Id": i, "Count": c} for (t, i), c in consumed.items()],

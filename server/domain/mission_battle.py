@@ -228,6 +228,7 @@ def claim_achievements(account_id: int, clear_infos: list[dict]) -> tuple[int, d
     """领取成就经验与奖励（AchievementTable），并写回 AchievementInfo.MaxClearId。"""
     from store import repo as legacy_repo
     add_exp = 0
+    entries: list[dict] = []
     with UnitOfWork(account_id):
         sec = legacy_repo.get_section(account_id, "AchievementInfo") or {"AchievementInfo": []}
         rows = list(sec.get("AchievementInfo") or [])
@@ -243,6 +244,9 @@ def claim_achievements(account_id: int, clear_infos: list[dict]) -> tuple[int, d
                 row = gamedata.achievement_row(gid, aid_i)
                 if row and economy_repo.grant_once(account_id, f"ach:{gid}", aid_i):
                     add_exp += max(0, int(row.get("Exp") or 0))
+                    entries.extend(gamedata.normalize_reward_entries(
+                        row.get("RewardItemType"), row.get("RewardItemId"), row.get("RewardItemCount")
+                    ))
                     rec = by_gid.get(gid)
                     if rec is None:
                         rec = {"GroupId": gid, "Value": 0, "MaxClearId": aid_i, "ContentsGroup": 0}
@@ -256,11 +260,15 @@ def claim_achievements(account_id: int, clear_infos: list[dict]) -> tuple[int, d
             account_repo.upsert_profile(account_id, prof)
         sec["AchievementInfo"] = rows
         legacy_repo.save_section(account_id, "AchievementInfo", sec)
-    return (add_exp, economy.empty_bundle())
+        bundle = economy.grant_rewards(
+            account_id, _merge_entries(entries), source=f"ach x{len(entries)}"
+        ) if entries else economy.empty_bundle()
+    return (add_exp, bundle)
 
 
 def claim_pass_reward(account_id: int, is_all: bool, pass_id: int, level_id: int, reward_type: int) -> tuple[dict, int]:
-    """领取通行证等级奖励（PassTable -> PassLevelTable）。"""
+    """领取通行证等级奖励（PassTable -> PassLevelTable），并持久化 PassRewardInfo。"""
+    from store import repo as legacy_repo
     prow = gamedata.pass_row(pass_id) or {}
     lgroup = int(prow.get("PassLevelGroupId") or pass_id)
     levels = gamedata.pass_levels(lgroup) if is_all else (
@@ -269,6 +277,10 @@ def claim_pass_reward(account_id: int, is_all: bool, pass_id: int, level_id: int
     entries: list[dict] = []
     rt_kind = int(reward_type or 0)
     with UnitOfWork(account_id):
+        sec = dict(legacy_repo.get_section(account_id, "PassInfo") or {"PassInfo": [], "PassRewardInfo": []})
+        rw_rows = [dict(r) for r in (sec.get("PassRewardInfo") or []) if isinstance(r, dict)]
+        by_key = {(int(r.get("PassId") or 0), int(r.get("Id") or 0)): r for r in rw_rows}
+        changed_rw = False
         for lv in levels:
             lid = int(lv.get("Id") or 0)
             if lid <= 0:
@@ -281,6 +293,19 @@ def claim_pass_reward(account_id: int, is_all: bool, pass_id: int, level_id: int
                 rc = 1
             if rt > 0 and rc > 0 and economy_repo.grant_once(account_id, f"pass:{pass_id}:{rt_kind}", lid):
                 entries.append({"Type": rt, "Id": ri, "Count": rc})
+                rec = by_key.get((pass_id, lid))
+                if rec is None:
+                    rec = {"PassId": pass_id, "Id": lid, "Basic": False, "Premium1": False}
+                    rw_rows.append(rec)
+                    by_key[(pass_id, lid)] = rec
+                if rt_kind == 0:
+                    rec["Basic"] = True
+                else:
+                    rec["Premium1"] = True
+                changed_rw = True
+        if changed_rw:
+            sec["PassRewardInfo"] = rw_rows
+            legacy_repo.save_section(account_id, "PassInfo", sec)
         bundle = economy.grant_rewards(account_id, _merge_entries(entries), source=f"pass {pass_id} x{len(entries)}") if entries else economy.empty_bundle()
         step = int(account_repo.get_profile(account_id).get("newbie_pass_step") or 1)
         return (bundle, step)

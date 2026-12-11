@@ -192,12 +192,23 @@ def cafeteria_event_npc_reward(account_id: int, group_id: int, event_id: int) ->
 
 
 def cafeteria_rare_npc_reward(account_id: int, npc_id: int) -> dict:
-    _ = int(npc_id or 0)
+    nid = int(npc_id or 0)
+    row = gamedata.cafeteria_npc_row(nid) or {}
+    rt = int(row.get("RewardType") or 0)
+    ri = int(row.get("RewardId") or 0)
+    rc = int(row.get("RewardCount") or 0)
+    if rt > 0 and rc > 0:
+        entries = [{"Type": rt, "Id": ri, "Count": rc}]
+        add_daily = rc if rt == 44 else 0
+    else:
+        entries = [{"Type": 44, "Id": 0, "Count": 10}]
+        add_daily = 10
     with UnitOfWork(account_id):
         st = _caf_state(account_id)
-        st["daily_npc_currency"] = int(st.get("daily_npc_currency") or 0) + 10
-        repo.save_section(account_id, SEC_CAFETERIA, st)
-        return {"RewardInfo": economy.grant_rewards(account_id, [{"Type": 44, "Id": 0, "Count": 10}], source="cafeteria_rare")}
+        if add_daily > 0:
+            st["daily_npc_currency"] = int(st.get("daily_npc_currency") or 0) + add_daily
+            repo.save_section(account_id, SEC_CAFETERIA, st)
+        return {"RewardInfo": economy.grant_rewards(account_id, entries, source=f"cafeteria_rare npc={nid}")}
 
 
 def cafeteria_intro_reward(account_id: int) -> dict:
@@ -207,7 +218,12 @@ def cafeteria_intro_reward(account_id: int) -> dict:
             return {"RewardInfo": economy.empty_bundle()}
         st["intro_rewarded"] = True
         repo.save_section(account_id, SEC_CAFETERIA, st)
-        return {"RewardInfo": economy.grant_rewards(account_id, [{"Type": 40, "Id": 0, "Count": 200}], source="cafeteria_intro")}
+        dflt = gamedata.cafeteria_default()
+        rt = int(dflt.get("VisualNovelEndRewardType") or 0)
+        ri = int(dflt.get("VisualNovelEndRewardId") or 0)
+        rc = int(dflt.get("VisualNovelEndRewardCount") or 0)
+        entries = [{"Type": rt, "Id": ri, "Count": rc}] if (rt > 0 and rc > 0) else [{"Type": 40, "Id": 0, "Count": 200}]
+        return {"RewardInfo": economy.grant_rewards(account_id, entries, source="cafeteria_intro")}
 
 
 def cafeteria_regular_interaction_reward(account_id: int, costume_ids: list[int]) -> dict:

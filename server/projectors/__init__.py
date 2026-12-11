@@ -45,6 +45,7 @@ def _user_db_info(account_id: int, acct: dict | None = None, profile: dict | Non
         "Jewelry": int(prof.get("jewelry") or 0),
         "Catalyst": int(prof.get("catalyst") or 0),
         "Mileage": int(prof.get("mileage") or 0),
+        "CafeteriaCoin": max(int((prof.get("extra_user") or {}).get("CafeteriaCoin") or 0), economy_repo.item_count(account_id, 40, 0)),
         "Exp": int(prof.get("exp") or 0),
         "LevelReward": int(prof.get("level_reward") or 1),
         "NewbiePassStep": int(prof.get("newbie_pass_step") or 1),
@@ -74,7 +75,8 @@ def _user_db_info(account_id: int, acct: dict | None = None, profile: dict | Non
 
     for k in ("Gold", "FreeJewelry", "Jewelry", "Catalyst", "Exp", "Mileage",
               "PvpTicket", "FreeHuntingAp", "DatingApFree", "EventApFree",
-              "FreeTorchLightAp", "RogueLikeAp", "FishingMultiAp", "FriendshipApFree"):
+              "FreeTorchLightAp", "RogueLikeAp", "FishingMultiAp", "FriendshipApFree",
+              "CafeteriaCoin"):
         info.setdefault(k, 0)
     return info
 
@@ -166,9 +168,9 @@ def project_costume_info(account_id: int) -> dict:
 def project_item_info(account_id: int) -> dict:
     import live_ops
     items = economy_repo.list_items(account_id)
-    # FreeJewelry(3), Gold(4), Jewelry(2), Catalyst(12), Mileage(20) live solely in UserDBInfo;
-    # emitting them in ItemInfo causes the Unity client to double-count currencies at login.
-    profile_owned_types = {2, 3, 4, 12, 20}
+    # FreeJewelry(3), Gold(4), Jewelry(2), Catalyst(12), Mileage(20), CafeteriaCoin(40)
+    # live solely in UserDBInfo; emitting them in ItemInfo causes double-counting at login.
+    profile_owned_types = {2, 3, 4, 12, 20, 40}
     co = live_ops.get_content_open_config()
     lock_set = {int(x) for x in (co.get("force_lock_tickets") or []) if int(x) > 0}
     open_set = {int(x) for x in (co.get("force_open_tickets") or []) if int(x) > 0}

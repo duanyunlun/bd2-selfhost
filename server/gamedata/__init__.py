@@ -410,7 +410,21 @@ def random_box_row(box_id: int) -> dict | None:
     return _random_box_table().get(int(box_id or 0))
 
 
-def open_random_box(box_id: int, use_count: int = 1, select_value: int = 0) -> list[dict]:
+def is_direct_random_box(box_id: int) -> bool:
+    """判断 RandomBox 是否作为实物道具进入背包（带图标/DropType=1/StackCount>0/自选箱），否则开奖直发内容。"""
+    box = random_box_row(box_id)
+    if not box:
+        return True
+    rg = reward_group(int(box.get("RewardGroupId") or 0))
+    return (
+        int(box.get("DropType") or 0) == 1
+        or int(box.get("StackCount") or 0) > 0
+        or bool(box.get("IconSpriteName"))
+        or int((rg or {}).get("DropType") or 0) == 2
+    )
+
+
+def open_random_box(box_id: int, use_count: int = 1, select_value: int = 0, *, _depth: int = 0) -> list[dict]:
     """按 RandomBoxTable -> RewardGroupTable 开启随机箱/自选箱，返回合并后 [{Type, Id, Count}]。"""
     box = random_box_row(box_id)
     if not box:
@@ -428,10 +442,10 @@ def open_random_box(box_id: int, use_count: int = 1, select_value: int = 0) -> l
         if n <= 0:
             return []
         sel = int(select_value or 0)
-        if sel in ids[:n]:
-            idx = list(ids[:n]).index(sel)
-        elif 0 <= sel < n:
+        if 0 <= sel < n:
             idx = sel
+        elif sel in ids[:n]:
+            idx = list(ids[:n]).index(sel)
         else:
             idx = 0
         raw_c = int(counts[idx] or 0)
@@ -439,10 +453,14 @@ def open_random_box(box_id: int, use_count: int = 1, select_value: int = 0) -> l
         if t in (6, 10, 11) and raw_c <= 0:
             raw_c = 1
         iid, c = int(ids[idx] or 0), raw_c * cnt
-        return [{"Type": t, "Id": iid, "Count": c}] if (t > 0 and c > 0) else []
+        if t <= 0 or c <= 0:
+            return []
+        if t == 9 and _depth < 8 and random_box_row(iid) is not None and not is_direct_random_box(iid):
+            return open_random_box(iid, c, _depth=_depth + 1)
+        return [{"Type": t, "Id": iid, "Count": c}]
     merged: dict[tuple[int, int], int] = {}
     for _ in range(cnt):
-        for e in roll_reward_group(rg_id):
+        for e in roll_reward_group(rg_id, _depth=_depth):
             key = (int(e["Type"]), int(e["Id"]))
             merged[key] = merged.get(key, 0) + int(e["Count"])
     return [{"Type": t, "Id": i, "Count": c} for (t, i), c in merged.items() if c > 0]
@@ -564,8 +582,8 @@ def reward_group(group_id: int) -> dict | None:
     return _reward_group_table().get(int(group_id or 0))
 
 
-def roll_reward_group(group_id: int) -> list[dict]:
-    """按 RewardGroupTable.DropCount / Ratio 抽取物品，返回 [{Type, Id, Count}]。"""
+def roll_reward_group(group_id: int, *, _depth: int = 0) -> list[dict]:
+    """按 RewardGroupTable.DropType / DropCount / Ratio 抽取物品，并自动展开非直发子箱。"""
     row = reward_group(group_id)
     if not row:
         return []
@@ -576,11 +594,30 @@ def roll_reward_group(group_id: int) -> list[dict]:
     n = min(len(types), len(ids), len(counts))
     if n <= 0:
         return []
+    drop_type = int(row.get("DropType") or 0)
     drop_count = max(1, int(row.get("DropCount") or 1))
-    weights = [max(0, int(ratios[i])) for i in range(n)] if len(ratios) >= n else []
-    if not weights or sum(weights) <= 0:
-        weights = [1] * n
-    picked = random.choices(range(n), weights=weights, k=drop_count)
+    picked: list[int] = []
+    if drop_type == 1:
+        raw_ratios = [max(0, int(ratios[i])) if i < len(ratios) else 100 for i in range(n)]
+        max_r = max(raw_ratios, default=0)
+        for _ in range(drop_count):
+            if max_r <= 1:
+                picked.extend(range(n))
+            else:
+                round_picks = [
+                    i for i in range(n)
+                    if raw_ratios[i] >= 100 or random.randint(1, 100) <= raw_ratios[i]
+                ]
+                if not round_picks:
+                    best_i = max(range(n), key=lambda i: raw_ratios[i])
+                    round_picks = [best_i]
+                picked.extend(round_picks)
+    else:
+        weights = [max(0, int(ratios[i])) for i in range(n)] if len(ratios) >= n else []
+        if not weights or sum(weights) <= 0:
+            weights = [1] * n
+        picked = random.choices(range(n), weights=weights, k=drop_count)
+
     merged: dict[tuple[int, int], int] = {}
     for idx in picked:
         t = int(types[idx] or 0)
@@ -588,10 +625,16 @@ def roll_reward_group(group_id: int) -> list[dict]:
         cnt = int(counts[idx] or 0)
         if t in (6, 10, 11) and cnt <= 0:
             cnt = 1
-        if t > 0 and cnt > 0:
+        if t <= 0 or cnt <= 0:
+            continue
+        if t == 9 and _depth < 8 and random_box_row(iid) is not None and not is_direct_random_box(iid):
+            for sub in open_random_box(iid, cnt, _depth=_depth + 1):
+                skey = (int(sub["Type"]), int(sub["Id"]))
+                merged[skey] = merged.get(skey, 0) + int(sub["Count"])
+        else:
             key = (t, iid)
             merged[key] = merged.get(key, 0) + cnt
-    return [{"Type": t, "Id": iid, "Count": c} for (t, iid), c in merged.items()]
+    return [{"Type": t, "Id": iid, "Count": c} for (t, iid), c in merged.items() if c > 0]
 
 
 def field_object_rewards(pack_id: int, field_object_id: int, field_object_group_id: int = 0) -> list[dict]:
@@ -881,9 +924,57 @@ def costume_node_row(group_id: int, node_id: int) -> dict | None:
     return tbl.get((int(group_id or 0), int(node_id or 0)))
 
 
-def resource_exp_value(item_id: int) -> int:
+def resource_row(item_id: int) -> dict | None:
+    """查询 ResourceTable.jsonl 原始行。"""
     tbl: dict = _cached_table("resource", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "ResourceTable.jsonl")))
-    row = tbl.get(int(item_id or 0)) or {}
+    r = tbl.get(int(item_id or 0))
+    return dict(r) if r else None
+
+
+def costume_select_row(select_id: int) -> dict | None:
+    """查询 CostumeSelectTable.jsonl（服装自选券 MagicValue -> CostumeRewardGroupId）。"""
+    tbl: dict = _cached_table("costume_select", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "CostumeSelectTable.jsonl")))
+    r = tbl.get(int(select_id or 0))
+    return dict(r) if r else None
+
+
+def costume_mileage_reward(costume_id: int) -> tuple[int, int]:
+    """查询服装满破溢出转化为金线（MileageItemType, MileageItemCount）。"""
+    def _build():
+        out: dict[int, dict] = {}
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "CostumeGrowthTable.jsonl")):
+            gid = int(r.get("GroupId") or 0)
+            if gid > 0 and (gid not in out or int(r.get("MileageItemCount") or 0) > 0):
+                out[gid] = r
+        return out
+
+    cid = int(costume_id or 0)
+    co_row = costume_row(cid) or {}
+    gid = int(co_row.get("GrowthGroupId") or cid)
+    mp: dict = _cached_table("costume_growth", _build)
+    grow = mp.get(gid) or mp.get(cid)
+    if grow and int(grow.get("MileageItemCount") or 0) > 0:
+        return (int(grow.get("MileageItemType") or 20), int(grow["MileageItemCount"]))
+    uid = int(co_row.get("UseUniqueCharId") or 0)
+    base_ch = base_char_for_unique(uid) if uid else None
+    grade = int((base_ch or {}).get("Grade") or 5)
+    if grade >= 5:
+        return (20, 300)
+    if grade == 4:
+        return (20, 20)
+    return (20, 2)
+
+
+def equip_mileage_config() -> dict:
+    """读取 EquipmentMileageTable.jsonl 首行配置。"""
+    rows: list = _cached_table("equip_mileage_cfg", lambda: _load_jsonl(os.path.join(COMMON_TABLE_DIR, "EquipmentMileageTable.jsonl")))
+    if rows:
+        return dict(rows[0])
+    return {"UseItemType": 8, "UseItemId": 10, "UseItemCount": 1000, "MileageItemType": 68, "MileageItemCount": 1}
+
+
+def resource_exp_value(item_id: int) -> int:
+    row = resource_row(item_id) or {}
     return max(0, int(row.get("MagicValue") or 0))
 
 
@@ -2331,6 +2422,12 @@ def cafeteria_costume_row(costume_id: int) -> dict | None:
 def cafeteria_event_row(group_id: int, event_id: int) -> dict | None:
     tbl: dict = _cached_table("caf_ev", lambda: _load_group_id_map("CafeteriaEventTable.jsonl"))
     r = tbl.get((int(group_id or 0), int(event_id or 0)))
+    return dict(r) if r else None
+
+
+def cafeteria_npc_row(npc_id: int) -> dict | None:
+    tbl: dict = _cached_table("caf_npc", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "CafeteriaNpcTable.jsonl")))
+    r = tbl.get(int(npc_id or 0))
     return dict(r) if r else None
 
 

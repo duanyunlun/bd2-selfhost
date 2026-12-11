@@ -96,7 +96,7 @@ with UnitOfWork(aid):
         {"Type": 8, "Id": 311, "Count": 500},
         {"Type": 8, "Id": 312, "Count": 500},
         {"Type": 5, "Id": 1001, "Count": 5},
-        {"Type": 9, "Id": 1, "Count": 2},
+        {"Type": 9, "Id": 225006, "Count": 2},
     ], source="cat1_seed")
 
 chars = roster_repo.list_chars(aid)
@@ -202,8 +202,8 @@ err_pss, pss = call("PrestigeSkinSet", key, {"Seq": 56, "PrestigeSkinInfo": {"Co
 err_efa, efa = call("EatFoodAuto", key, {"Seq": 57, "EatFoodInfo": [{"InvenIndex": c0_inven, "ItemInfo": [{"Id": 1001, "Type": 5, "Count": 1}]}]})
 err_ias, _ = call("InvenAddSlot", key, {"Seq": 58, "AddSlot": 25})
 err_di, di = call("DispatchInfo", key, {"Seq": 59})
-# 取背包里的 RandomBox Id=1 的 InvenIndex
-box_item = next((it for it in economy_repo.list_items(aid) if int(it.get("Type") or 0) == 9 and int(it.get("Id") or 0) == 1), None)
+# 取背包里的 RandomBox Id=225006 的 InvenIndex
+box_item = next((it for it in economy_repo.list_items(aid) if int(it.get("Type") or 0) == 9 and int(it.get("Id") or 0) == 225006), None)
 err_urb, urb = call("UseRandomBox", key, {"Seq": 60, "InvenIndex": int(box_item["InvenIndex"]), "UseCount": 1, "SelectRewardIndex": 0})
 simulate_relogin()
 _, swi = call("SkyWayInfo", key, {"Seq": 61, "PackId": 1})
