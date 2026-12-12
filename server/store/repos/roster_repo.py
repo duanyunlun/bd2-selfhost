@@ -222,7 +222,8 @@ def upsert_costume(account_id: int, co: dict) -> dict:
 
 def update_costume_fields(account_id: int, inven_index: int, *,
                           level: int | None = None,
-                          use_char: int | None = None) -> bool:
+                          use_char: int | None = None,
+                          design_id: int | None = None) -> bool:
     sets: list[str] = ["updated_at=?"]
     vals: list = [_now()]
     if level is not None:
@@ -231,6 +232,9 @@ def update_costume_fields(account_id: int, inven_index: int, *,
     if use_char is not None:
         sets.append("use_char_inven=?")
         vals.append(int(use_char))
+    if design_id is not None:
+        sets.append("design_id=?")
+        vals.append(max(0, int(design_id)))
     vals.extend([int(account_id), int(inven_index)])
     with tx() as conn:
         cur = conn.execute(

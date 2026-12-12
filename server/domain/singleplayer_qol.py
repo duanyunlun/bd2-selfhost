@@ -1277,11 +1277,44 @@ def npc_quiz_info(account_id: int, event_uid: int = 0) -> dict:
     return {"Info": rows}
 
 
+def _active_prestige_designs_by_costume(skins: dict) -> dict[int, int]:
+    active_by_cid: dict[int, int] = {}
+    for k, v in (skins or {}).items():
+        if not isinstance(v, dict) or not v.get("IsSet"):
+            continue
+        did = int(v.get("CostumeDesignId") or (k if str(k).isdigit() else 0) or 0)
+        cid = int(v.get("CostumeId") or 0)
+        if not cid and did:
+            cid = int((gamedata.prestige_skin_row(did) or {}).get("CostumeId") or 0)
+        if cid > 0 and did > 0:
+            active_by_cid[cid] = did
+    return active_by_cid
+
+
+def sync_costume_prestige_designs(account_id: int) -> None:
+    """将 prestige:skins 中当前穿戴状态同步回 player_costume.design_id（修复旧档不一致）。"""
+    skins = _load_dict(account_id, "prestige:skins")
+    active_by_cid = _active_prestige_designs_by_costume(skins)
+    costumes = roster_repo.list_costumes(account_id)
+    mismatches: list[tuple[int, int]] = []
+    for c in costumes:
+        cid = int(c.get("Id") or 0)
+        want_did = active_by_cid.get(cid, 0)
+        if int(c.get("DesignId") or 0) != want_did:
+            mismatches.append((int(c["InvenIndex"]), want_did))
+    if not mismatches:
+        return
+    with UnitOfWork(account_id):
+        for inven, want_did in mismatches:
+            roster_repo.update_costume_fields(account_id, inven, design_id=want_did)
+
+
 def prestige_skin_set(account_id: int, skin_info: dict) -> dict:
     info = dict(skin_info or {})
     did = int(info.get("CostumeDesignId") or 0)
     cid = int(info.get("CostumeId") or 0)
-    is_set = bool(info.get("IsSet", True))
+    # Proto3 中 IsSet=false 在线上传输会被省略，缺省时按脱下 (False) 处理
+    is_set = bool(info.get("IsSet", False))
     if not cid and did:
         row = gamedata.prestige_skin_row(did) or {}
         cid = int(row.get("CostumeId") or 0)
@@ -1301,9 +1334,20 @@ def prestige_skin_set(account_id: int, skin_info: dict) -> dict:
                 rec["CostumeId"] = cid
             skins[str(did)] = rec
             repo.save_section(account_id, "prestige:skins", skins)
-        if is_set and cid:
-            account_dom.change_portrait(account_id, cid)
-    return {"PortraitCostumeId": cid, "PortraitCostumeDesignId": did}
+        active_by_cid = _active_prestige_designs_by_costume(skins)
+        active_did = (did if is_set else active_by_cid.get(cid, 0)) if cid else 0
+        if cid:
+            for c in roster_repo.list_costumes(account_id):
+                if int(c.get("Id") or 0) == cid and int(c.get("DesignId") or 0) != active_did:
+                    roster_repo.update_costume_fields(account_id, int(c["InvenIndex"]), design_id=active_did)
+        prof = account_repo.get_profile(account_id)
+        p_cid = int(prof.get("portrait_costume_id") or 0)
+        p_did = int(prof.get("portrait_costume_design_id") or 0)
+        if cid and p_cid == cid:
+            p_did = active_did
+            prof["portrait_costume_design_id"] = p_did
+            account_repo.upsert_profile(account_id, prof)
+    return {"PortraitCostumeId": p_cid, "PortraitCostumeDesignId": p_did}
 
 
 def root_sort_id_info(account_id: int) -> dict:

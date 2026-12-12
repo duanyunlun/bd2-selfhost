@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from state.store import store
+from store import repo
 from store.repos import account_repo, economy_repo
 from store.uow import UnitOfWork
 
@@ -62,9 +63,18 @@ def change_portrait(account_id: int, costume_id: int) -> tuple[int, int]:
     with UnitOfWork(account_id):
         prof = account_repo.get_profile(account_id)
         if cid:
+            matched_did = 0
+            skins = repo.get_section(account_id, "prestige:skins") or {}
+            if isinstance(skins, dict):
+                for k, v in skins.items():
+                    if isinstance(v, dict) and v.get("IsSet") and int(v.get("CostumeId") or 0) == cid:
+                        matched_did = int(v.get("CostumeDesignId") or (k if str(k).isdigit() else 0) or 0)
+                        if matched_did > 0:
+                            break
             prof["portrait_costume_id"] = cid
+            prof["portrait_costume_design_id"] = matched_did
             account_repo.upsert_profile(account_id, prof)
-            print(f"[UserPortraitChange] account={account_id} PortraitCostumeId -> {cid}")
+            print(f"[UserPortraitChange] account={account_id} PortraitCostumeId -> {cid} design={matched_did}")
         return int(prof.get("portrait_costume_id") or cid), int(prof.get("portrait_costume_design_id") or 0)
 
 

@@ -198,7 +198,13 @@ err_srd, srd = call("SpineInteractionRecordDetailInfo", key, {"Seq": 54, "InvenI
 # protocol.decode 对 bytes 返回单层 base64 字符串
 decoded_blob = base64.b64decode(srd.get("RecordData") or "")
 err_srw, srw = call("SpineInteractionReward", key, {"Seq": 55, "SpineRewardInfo": {"InteractionGroupId": 1, "GroupId": 1, "Id": 1}})
+with UnitOfWork(aid):
+    economy_dom.grant_rewards(aid, [{"Type": 11, "Id": 206, "Count": 1}], source="cat1_skin_base")
+err_upc, upc = call("UserPortraitChange", key, {"Seq": 56, "PortraitCostumeId": 206})
 err_pss, pss = call("PrestigeSkinSet", key, {"Seq": 56, "PrestigeSkinInfo": {"CostumeId": 206, "CostumeDesignId": 296, "IsSet": True}})
+_, ci_on = call("CostumeInfo", key, {"Seq": 56})
+_, psi_on = call("PrestigeSkinInfo", key, {"Seq": 56})
+err_psu, psu = call("PrestigeSkinSet", key, {"Seq": 56, "PrestigeSkinInfo": {"CostumeId": 206, "CostumeDesignId": 296, "IsSet": False}})
 err_efa, efa = call("EatFoodAuto", key, {"Seq": 57, "EatFoodInfo": [{"InvenIndex": c0_inven, "ItemInfo": [{"Id": 1001, "Type": 5, "Count": 1}]}]})
 err_ias, _ = call("InvenAddSlot", key, {"Seq": 58, "AddSlot": 25})
 err_di, di = call("DispatchInfo", key, {"Seq": 59})
@@ -210,6 +216,8 @@ _, swi = call("SkyWayInfo", key, {"Seq": 61, "PackId": 1})
 _, sri = call("SpineInteractionRecordInfo", key, {"Seq": 62})
 _, srwi = call("SpineInteractionRewardInfo", key, {"Seq": 63})
 _, lu1 = call("LoginUser", key, {"Seq": 64})
+_, ci_off = call("CostumeInfo", key, {"Seq": 65})
+_, psi_off = call("PrestigeSkinInfo", key, {"Seq": 66})
 check(err_sws == 0 and len(sws.get("ScheduleInfo") or []) >= 1 and err_swe == 0 and len(swe.get("MonsterInfo") or []) >= 1
       and any(int(x.get("GroupId") or 0) == 1 and x.get("IsAuto") for x in (swi.get("SkyWayInfo") or [])),
       "SkyWay 天堂之路进度与怪物组持久化通过")
@@ -217,7 +225,12 @@ check(err_srs == 0 and rec_inven > 0 and err_srn == 0 and err_srd == 0 and decod
       and any(int(x.get("InvenIndex") or 0) == rec_inven and x.get("Name") == "自定义动作A" for x in (sri.get("RecordInfo") or []))
       and err_srw == 0 and len(srwi.get("SpineRewardInfo") or []) >= 1,
       f"Spine 交互录制/bytes往返({len(decoded_blob)}=={len(raw_blob)})/改名/领奖持久保留")
-check(err_pss == 0 and int(pss.get("PortraitCostumeDesignId") or 0) == 296
+check(err_upc == 0 and err_pss == 0 and int(pss.get("PortraitCostumeDesignId") or 0) == 296
+      and any(int(c.get("Id") or 0) == 206 and int(c.get("DesignId") or 0) == 296 for c in (ci_on.get("CostumeInfo") or []))
+      and any(int(s.get("CostumeDesignId") or 0) == 296 and s.get("IsSet") for s in (psi_on.get("PrestigeSkinInfo") or []))
+      and err_psu == 0 and int(psu.get("PortraitCostumeDesignId") or 0) == 0
+      and any(int(c.get("Id") or 0) == 206 and int(c.get("DesignId") or 0) == 0 for c in (ci_off.get("CostumeInfo") or []))
+      and any(int(s.get("CostumeDesignId") or 0) == 296 and not s.get("IsSet") for s in (psi_off.get("PrestigeSkinInfo") or []))
       and err_efa == 0 and len(efa.get("RecoveryCharInfo") or []) == 1
       and err_ias == 0 and int((lu1.get("UserInfo") or {}).get("InvenSlot") or 0) >= 125
       and err_di == 0 and isinstance(di.get("DispatchInfo", []), list)

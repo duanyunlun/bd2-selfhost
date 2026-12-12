@@ -164,6 +164,9 @@ def project_char_info(account_id: int) -> dict:
 
 
 def project_costume_info(account_id: int) -> dict:
+    from domain import singleplayer_qol as qol_dom
+
+    qol_dom.sync_costume_prestige_designs(account_id)
     return {"CostumeInfo": roster_repo.list_costumes(account_id)}
 
 
