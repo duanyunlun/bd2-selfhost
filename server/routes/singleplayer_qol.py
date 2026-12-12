@@ -140,6 +140,8 @@ def equip_rank_upgrade_buy(req: Request) -> Response:
         account_id_of(req),
         int(r.get("EquipInvenIndex") or 0),
         list(r.get("UseItemInfo") or []),
+        product_group_id=int(r.get("ProductGroupId") or 0),
+        product_id=int(r.get("ProductId") or 0),
     )
     res.setdefault("CharInfo", {})
     return reply(req, "EquipRankUpgradeBuy", res)

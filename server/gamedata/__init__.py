@@ -1522,6 +1522,8 @@ MAIL_CATALOG_CATEGORIES: list[dict] = [
             {"key": "trophy", "label": "小屋奖杯"},
             {"key": "avatar", "label": "形象外观"},
             {"key": "motion", "label": "形象动作"},
+            {"key": "avatar_char", "label": "形象角色"},
+            {"key": "avatar_set", "label": "形象套装"},
             {"key": "idcard", "label": "名片装扮"},
         ],
         "has_grade": False,
@@ -1536,8 +1538,10 @@ MAIL_CATALOG_CATEGORIES: list[dict] = [
             {"key": "quest_item", "label": "任务道具"},
             {"key": "fishing", "label": "钓鱼竿与渔具"},
             {"key": "life", "label": "生活系统道具"},
+            {"key": "life_object", "label": "领地建筑"},
+            {"key": "life_artifact", "label": "生活魔力神器"},
         ],
-        "has_grade": False,
+        "has_grade": True,
     },
 ]
 
@@ -1578,6 +1582,8 @@ _CURRENCY_CATALOG_SPECS: list[tuple[int, str, str, str, int]] = [
     (38, "ap", "体力票券", "堆叠救赎钥匙", 10),
     (41, "ap", "体力票券", "约会体力", 10),
     (42, "ap", "体力票券", "堆叠约会体力", 10),
+    (71, "ap", "体力票券", "亲密度谈心次数", 10),
+    (72, "ap", "体力票券", "堆叠亲密度谈心次数", 10),
     (52, "ap", "体力票券", "角斗场体力", 20),
     (53, "ap", "体力票券", "堆叠角斗场体力", 20),
     (55, "ap", "体力票券", "大型船只出航许可证", 10),
@@ -1589,6 +1595,8 @@ _CURRENCY_CATALOG_SPECS: list[tuple[int, str, str, str, int]] = [
     (44, "coin", "玩法代币", "装饰币", 1000),
     (54, "coin", "玩法代币", "幸运银币(钓鱼币)", 1000),
     (60, "coin", "玩法代币", "鎏光金币(角斗场币)", 1000),
+    (64, "coin", "玩法代币", "领地积分", 10000),
+    (73, "coin", "玩法代币", "魔力结晶", 5000),
     (70, "coin", "玩法代币", "阿勒亚筹码", 1000),
 ]
 
@@ -1756,6 +1764,20 @@ def _build_mail_catalog() -> dict[str, list[dict]]:
                 "Grade": 1,
                 "DefaultCount": 1,
             })
+    for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "EquipmentRankChangeItemTable.jsonl")):
+        rid = int(r.get("Id") or 0)
+        nm = _clean_item_name(names.get(int(r.get("ItemNameTextId") or 0), ""))
+        if rid > 0 and nm:
+            cat_material.append({
+                "Type": 69,
+                "Id": rid,
+                "Name": nm,
+                "Sub": "use",
+                "SubLabel": "特殊使用道具",
+                "Desc": _clean_item_name(names.get(int(r.get("ItemDescNameTextId") or 0), "")),
+                "Grade": 4,
+                "DefaultCount": 1,
+            })
     cat_material.sort(key=lambda x: (x["Type"], x["Sub"] != "ticket", x["Sub"] != "growth", -x["Grade"], x["Id"]))
 
     # 5. food
@@ -1916,6 +1938,34 @@ def _build_mail_catalog() -> dict[str, list[dict]]:
                 "Grade": 0,
                 "DefaultCount": 1,
             })
+    for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "AvatarCharTable.jsonl")):
+        rid = int(r.get("Id") or 0)
+        nm = _clean_item_name(names.get(int(r.get("ItemNameTextId") or 0), ""))
+        if rid > 0 and nm:
+            cat_cosmetic.append({
+                "Type": 61,
+                "Id": rid,
+                "Name": nm,
+                "Sub": "avatar_char",
+                "SubLabel": "形象角色",
+                "Desc": _clean_item_name(names.get(int(r.get("ItemDescNameTextId") or 0), "")),
+                "Grade": 0,
+                "DefaultCount": 1,
+            })
+    for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "AvatarSetTable.jsonl")):
+        rid = int(r.get("Id") or 0)
+        nm = _clean_item_name(names.get(int(r.get("ItemNameTextId") or 0), ""))
+        if rid > 0 and nm:
+            cat_cosmetic.append({
+                "Type": 62,
+                "Id": rid,
+                "Name": nm,
+                "Sub": "avatar_set",
+                "SubLabel": "形象套装",
+                "Desc": _clean_item_name(names.get(int(r.get("ItemDescNameTextId") or 0), "")),
+                "Grade": 0,
+                "DefaultCount": 1,
+            })
     for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "IdCardItemTable.jsonl")):
         rid = int(r.get("Id") or 0)
         nm = _clean_item_name(names.get(int(r.get("ItemNameTextId") or 0), ""))
@@ -2017,6 +2067,34 @@ def _build_mail_catalog() -> dict[str, list[dict]]:
                 "Desc": _clean_item_name(_pick_text(int(r.get("DescLocalTextId") or 0))),
                 "Grade": 0,
                 "DefaultCount": 10,
+            })
+    for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "LifeObjectGroupTable.jsonl")):
+        rid = int(r.get("Id") or 0)
+        nm = _clean_item_name(_pick_text(int(r.get("NameTextId") or 0), prefer_name=True))
+        if rid > 0 and nm:
+            cat_other.append({
+                "Type": 65,
+                "Id": rid,
+                "Name": nm,
+                "Sub": "life_object",
+                "SubLabel": "领地建筑",
+                "Desc": _clean_item_name(_pick_text(int(r.get("DescLocalTextId") or 0))),
+                "Grade": 0,
+                "DefaultCount": 1,
+            })
+    for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "LifeActionArtifactTable.jsonl")):
+        rid = int(r.get("Id") or 0)
+        nm = _clean_item_name(names.get(int(r.get("ItemNameTextId") or 0), ""))
+        if rid > 0 and nm:
+            cat_other.append({
+                "Type": 74,
+                "Id": rid,
+                "Name": nm,
+                "Sub": "life_artifact",
+                "SubLabel": "生活魔力神器",
+                "Desc": _clean_item_name(names.get(int(r.get("ItemDescNameTextId") or 0), "")),
+                "Grade": int(r.get("Grade") or 1),
+                "DefaultCount": 1,
             })
 
     return {
@@ -2765,6 +2843,52 @@ def fishing_boat_row(level: int) -> dict | None:
 def life_action_artifact_rows() -> list[dict]:
     rows: list = _cached_table("la_art", lambda: _load_jsonl(os.path.join(COMMON_TABLE_DIR, "LifeActionArtifactTable.jsonl")))
     return [dict(r) for r in rows]
+
+
+def life_action_artifact_row(art_id: int) -> dict | None:
+    tbl: dict = _cached_table("la_art_by_id", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "LifeActionArtifactTable.jsonl")))
+    r = tbl.get(int(art_id or 0))
+    return dict(r) if r else None
+
+
+def avatar_char_row(char_id: int) -> dict | None:
+    tbl: dict = _cached_table("avatar_char_by_id", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "AvatarCharTable.jsonl")))
+    r = tbl.get(int(char_id or 0))
+    return dict(r) if r else None
+
+
+def avatar_set_row(set_id: int) -> dict | None:
+    tbl: dict = _cached_table("avatar_set_by_id", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "AvatarSetTable.jsonl")))
+    r = tbl.get(int(set_id or 0))
+    return dict(r) if r else None
+
+
+def equip_rank_change_row(item_id: int) -> dict | None:
+    tbl: dict = _cached_table("equip_rank_chg_by_id", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "EquipmentRankChangeItemTable.jsonl")))
+    r = tbl.get(int(item_id or 0))
+    return dict(r) if r else None
+
+
+def equip_rank_change_for_cash_product(group_id: int, product_id: int) -> list[int] | None:
+    if int(group_id or 0) <= 0 or int(product_id or 0) <= 0:
+        return None
+    cp = cash_product_row(int(group_id), int(product_id))
+    bid = int((cp or {}).get("RandomboxId") or 0)
+    if bid <= 0:
+        return None
+    rb = random_box_row(bid)
+    rgid = int((rb or {}).get("RewardGroupId") or 0)
+    rg = reward_group(rgid) if rgid > 0 else None
+    if not rg:
+        return None
+    types = rg.get("ItemType") or []
+    ids = rg.get("ItemId") or []
+    for idx, t in enumerate(types):
+        if int(t or 0) == 69 and idx < len(ids):
+            erc = equip_rank_change_row(int(ids[idx] or 0))
+            if erc and isinstance(erc.get("RankType"), list) and len(erc["RankType"]) >= 3:
+                return [int(x) for x in erc["RankType"][:3]]
+    return None
 
 
 def life_action_stage_row(stage_id: int) -> dict | None:

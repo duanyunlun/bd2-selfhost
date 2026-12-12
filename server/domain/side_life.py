@@ -8,6 +8,7 @@ import time
 
 import gamedata
 from store import repo
+from store.repos import economy_repo
 from store.uow import UnitOfWork
 
 from . import economy
@@ -74,13 +75,58 @@ def _citizen_list(st: dict) -> list[dict]:
     return [dict(mp[k]) for k in sorted(mp, key=lambda x: int(x) if str(x).isdigit() else 0)]
 
 
+def add_life_coin(account_id: int, delta: int) -> int:
+    with UnitOfWork(account_id):
+        st = _life_state(account_id)
+        st["coin"] = max(0, int(st.get("coin") or 0) + int(delta))
+        repo.save_section(account_id, SEC_LIFE, st)
+        return int(st["coin"])
+
+
+def add_mana_crystal(account_id: int, delta: int) -> int:
+    with UnitOfWork(account_id):
+        st = _la_state(account_id)
+        st["mana_crystal"] = max(0, int(st.get("mana_crystal") or 0) + int(delta))
+        repo.save_section(account_id, SEC_LIFE_ACTION, st)
+        return int(st["mana_crystal"])
+
+
+def grant_life_artifact(account_id: int, art_id: int, count: int = 1) -> list[dict]:
+    aid = int(art_id or 0)
+    if aid <= 0:
+        return []
+    row = gamedata.life_action_artifact_row(aid) or {}
+    grade = max(1, int(row.get("Grade") or 3))
+    created: list[dict] = []
+    with UnitOfWork(account_id):
+        st = _la_state(account_id)
+        arts = st.setdefault("artifacts", {})
+        cols = [int(x) for x in (st.get("collection_ids") or [])]
+        for _ in range(max(1, int(count or 1))):
+            seq = int(st.get("next_art") or 1)
+            st["next_art"] = seq + 1
+            art = _make_artifact(seq, aid)
+            art["Artifact"]["Grade"] = grade
+            art["Artifact"]["SourceKey"] = "mail"
+            arts[str(seq)] = art
+            created.append(art)
+        if aid not in cols:
+            cols.append(aid)
+        st["collection_ids"] = cols
+        repo.save_section(account_id, SEC_LIFE_ACTION, st)
+    return created
+
+
 def life_info(account_id: int) -> dict:
     st = _life_state(account_id)
+    owned_items = economy_repo.list_items(account_id)
+    life_items = [dict(it) for it in owned_items if int(it.get("Type") or 0) == 66 and int(it.get("Count") or 0) > 0]
+    life_furn = [dict(it) for it in owned_items if int(it.get("Type") or 0) == 65 and int(it.get("Count") or 0) > 0]
     return {
         "ObjectPlaceInfo": _place_list(st),
         "LifeUserInfo": _user_info_dict(st),
-        "LifeItemInfo": [],
-        "LifeFurnishingsInfo": [],
+        "LifeItemInfo": life_items,
+        "LifeFurnishingsInfo": life_furn,
         "LifeToolInfo": [{"GroupId": int(k), "Id": int(v)} for k, v in sorted((st.get("tools") or {}).items())],
         "LifeDurationBuffInfo": list(st.get("buffs") or []),
         "LifeCitizenList": _citizen_list(st),

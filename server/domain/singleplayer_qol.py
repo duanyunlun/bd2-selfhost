@@ -279,10 +279,21 @@ def equip_main_opt_change(account_id: int, equip_inven: int, group_id: int = 0, 
         return {"CharInfo": owner}
 
 
-def equip_rank_upgrade_buy(account_id: int, equip_inven: int, use_items: list[dict] | None = None) -> dict:
+def equip_rank_upgrade_buy(
+    account_id: int,
+    equip_inven: int,
+    use_items: list[dict] | None = None,
+    product_group_id: int = 0,
+    product_id: int = 0,
+) -> dict:
     with UnitOfWork(account_id):
+        target_ranks = gamedata.equip_rank_change_for_cash_product(product_group_id, product_id)
         for it in (use_items or []):
             t, i, c = int(it.get("Type") or 0), int(it.get("Id") or 0), int(it.get("Count") or 0)
+            if t == 69 and i > 0 and target_ranks is None:
+                erc = gamedata.equip_rank_change_row(i)
+                if erc and isinstance(erc.get("RankType"), list) and len(erc["RankType"]) >= 3:
+                    target_ranks = [int(x) for x in erc["RankType"][:3]]
             if t > 0 and c > 0:
                 try:
                     economy.consume_currency(account_id, t, c, i)
@@ -299,7 +310,14 @@ def equip_rank_upgrade_buy(account_id: int, equip_inven: int, use_items: list[di
             int(erow.get("RankGroupId") or 0),
             sub_opt_count=sub_count,
         )
-        if sub_count > 0:
+        if target_ranks and len(target_ranks) >= 3:
+            merged = [max(int(ranks[idx]), int(target_ranks[idx])) for idx in range(3)]
+            ranks = gamedata.normalize_equip_ranks(
+                merged,
+                int(erow.get("RankGroupId") or 0),
+                sub_opt_count=sub_count,
+            )
+        elif sub_count > 0:
             unlocked = range(min(sub_count, len(ranks)))
             min_idx = min(unlocked, key=lambda idx: ranks[idx])
             ranks[min_idx] = min(4, ranks[min_idx] + 1)

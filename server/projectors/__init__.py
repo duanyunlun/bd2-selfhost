@@ -75,7 +75,8 @@ def _user_db_info(account_id: int, acct: dict | None = None, profile: dict | Non
 
     for k in ("Gold", "FreeJewelry", "Jewelry", "Catalyst", "Exp", "Mileage",
               "PvpTicket", "FreeHuntingAp", "DatingApFree", "EventApFree",
-              "FreeTorchLightAp", "RogueLikeAp", "FishingMultiAp", "FriendshipApFree",
+              "FreeTorchLightAp", "RogueLikeAp", "FishingMultiAp",
+              "FriendshipApFree", "FriendshipApStack",
               "CafeteriaCoin"):
         info.setdefault(k, 0)
     return info

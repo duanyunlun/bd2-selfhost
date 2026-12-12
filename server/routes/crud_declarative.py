@@ -237,7 +237,7 @@ def _make_kv_handlers(spec: dict):
             for it in economy_repo.list_items(aid):
                 t = int(it.get("Type") or 0)
                 iid = int(it.get("Id") or 0)
-                if t in (49, 50) and iid > 0 and (t, iid) not in seen:
+                if t in (49, 50, 61) and iid > 0 and (t, iid) not in seen:
                     seen.add((t, iid))
                     owned_items.append(it)
             out["ItemInfo"] = owned_items

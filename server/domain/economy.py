@@ -472,6 +472,58 @@ def _grant_item(account_id: int, rtype: int, rid: int, count: int, bundle: dict)
         bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": rt, "Count": cnt})
         return entry
 
+    # 领地积分 (64) / 魔力结晶 (73) / 生活魔力神器 (74)：同步写入生活系统状态
+    if rt == 64:
+        from . import side_life
+        side_life.add_life_coin(account_id, cnt)
+        entry = {"InvenIndex": 0, "Id": ri, "Type": rt, "Count": cnt}
+        bundle.setdefault("ItemInfo", []).append(entry)
+        bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": rt, "Count": cnt})
+        return entry
+
+    if rt == 73:
+        from . import side_life
+        side_life.add_mana_crystal(account_id, cnt)
+        entry = {"InvenIndex": 0, "Id": ri, "Type": rt, "Count": cnt}
+        bundle.setdefault("ItemInfo", []).append(entry)
+        bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": rt, "Count": cnt})
+        return entry
+
+    if rt == 74:
+        from . import side_life
+        side_life.grant_life_artifact(account_id, ri, cnt)
+        entry = {"InvenIndex": 0, "Id": ri, "Type": rt, "Count": cnt}
+        bundle.setdefault("ItemInfo", []).append(entry)
+        bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": rt, "Count": cnt})
+        return entry
+
+    # 形象角色 (61)：写入背包（上限 1）并附带解锁其默认搭配部件
+    if rt == 61:
+        existing = next(
+            (it for it in economy_repo.list_items(account_id)
+             if int(it.get("Type") or 0) == 61 and int(it.get("Id") or 0) == ri),
+            None,
+        )
+        if existing is None:
+            res = economy_repo.add_item(
+                account_id, 61, ri, 1,
+                next_inven_fn=lambda: account_repo.next_inven_index(account_id),
+            )
+            inven_idx = int(res["InvenIndex"])
+        else:
+            inven_idx = int(existing["InvenIndex"])
+        entry = {"InvenIndex": inven_idx, "Id": ri, "Type": 61, "Count": 1}
+        bundle.setdefault("ItemInfo", []).append(entry)
+        bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": 61, "Count": 1})
+        char_row = gamedata.avatar_char_row(ri) or {}
+        for sub_e in gamedata.normalize_reward_entries(
+            char_row.get("RewardType"), char_row.get("RewardID"), char_row.get("RewardCount")
+        ):
+            st, sid, scnt = int(sub_e["Type"]), int(sub_e["Id"]), max(1, int(sub_e["Count"]))
+            if economy_repo.item_count(account_id, st, sid) <= 0:
+                _grant_item(account_id, st, sid, scnt, bundle)
+        return entry
+
     # 小屋奖杯：落库到 myroom:trophies 并返回 MyRoomTrophyInfo
     if rt == REWARD_TYPE_MY_ROOM_TROPHY:
         res = economy_repo.add_item(
@@ -575,9 +627,23 @@ def _grant_equip(account_id: int, equip_id: int, count: int, bundle: dict) -> No
 
 def _grant_entry(account_id: int, rtype: int, rid: int, count: int, bundle: dict,
                  *, auto_open_boxes: bool = True, _depth: int = 0) -> None:
-    if rtype in (REWARD_TYPE_CHAR, REWARD_TYPE_EQUIP, REWARD_TYPE_COSTUME) and count <= 0:
+    if rtype in (REWARD_TYPE_CHAR, REWARD_TYPE_EQUIP, REWARD_TYPE_COSTUME, 61, 62) and count <= 0:
         count = 1
     if count <= 0:
+        return
+    if rtype == 62:
+        set_row = gamedata.avatar_set_row(rid) or {}
+        sub_entries = gamedata.normalize_reward_entries(
+            set_row.get("ElementType"), set_row.get("ElementId"), set_row.get("ElementCount")
+        )
+        def_cid = int(set_row.get("DefaultAvatarCharId") or 0)
+        if def_cid > 0 and economy_repo.item_count(account_id, 61, def_cid) <= 0:
+            _grant_entry(account_id, 61, def_cid, 1, bundle, auto_open_boxes=auto_open_boxes, _depth=_depth + 1)
+        for sub in sub_entries:
+            _grant_entry(
+                account_id, int(sub["Type"]), int(sub["Id"]), max(1, int(sub["Count"])),
+                bundle, auto_open_boxes=auto_open_boxes, _depth=_depth + 1,
+            )
         return
     if (
         rtype == REWARD_TYPE_RANDOM_BOX
