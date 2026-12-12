@@ -22,6 +22,7 @@ REWARD_TYPE_COSTUME = 11
 REWARD_TYPE_CATALYST = 12
 REWARD_TYPE_CONTENT_TICKET = 19
 REWARD_TYPE_MILEAGE = 20
+REWARD_TYPE_LOBBY_DECO = 25
 REWARD_TYPE_MY_ROOM_TROPHY = 28
 REWARD_TYPE_PRESTIGE_SKIN = 45
 SENTINEL_EXPIRY = 18446744073677151616
@@ -544,7 +545,7 @@ def _grant_item(account_id: int, rtype: int, rid: int, count: int, bundle: dict)
         bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": rt, "Count": cnt})
         return {"InvenIndex": int(res["InvenIndex"]), "Id": ri, "Type": rt, "Count": cnt}
 
-    # 至臻皮肤：落库到 prestige:skins 并在 ItemInfo + ViewItemInfo 中返回
+    # 至臻皮肤：落库到 prestige:skins 并在 ItemInfo + ViewItemInfo 中返回，同时发放配套大厅互动道具 (Type=25)
     if rt == REWARD_TYPE_PRESTIGE_SKIN:
         row = gamedata.prestige_skin_row(ri) or {}
         costume_id = int(row.get("CostumeId") or 0)
@@ -563,6 +564,18 @@ def _grant_item(account_id: int, rtype: int, rid: int, count: int, bundle: dict)
         entry = {"InvenIndex": int(res["InvenIndex"]), "Id": ri, "Type": rt, "Count": max(1, cnt)}
         bundle.setdefault("ItemInfo", []).append(entry)
         bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": rt, "Count": max(1, cnt)})
+        lobby_id = int(row.get("LobbySettingItemId") or 0)
+        if lobby_id > 0 and economy_repo.item_count(account_id, REWARD_TYPE_LOBBY_DECO, lobby_id) <= 0:
+            lobby_res = economy_repo.add_item(
+                account_id, REWARD_TYPE_LOBBY_DECO, lobby_id, 1,
+                next_inven_fn=lambda: account_repo.next_inven_index(account_id),
+            )
+            bundle.setdefault("ItemInfo", []).append({
+                "InvenIndex": int(lobby_res["InvenIndex"]),
+                "Id": lobby_id,
+                "Type": REWARD_TYPE_LOBBY_DECO,
+                "Count": 1,
+            })
         return entry
 
     # 功能开放票券：设置对应有效期限（月卡类为未来毫秒时间戳，其余为 SENTINEL_EXPIRY）
@@ -599,6 +612,49 @@ def _grant_item(account_id: int, rtype: int, rid: int, count: int, bundle: dict)
     bundle.setdefault("ItemInfo", []).append(entry)
     bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": rt, "Count": cnt})
     return entry
+
+
+def sync_prestige_skin_lobby_items(account_id: int) -> list[dict]:
+    """为已持有至臻皮肤补齐配套的大厅互动道具 (Type=25 LobbySettingItemId)。"""
+    from store import repo
+
+    owned = repo.get_section(account_id, "prestige:skins") or {}
+    if not isinstance(owned, dict) or not owned:
+        return []
+    lobby_ids: set[int] = set()
+    for k, row in owned.items():
+        if not isinstance(row, dict):
+            continue
+        sid = int(row.get("CostumeDesignId") or (k if str(k).isdigit() else 0) or 0)
+        if sid <= 0:
+            continue
+        p_row = gamedata.prestige_skin_row(sid) or {}
+        lid = int(p_row.get("LobbySettingItemId") or 0)
+        if lid > 0:
+            lobby_ids.add(lid)
+    if not lobby_ids:
+        return []
+    missing = [
+        lid for lid in sorted(lobby_ids)
+        if economy_repo.item_count(account_id, REWARD_TYPE_LOBBY_DECO, lid) <= 0
+    ]
+    if not missing:
+        return []
+    added: list[dict] = []
+    with UnitOfWork(account_id):
+        for lid in missing:
+            if economy_repo.item_count(account_id, REWARD_TYPE_LOBBY_DECO, lid) <= 0:
+                res = economy_repo.add_item(
+                    account_id, REWARD_TYPE_LOBBY_DECO, lid, 1,
+                    next_inven_fn=lambda: account_repo.next_inven_index(account_id),
+                )
+                added.append({
+                    "InvenIndex": int(res["InvenIndex"]),
+                    "Id": lid,
+                    "Type": REWARD_TYPE_LOBBY_DECO,
+                    "Count": 1,
+                })
+    return added
 
 
 def _grant_equip(account_id: int, equip_id: int, count: int, bundle: dict) -> None:

@@ -169,6 +169,9 @@ def project_costume_info(account_id: int) -> dict:
 
 def project_item_info(account_id: int) -> dict:
     import live_ops
+    from domain import economy as economy_dom
+
+    economy_dom.sync_prestige_skin_lobby_items(account_id)
     items = economy_repo.list_items(account_id)
     # FreeJewelry(3), Gold(4), Jewelry(2), Catalyst(12), Mileage(20), CafeteriaCoin(40)
     # live solely in UserDBInfo; emitting them in ItemInfo causes double-counting at login.
