@@ -46,6 +46,7 @@ def _user_db_info(account_id: int, acct: dict | None = None, profile: dict | Non
         "Catalyst": int(prof.get("catalyst") or 0),
         "Mileage": int(prof.get("mileage") or 0),
         "CafeteriaCoin": max(int((prof.get("extra_user") or {}).get("CafeteriaCoin") or 0), economy_repo.item_count(account_id, 40, 0)),
+        "DatingApFree": max(999, int((prof.get("extra_user") or {}).get("DatingApFree") or 0)),
         "Exp": int(prof.get("exp") or 0),
         "LevelReward": int(prof.get("level_reward") or 1),
         "NewbiePassStep": int(prof.get("newbie_pass_step") or 1),

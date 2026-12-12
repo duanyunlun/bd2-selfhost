@@ -83,7 +83,7 @@ STARTER_USER = {
     "FishingFishInvenSlot": 30,
     "FishingRodInvenSlot": 30,
     "FishingItemInvenSlot": 200,
-    "DatingApFree": 3,
+    "DatingApFree": 999,
     "EventApFree": 5,
     "FreeTorchLightAp": 60,
     "RogueLikeAp": 10,

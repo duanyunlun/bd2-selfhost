@@ -566,20 +566,13 @@ def dating_episode_clear(account_id: int, group_id: int, ep_id: int) -> dict:
             "LastMessageUpdateTime": 0,
         })
         row = gamedata.dating_episode_row(gid, eid) or {}
+        prof = account_repo.get_profile(account_id)
+        extra = dict(prof.get("extra_user") or {})
+        if int(extra.get("DatingApFree") or 0) < 999:
+            extra["DatingApFree"] = 999
+            prof["extra_user"] = extra
+            account_repo.upsert_profile(account_id, prof)
         if eid > int(ep.get("LastClearId") or 0):
-            if eid > 1 and not live_ops.get_overrides().get("shop_free", False):
-                prof = account_repo.get_profile(account_id)
-                extra = dict(prof.get("extra_user") or {})
-                free_ap = int(extra.get("DatingApFree") or 0)
-                stack_ap = int(extra.get("DatingApStack") or 0)
-                if free_ap > 0:
-                    extra["DatingApFree"] = free_ap - 1
-                    prof["extra_user"] = extra
-                    account_repo.upsert_profile(account_id, prof)
-                elif stack_ap > 0:
-                    extra["DatingApStack"] = stack_ap - 1
-                    prof["extra_user"] = extra
-                    account_repo.upsert_profile(account_id, prof)
             ep["LastClearId"] = eid
             ep["DatingPoint"] = int(ep.get("DatingPoint") or 0) + max(1, int(row.get("RewardDatingPoint") or 1))
             rw = _rw_entries(row.get("RewardType"), row.get("RewardId"), row.get("RewardCount"))
