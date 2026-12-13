@@ -423,11 +423,14 @@ def _build_mail_catalog() -> dict[str, list[dict]]:
 
     # 7. cosmetic
     cat_cosmetic: list[dict] = []
+    costume_labels: dict[int, str] = {int(c["Id"]): str(c["Name"]) for c in cat_costume}
+    prestige_labels: dict[int, str] = {}
     for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "PrestigeSkinTable.jsonl")):
         rid = int(r.get("Id") or 0)
         coid = int(r.get("CostumeId") or 0)
         nm = _clean_item_name(_pick_text(int(r.get("SkinNameTextId") or 0), prefer_name=True))
         if rid > 0 and nm:
+            prestige_labels[rid] = nm
             cat_cosmetic.append({
                 "Type": 45,
                 "Id": rid,
@@ -454,18 +457,42 @@ def _build_mail_catalog() -> dict[str, list[dict]]:
             })
     for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "LobbySettingItemTable.jsonl")):
         rid = int(r.get("Id") or 0)
+        if rid <= 0:
+            continue
         nm = _clean_item_name(_pick_text(int(r.get("ItemNameTextId") or 0), prefer_name=True))
-        if rid > 0 and nm:
-            cat_cosmetic.append({
-                "Type": 25,
-                "Id": rid,
-                "Name": nm,
-                "Sub": "lobby",
-                "SubLabel": "大厅背景/视频",
-                "Desc": str(r.get("PrefabName") or ""),
-                "Grade": 0,
-                "DefaultCount": 1,
-            })
+        inter_id = int(r.get("InteractionId") or 0)
+        coid = int(r.get("CostumeId") or 0)
+        clabel = costume_labels.get(coid) or prestige_labels.get(coid) or ""
+        ltype = int(r.get("Type") or 0)
+        if not nm:
+            if inter_id > 0:
+                nm = f"心契之约 · {clabel}" if clabel else f"心契之约 #{inter_id} (Lobby #{rid})"
+            elif ltype in (1, 2, 5):
+                nm = f"特别插画 · {clabel} (#{rid})" if clabel else f"特别插画 #{rid}"
+            elif ltype == 3:
+                nm = f"卡带壁纸 #{rid}"
+            elif ltype == 4:
+                nm = f"大厅背景 #{rid}"
+            else:
+                nm = f"大厅装扮 #{rid}"
+        item_paths = r.get("ItemPath") or []
+        wp_paths = r.get("WallpaperPath") or []
+        desc = (
+            str(r.get("InteractionResourceName") or "")
+            or (str(item_paths[0]) if isinstance(item_paths, list) and item_paths else str(item_paths or ""))
+            or (str(wp_paths[0]) if isinstance(wp_paths, list) and wp_paths else str(wp_paths or ""))
+            or str(r.get("PrefabName") or "")
+        )
+        cat_cosmetic.append({
+            "Type": 25,
+            "Id": rid,
+            "Name": nm,
+            "Sub": "lobby",
+            "SubLabel": "大厅背景/视频",
+            "Desc": desc,
+            "Grade": 5 if inter_id > 0 else 0,
+            "DefaultCount": 1,
+        })
     for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "MyRoomItemTable.jsonl")):
         rid = int(r.get("Id") or 0)
         nm = _clean_item_name(names.get(int(r.get("ObjectNameTextId") or 0), ""))

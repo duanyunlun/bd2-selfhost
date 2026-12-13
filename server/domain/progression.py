@@ -525,6 +525,11 @@ def max_unlocks(account_id: int, options: dict | None = None) -> dict:
                 _raise_to(ep, 'LastClearId', last)
                 _raise_to(ep, 'DatingPoint', points)
             result['dating'] = _save_changed(account_id, social_life.SEC_DATING, dating)
+            granted_dating = sum(_ensure_item(account_id, kind, iid, 1)
+                                 for kind, iid in gamedata.dating_unlock_rewards())
+            result['dating_rewards'] = granted_dating
+            if granted_dating > 0:
+                _expand_slots(account_id, InvenSlot=len(economy_repo.list_items(account_id)) + 100)
         if _opt_bool(opts, 'fishing_max', False):
             result['fishing_items'] = _unlock_fishing(account_id)
         if _opt_bool(opts, 'life_max', False):

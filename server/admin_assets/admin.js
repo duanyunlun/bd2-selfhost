@@ -1292,6 +1292,7 @@ function progressionReport(r){
     core_books:'核心图鉴',fishing_collection:'钓鱼图鉴',life_collection:'生活图鉴',
     titles:'称号',lobby:'大厅',myroom:'家具',trophies:'奖杯',avatar:'形象',idcards:'名片',
     tickets_refreshed:'刷新票据',packs:'卡带',cafeteria:'餐厅',dating:'有缘之客',
+    dating_rewards:'约会/心契奖励',
     fishing_items:'钓具',artifacts:'神器',tutorials:'引导'
   };
   const lines=[];

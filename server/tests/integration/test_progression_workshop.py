@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import time
 from collections import Counter
@@ -237,8 +238,17 @@ class TestProgressionWorkshop(IsolatedTestCase):
         items = projectors.project_item_info(aid)["ItemInfo"]
         self.assertFalse(any(it["Type"] in (47, 62) for it in items))
         result = self._single("cosmetics", idcards=True)["status"]["cosmetics"]
-        for key, total in dict(titles=351, lobby=213, myroom=353, trophies=320, avatar=348, idcards=1931).items():
+        for key, total in dict(titles=351, lobby=593, myroom=353, trophies=320, avatar=348, idcards=1931).items():
             self.assertEqual(result[key], {"cur": total, "total": total})
+        import gamedata
+        inter_lobby_ids = {
+            int(r["Id"])
+            for r in gamedata._load_jsonl(os.path.join(gamedata.COMMON_TABLE_DIR, "LobbySettingItemTable.jsonl"))
+            if int(r.get("InteractionId") or 0) > 0
+        }
+        self.assertEqual(len(inter_lobby_ids), 23)
+        owned_lobby_ids = {it["Id"] for it in economy_repo.list_items(aid) if it["Type"] == 25 and it["Count"] > 0}
+        self.assertTrue(inter_lobby_ids <= owned_lobby_ids)
         self.assertGreaterEqual(projectors.project_login_user(aid)["UserInfo"]["InvenSlot"],
                                 len(economy_repo.list_items(aid)) + 100)
 
@@ -286,6 +296,12 @@ class TestProgressionWorkshop(IsolatedTestCase):
         for gid, expected in gamedata.dating_episode_summary().items():
             ep = episodes[str(gid)]
             self.assertEqual((ep["LastClearId"], ep["DatingPoint"]), expected)
+        self.assertEqual(result["results"]["unlocks"]["dating_rewards"], 80)
+        dating_lobby_ids = {32, 36, 50, 53, 59, 73, 94, 105, 114, 127, 138, 153, 184, 225, 261, 326}
+        owned_keys = {(it["Type"], it.get("Id", 0)) for it in economy_repo.list_items(aid) if it["Count"] > 0}
+        self.assertTrue(set(gamedata.dating_unlock_rewards()) <= owned_keys)
+        self.assertTrue({(25, lid) for lid in dating_lobby_ids} <= owned_keys)
+        self.assertEqual(self.progression.max_unlocks(aid, {"dating": True})["dating_rewards"], 0)
         fish = repo.get_section(aid, "side:fishing")
         catalog = gamedata.fishing_unlock_catalog()
         self.assertEqual((fish["level"], fish["boat_level"]), (50, 5))

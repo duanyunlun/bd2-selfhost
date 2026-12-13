@@ -11,6 +11,7 @@ from ._core import (
     _load_jsonl,
     _load_id_map,
 )
+from .items import _random_box_table, _reward_group_table
 
 
 def cafeteria_default() -> dict:
@@ -164,6 +165,52 @@ def dating_message_row(group_id: int, msg_id: int) -> dict | None:
     tbl: dict = _cached_table("dat_msg", lambda: _load_group_id_map("DatingMessageTable.jsonl"))
     r = tbl.get((int(group_id or 0), int(msg_id or 0)))
     return dict(r) if r else None
+
+
+def dating_unlock_rewards() -> list[tuple[int, int]]:
+    """返回格鲁 TALK 全剧情与结局消息解锁的非货币奖励 [(Type, Id), ...]，含 16 个心契之约 (Type=25)。"""
+    def _build():
+        rboxes = _random_box_table()
+        rgroups = _reward_group_table()
+        dating_costumes = {int(r.get("CostumeId") or 0) for r in dating_costume_rows()}
+        currency_types = {0, 2, 3, 4, 44}
+        items: set[tuple[int, int]] = set()
+
+        def _collect(item_type: int, item_id: int) -> None:
+            it, iid = int(item_type or 0), int(item_id or 0)
+            if it == 9 and iid in rboxes:
+                rgid = int(rboxes[iid].get("RewardGroupId") or 0)
+                rg = rgroups.get(rgid) or {}
+                rts = rg.get("ItemType") or []
+                ris = rg.get("ItemId") or []
+                for sub_t, sub_i in zip(rts, ris):
+                    st, si = int(sub_t or 0), int(sub_i or 0)
+                    if st not in currency_types and si > 0:
+                        items.add((st, si))
+            elif it not in currency_types and iid > 0:
+                items.add((it, iid))
+
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "DatingEpisodeTable.jsonl")):
+            _collect(int(r.get("RewardType") or 0), int(r.get("RewardId") or 0))
+
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "DatingMessageTable.jsonl")):
+            rts = r.get("RewardType") or []
+            ris = r.get("RewardId") or []
+            if not isinstance(rts, list):
+                rts = [rts]
+            if not isinstance(ris, list):
+                ris = [ris]
+            for rt, ri in zip(rts, ris):
+                _collect(int(rt or 0), int(ri or 0))
+
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "LobbySettingItemTable.jsonl")):
+            rid = int(r.get("Id") or 0)
+            if rid > 0 and int(r.get("InteractionId") or 0) > 0 and int(r.get("CostumeId") or 0) in dating_costumes:
+                items.add((25, rid))
+
+        return sorted(items)
+
+    return list(_cached_table("dat_unlock_rewards", _build))
 
 
 def friendship_default() -> dict:
