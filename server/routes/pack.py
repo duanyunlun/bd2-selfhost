@@ -8,7 +8,7 @@ from domain import world_quest as world_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, parse_req_strict, reply
 
 
 @route("PackInfo")
@@ -23,10 +23,7 @@ def quest_max_clear_info(req: Request) -> Response:
 
 @route("PackBuy")
 def pack_buy(req: Request) -> Response:
-    try:
-        r = parse_request("PackBuy", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("PackBuy", req)
     aid = account_id_of(req)
     pack_id = int(r.get("PackId") or 0)
     pack_row, bundle = world_dom.buy_pack(aid, pack_id)

@@ -228,7 +228,7 @@ CREATE TABLE IF NOT EXISTS auth_user (
     display_name  TEXT    NOT NULL DEFAULT '',
     created_at    INTEGER NOT NULL,
     last_login    INTEGER NOT NULL DEFAULT 0,
-    FOREIGN KEY (account_id) REFERENCES account(id) ON DELETE CASCADE
+    FOREIGN KEY (account_id) REFERENCES account(id) ON DELETE RESTRICT
 );
 
 CREATE TABLE IF NOT EXISTS auth_web_session (
@@ -249,3 +249,5 @@ CREATE TABLE IF NOT EXISTS auth_login_ticket (
     expires_at INTEGER NOT NULL,
     created_at INTEGER NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_guild_member_guild ON guild_member(guild_id);

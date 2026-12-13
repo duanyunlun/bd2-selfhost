@@ -11,13 +11,16 @@ import asyncio
 import base64
 import json
 import struct
+import sys
 import threading
 import time
+import traceback
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import store
 from config import config
 from store.repos import account_repo, multiplayer_repo
 
@@ -301,6 +304,7 @@ class GatewaySession:
     peer_ip: str
     peer_port: int
     owner_index: int = 0
+    account_id: int = 0
     guild_id: int = 0
     user_info: dict = field(default_factory=dict)
     room_code: str = ""
@@ -352,6 +356,41 @@ class RealtimeGateway:
                 self.rooms[room_code] = room
             return room
 
+    def _enter_room(
+        self,
+        sess: GatewaySession,
+        room_code: str,
+        kind: str,
+        oid: int,
+        member_info: dict,
+        *,
+        map_id: int = 0,
+        boat_level: int = 0,
+        boat_skin_id: int = 0,
+        action_monster: int = 0,
+    ) -> tuple[GameRoom, list[tuple[int, dict]]]:
+        with self._lock:
+            if sess.room_code and sess.room_code != room_code:
+                self._leave_room_locked(sess, sess.room_code)
+            room = self.rooms.get(room_code)
+            if room is None:
+                room = GameRoom(room_code=room_code, kind=kind, host_owner_index=oid)
+                self.rooms[room_code] = room
+            if map_id:
+                room.map_id = map_id
+            if boat_level:
+                room.boat_level = boat_level
+            if boat_skin_id:
+                room.boat_skin_id = boat_skin_id
+            if action_monster or (kind == "action" and not room.action_monster):
+                room.action_monster = action_monster or room.action_monster or 1
+            sess.room_code = room_code
+            entry = dict(member_info)
+            if "IsRoomMaster" in entry:
+                entry["IsRoomMaster"] = (room.host_owner_index == oid)
+            room.members[oid] = entry
+            return room, list(room.members.items())
+
     def list_fishing_rooms(self) -> list[dict]:
         with self._lock:
             return [
@@ -379,22 +418,30 @@ class RealtimeGateway:
         h = header_dict or {}
         u = dict(h.get("UserInfo") or {})
         oid = int(u.get("OwnerIndex") or header_owner or sess.owner_index or 0)
+        aid = int(sess.account_id or 0)
         if oid > 0:
             u["OwnerIndex"] = oid
-            # Hydrate guild_id / owner_name from DB if client omitted
-            if not u.get("OwnerName"):
-                acct = account_repo.get_account(oid)
-                if acct:
+            acct = account_repo.get_account(oid)
+            if acct is not None:
+                aid = int(acct["id"])
+                if not u.get("OwnerName"):
                     u["OwnerName"] = str(acct.get("user_id") or f"User_{oid}")
-                    u.setdefault("PortraitCostumeId", int(acct.get("portrait_costume_id") or 0))
-                    u.setdefault("PortraitCostumeDesignId", int(acct.get("portrait_costume_design_id") or 0))
-                    u.setdefault("TitleId", int(acct.get("title_id") or 0))
-            if not u.get("GuildId"):
-                g, _m = multiplayer_repo.get_member_guild(oid)
+            if aid > 0 and (
+                not u.get("PortraitCostumeId")
+                or not u.get("PortraitCostumeDesignId")
+                or not u.get("TitleId")
+            ):
+                prof = account_repo.get_profile(aid) or {}
+                u.setdefault("PortraitCostumeId", int(prof.get("portrait_costume_id") or 0))
+                u.setdefault("PortraitCostumeDesignId", int(prof.get("portrait_costume_design_id") or 0))
+                u.setdefault("TitleId", int(prof.get("title_id") or 0))
+            if not u.get("GuildId") and aid > 0:
+                g, _m = multiplayer_repo.get_member_guild(aid)
                 if g:
                     u["GuildId"] = int(g["id"])
             with self._lock:
                 sess.owner_index = oid
+                sess.account_id = aid
                 sess.guild_id = int(u.get("GuildId") or sess.guild_id or 0)
                 if u.get("RoomCode"):
                     sess.room_code = str(u["RoomCode"])
@@ -412,71 +459,80 @@ class RealtimeGateway:
         sess.writer.write(frame)
 
     def _broadcast_all(self, mname: str, data: dict, seq: int = 0, exclude: GatewaySession | None = None) -> None:
-        for s in list(self.sessions):
+        with self._lock:
+            targets = list(self.sessions)
+        for s in targets:
             if exclude is not None and s is exclude:
                 continue
             try:
                 self._send(s, mname, data, seq=seq)
-            except Exception:
-                pass
+            except Exception as e:
+                print(f"[tcp_gateway] broadcast_all send failed: {e}", file=sys.stderr)
 
     def _broadcast_guild(self, guild_id: int, mname: str, data: dict, seq: int = 0) -> None:
         if guild_id <= 0:
             return
-        for s in list(self.sessions):
+        with self._lock:
+            targets = list(self.sessions)
+        for s in targets:
             s_gid = int(s.guild_id or (s.user_info or {}).get("GuildId") or 0)
-            if s_gid <= 0 and s.owner_index > 0:
-                g, _m = multiplayer_repo.get_member_guild(s.owner_index)
+            if s_gid <= 0 and s.account_id > 0:
+                g, _m = multiplayer_repo.get_member_guild(s.account_id)
                 if g:
                     s_gid = int(g["id"])
                     s.guild_id = s_gid
             if s_gid == guild_id:
                 try:
                     self._send(s, mname, data, seq=seq)
-                except Exception:
-                    pass
+                except Exception as e:
+                    print(f"[tcp_gateway] broadcast_guild send failed: {e}", file=sys.stderr)
 
     def _broadcast_room(self, room_code: str, mname: str, data: dict, seq: int = 0, exclude_owner: int | None = None) -> None:
         if not room_code:
             return
-        room = self.rooms.get(room_code)
-        member_ids = set(room.members.keys()) if room else set()
-        for s in list(self.sessions):
+        with self._lock:
+            room = self.rooms.get(room_code)
+            member_ids = set(room.members.keys()) if room else set()
+            targets = list(self.sessions)
+        for s in targets:
             if exclude_owner is not None and s.owner_index == exclude_owner:
                 continue
             if s.room_code == room_code or (s.owner_index in member_ids and member_ids):
                 try:
                     self._send(s, mname, data, seq=seq)
-                except Exception:
-                    pass
+                except Exception as e:
+                    print(f"[tcp_gateway] broadcast_room send failed: {e}", file=sys.stderr)
 
     def _resolve_room_code(self, sess: GatewaySession, guid_or_rc: str = "") -> str:
-        if sess.room_code and sess.room_code in self.rooms:
-            return sess.room_code
-        if guid_or_rc:
-            if guid_or_rc in self.rooms:
-                return guid_or_rc
-            with self._lock:
+        with self._lock:
+            if sess.room_code and sess.room_code in self.rooms:
+                return sess.room_code
+            if guid_or_rc:
+                if guid_or_rc in self.rooms:
+                    return guid_or_rc
                 for rc, room in self.rooms.items():
                     for mem in room.members.values():
                         if mem.get("Guid") == guid_or_rc:
                             return rc
         return sess.room_code or guid_or_rc
 
-    def _leave_room(self, sess: GatewaySession, room_code: str = "") -> None:
+    def _leave_room_locked(self, sess: GatewaySession, room_code: str = "") -> None:
         rc = room_code or sess.room_code
         if not rc:
             return
+        room = self.rooms.get(rc)
+        if room and sess.owner_index in room.members:
+            del room.members[sess.owner_index]
+            if not room.members:
+                self.rooms.pop(rc, None)
+            elif room.host_owner_index == sess.owner_index:
+                room.host_owner_index = next(iter(room.members))
+        if sess.room_code == rc:
+            sess.room_code = ""
+
+    def _leave_room(self, sess: GatewaySession, room_code: str = "") -> None:
         with self._lock:
-            room = self.rooms.get(rc)
-            if room and sess.owner_index in room.members:
-                del room.members[sess.owner_index]
-                if not room.members:
-                    self.rooms.pop(rc, None)
-                elif room.host_owner_index == sess.owner_index:
-                    room.host_owner_index = next(iter(room.members))
-            if sess.room_code == rc:
-                sess.room_code = ""
+            self._leave_room_locked(sess, room_code)
 
     # ------------------------------------------------------------------ TCP 客户端处理循环
     async def handle_tcp_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -498,17 +554,20 @@ class RealtimeGateway:
                 await writer.drain()
         except (ConnectionResetError, BrokenPipeError, asyncio.CancelledError):
             pass
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[tcp_gateway] client {sess.peer_ip}:{sess.peer_port} error: {e}", file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
         finally:
-            self._leave_room(sess)
             with self._lock:
+                self._leave_room_locked(sess)
                 self.sessions.discard(sess)
                 if sess.owner_index and self.by_owner.get(sess.owner_index) is sess:
                     self.by_owner.pop(sess.owner_index, None)
-                self.udp_peers.pop(sess.owner_index, None)
+                if sess.owner_index:
+                    self.udp_peers.pop(sess.owner_index, None)
             try:
                 writer.close()
+                await writer.wait_closed()
             except Exception:
                 pass
 
@@ -518,7 +577,6 @@ class RealtimeGateway:
         mname = msg_name(mid)
         if not mname:
             # Handle unmapped legacy ENetMsg ids (CSDeviceInfoRequest=5, CSJoinRoomRequest=41)
-            raw_enum = load_tcp_schema()["msg_id_to_name"]
             if mid == 5:
                 self._send(sess, "CSDeviceInfoResponse", None, seq=seq)
             elif mid == 41:
@@ -526,9 +584,13 @@ class RealtimeGateway:
             return
 
         req = decode_tcp_msg(mname, payload)
+        await self._dispatch_msg(sess, mname, req, seq=seq, header_owner=header_owner)
+
+    async def _dispatch_msg(self, sess: GatewaySession, mname: str, req: dict, seq: int = 0, header_owner: int = 0) -> None:
         self._sync_session_identity(sess, header_owner, req.get("Header"))
         hdr = make_header(sess.user_info, 0)
         oid = sess.owner_index or header_owner
+        aid = int(sess.account_id or 0)
 
         # 1. 心跳 & 基础状态
         if mname == "CSPingRequest":
@@ -544,9 +606,9 @@ class RealtimeGateway:
             self._send(sess, "CSRelayServerPingResponse", {"Header": hdr, "SendTime": int(req.get("SendTime") or hdr["Now"])}, seq=seq)
             return
         if mname == "CSChatSettingUpdateRequest":
-            if oid > 0:
+            if aid > 0:
                 multiplayer_repo.update_chat_state(
-                    oid,
+                    aid,
                     auto_translate=int(req.get("AutoTranslateFlag") or 0),
                     global_chat=int(req.get("GlobalChatFlag") or 0),
                     visual_flag=int(req.get("VisualFlag") or 0),
@@ -580,8 +642,7 @@ class RealtimeGateway:
         # 3. 房间聊天
         if mname == "CSRoomMessageRequest":
             rc = str(req.get("RoomCode") or sess.room_code or "global")
-            sess.room_code = rc
-            self._get_or_create_room(rc, kind="chat", host=oid).members[oid] = {"UserInfo": sess.user_info}
+            self._enter_room(sess, rc, "chat", oid, {"UserInfo": sess.user_info})
             now_ms = int(time.time() * 1000)
             if oid > 0:
                 multiplayer_repo.append_chat_message(
@@ -635,8 +696,8 @@ class RealtimeGateway:
         # 4. 公会聊天
         if mname == "CSGuildMessageLoadRequest":
             gid = int(sess.guild_id or sess.user_info.get("GuildId") or 0)
-            if gid <= 0 and oid > 0:
-                g, _m = multiplayer_repo.get_member_guild(oid)
+            if gid <= 0 and aid > 0:
+                g, _m = multiplayer_repo.get_member_guild(aid)
                 gid = int(g["id"]) if g else 0
             datas = []
             if gid > 0:
@@ -666,8 +727,8 @@ class RealtimeGateway:
 
         if mname == "CSGuildMessageRequest":
             gid = int(sess.guild_id or sess.user_info.get("GuildId") or 0)
-            if gid <= 0 and oid > 0:
-                g, _m = multiplayer_repo.get_member_guild(oid)
+            if gid <= 0 and aid > 0:
+                g, _m = multiplayer_repo.get_member_guild(aid)
                 gid = int(g["id"]) if g else 0
             now_ms = int(time.time() * 1000)
             msg_text = str(((req.get("Message") or {}).get("Message")) or "")
@@ -720,11 +781,9 @@ class RealtimeGateway:
         # 5. 会话 & 中继（通用 / Relay / RelayToUser）
         if mname == "CSCreateSessionRequest":
             rc = str(req.get("RoomCode") or sess.room_code or self._new_room_code("S"))
-            sess.room_code = rc
             sess.guid = sess.guid or uuid.uuid4().hex
             sess.nat_type = int(req.get("NatType") or 0)
-            room = self._get_or_create_room(rc, kind="relay", host=oid)
-            room.members[oid] = {"OwnerIndex": oid, "Guid": sess.guid, "EnterTime": hdr["Now"], "UserInfo": sess.user_info}
+            self._enter_room(sess, rc, "relay", oid, {"OwnerIndex": oid, "Guid": sess.guid, "EnterTime": hdr["Now"], "UserInfo": sess.user_info})
             self._send(
                 sess,
                 "CSCreateSessionResponse",
@@ -735,17 +794,18 @@ class RealtimeGateway:
 
         if mname == "CSCreateRoomRequest":
             rc = str(req.get("RoomCode") or self._new_room_code("RM"))
-            sess.room_code = rc
             sess.guid = sess.guid or uuid.uuid4().hex
-            room = self._get_or_create_room(rc, kind="relay", host=oid)
-            room.members[oid] = {"OwnerIndex": oid, "Guid": sess.guid, "EnterTime": hdr["Now"], "UserInfo": sess.user_info}
+            _room, mem_items = self._enter_room(
+                sess, rc, "relay", oid,
+                {"OwnerIndex": oid, "Guid": sess.guid, "EnterTime": hdr["Now"], "UserInfo": sess.user_info},
+            )
             self._send(
                 sess,
                 "CSCreateRoomResponse",
                 {
                     "Header": hdr,
                     "RoomCode": rc,
-                    "User": [{"OwnerIndex": int(k), "Guid": str(v.get("Guid") or ""), "EnterTime": int(v.get("EnterTime") or hdr["Now"])} for k, v in room.members.items()],
+                    "User": [{"OwnerIndex": int(k), "Guid": str(v.get("Guid") or ""), "EnterTime": int(v.get("EnterTime") or hdr["Now"])} for k, v in mem_items],
                 },
                 seq=seq,
             )
@@ -778,7 +838,8 @@ class RealtimeGateway:
 
         if mname == "CSRelayToUserRequest":
             target = int(req.get("RecvOwnerIndex") or 0)
-            target_sess = self.by_owner.get(target)
+            with self._lock:
+                target_sess = self.by_owner.get(target)
             if target_sess:
                 self._send(
                     target_sess,
@@ -790,16 +851,17 @@ class RealtimeGateway:
 
         if mname in ("CSSquareEnterChannelRequest", "CSSquareEnterRoomRequest"):
             rc = str(req.get("RoomCode") or req.get("ChannelId") or "SQ_1")
-            sess.room_code = rc
-            room = self._get_or_create_room(rc, kind="square", host=oid)
-            room.members[oid] = {"UserInfo": sess.user_info, "Guid": sess.guid or uuid.uuid4().hex, "EnterTime": hdr["Now"]}
+            sess.guid = sess.guid or uuid.uuid4().hex
+            self._enter_room(sess, rc, "square", oid, {"UserInfo": sess.user_info, "Guid": sess.guid, "EnterTime": hdr["Now"]})
             self._send(sess, mname.replace("Request", "Response"), {"Header": hdr}, seq=seq)
             return
 
         if mname == "CSAvatarStateUpdateRequest":
             rc = self._resolve_room_code(sess, str(req.get("Guid") or ""))
             if req.get("IsBroadCast"):
-                self._broadcast_room(rc, "SCSqueareStateUpdateRequest", {"Header": hdr}, seq=seq, exclude_owner=oid)
+                sq_info = dict(req.get("Info") or {})
+                sq_info.setdefault("OwnerIndex", oid)
+                self._broadcast_room(rc, "SCSqueareStateUpdateRequest", {"Header": hdr, "Info": [sq_info]}, seq=seq, exclude_owner=oid)
             return
 
         if mname == "CSFishingAvatarStateUpdateRequest":
@@ -828,31 +890,38 @@ class RealtimeGateway:
             rc = str(req.get("RoomCode") or "")
             if not rc:
                 if "AutoMatch" in mname:
-                    existing = [r for r in self.rooms.values() if r.kind == "fishing"]
-                    rc = existing[0].room_code if existing else self._new_room_code("FISH")
+                    with self._lock:
+                        existing = [r.room_code for r in self.rooms.values() if r.kind == "fishing"]
+                    rc = existing[0] if existing else self._new_room_code("FISH")
                 else:
                     rc = self._new_room_code("FISH")
-            sess.room_code = rc
             sess.guid = sess.guid or uuid.uuid4().hex
-            room = self._get_or_create_room(rc, kind="fishing", host=oid)
-            if req.get("MapId"):
-                room.map_id = int(req["MapId"])
-            if req.get("BoatLevel"):
-                room.boat_level = int(req["BoatLevel"])
-            if req.get("BoatSkinId"):
-                room.boat_skin_id = int(req["BoatSkinId"])
-            room.members[oid] = {"UserInfo": sess.user_info, "IsRoomMaster": room.host_owner_index == oid, "EnterTime": hdr["Now"], "Guid": sess.guid}
-            users = [{"UserInfo": m["UserInfo"], "IsRoomMaster": bool(m["IsRoomMaster"]), "EnterTime": int(m["EnterTime"]), "Guid": m["Guid"], "AvatarUseInfo": {"OwnerIndex": int(k)}} for k, m in room.members.items()]
+            room, mem_items = self._enter_room(
+                sess,
+                rc,
+                "fishing",
+                oid,
+                {"UserInfo": sess.user_info, "IsRoomMaster": False, "EnterTime": hdr["Now"], "Guid": sess.guid},
+                map_id=int(req.get("MapId") or 0),
+                boat_level=int(req.get("BoatLevel") or 0),
+                boat_skin_id=int(req.get("BoatSkinId") or 0),
+            )
+            users = [{"UserInfo": m["UserInfo"], "IsRoomMaster": bool(m["IsRoomMaster"]), "EnterTime": int(m["EnterTime"]), "Guid": m["Guid"], "AvatarUseInfo": {"OwnerIndex": int(k)}} for k, m in mem_items]
             resp_name = mname.replace("Request", "Response")
             self._send(sess, resp_name, {"Header": hdr, "RoomCode": rc, "FishingMatchingUserInfo": users, "MapId": room.map_id, "BoatLevel": room.boat_level, "BoatSkinId": room.boat_skin_id}, seq=seq)
             return
 
         if mname == "CSFishingEnterRoomRequest":
             rc = str(req.get("RoomCode") or sess.room_code or self._new_room_code("FISH"))
-            sess.room_code = rc
-            room = self._get_or_create_room(rc, kind="fishing", host=oid)
-            room.members[oid] = {"UserInfo": sess.user_info, "IsRoomMaster": room.host_owner_index == oid, "EnterTime": hdr["Now"], "Guid": sess.guid}
-            finfo = [{"UserInfo": m["UserInfo"], "RodId": 1, "AvatarUseInfo": {"OwnerIndex": int(k)}} for k, m in room.members.items()]
+            sess.guid = sess.guid or uuid.uuid4().hex
+            room, mem_items = self._enter_room(
+                sess,
+                rc,
+                "fishing",
+                oid,
+                {"UserInfo": sess.user_info, "IsRoomMaster": False, "EnterTime": hdr["Now"], "Guid": sess.guid},
+            )
+            finfo = [{"UserInfo": m["UserInfo"], "RodId": 1, "AvatarUseInfo": {"OwnerIndex": int(k)}} for k, m in mem_items]
             self._send(sess, "CSFishingEnterRoomResponse", {"Header": hdr, "FishingInfo": finfo, "BuffInfo": [], "StartTime": room.created_at}, seq=seq)
             return
 
@@ -864,23 +933,31 @@ class RealtimeGateway:
 
         if mname == "CSMiniGameDefenseMatchingRequest":
             rc = str(req.get("RoomCode") or self._new_room_code("DEF"))
-            sess.room_code = rc
             sess.guid = sess.guid or uuid.uuid4().hex
-            room = self._get_or_create_room(rc, kind="defense", host=oid)
-            room.members[oid] = {"UserInfo": sess.user_info, "IsRoomMaster": room.host_owner_index == oid, "EnterTime": hdr["Now"], "Guid": sess.guid}
-            users = [{"UserInfo": m["UserInfo"], "IsRoomMaster": bool(m["IsRoomMaster"]), "EnterTime": int(m["EnterTime"]), "Guid": m["Guid"]} for m in room.members.values()]
+            _room, mem_items = self._enter_room(
+                sess,
+                rc,
+                "defense",
+                oid,
+                {"UserInfo": sess.user_info, "IsRoomMaster": False, "EnterTime": hdr["Now"], "Guid": sess.guid},
+            )
+            users = [{"UserInfo": m["UserInfo"], "IsRoomMaster": bool(m["IsRoomMaster"]), "EnterTime": int(m["EnterTime"]), "Guid": m["Guid"]} for _k, m in mem_items]
             self._send(sess, "CSMiniGameDefenseMatchingResponse", {"Header": hdr, "MatchingType": int(req.get("MatchingType") or 1), "RoomCode": rc, "MatchingUserInfo": users}, seq=seq)
             self._send(sess, "SCGameMatchingCompleteRequest", {"Header": hdr, "RoomCode": rc, "MatchingUserInfo": users, "ServerIp": self.public_host(), "ServerTCPPort": str(self.port()), "ServerUDPPort": str(self.port())}, seq=seq)
             return
 
         if mname in ("CSMiniGameActionMatchingCreateRoomRequest", "CSMiniGameActionMatchingAutoMatchRequest", "CSMiniGameActionMatchingJoinRoomRequest", "CSMiniGameActionMatchingReconnectRequest"):
             rc = str(req.get("RoomCode") or self._new_room_code("ACT"))
-            sess.room_code = rc
             sess.guid = sess.guid or uuid.uuid4().hex
-            room = self._get_or_create_room(rc, kind="action", host=oid)
-            room.action_monster = int(req.get("ActionMonster") or room.action_monster or 1)
-            room.members[oid] = {"UserInfo": sess.user_info, "IsRoomMaster": room.host_owner_index == oid, "EnterTime": hdr["Now"], "Guid": sess.guid, "ActionChar": int(req.get("ActionChar") or 1)}
-            users = [{"UserInfo": m["UserInfo"], "IsRoomMaster": bool(m["IsRoomMaster"]), "EnterTime": int(m["EnterTime"]), "Guid": m["Guid"], "ActionChar": int(m.get("ActionChar") or 1)} for m in room.members.values()]
+            room, mem_items = self._enter_room(
+                sess,
+                rc,
+                "action",
+                oid,
+                {"UserInfo": sess.user_info, "IsRoomMaster": False, "EnterTime": hdr["Now"], "Guid": sess.guid, "ActionChar": int(req.get("ActionChar") or 1)},
+                action_monster=int(req.get("ActionMonster") or 0),
+            )
+            users = [{"UserInfo": m["UserInfo"], "IsRoomMaster": bool(m["IsRoomMaster"]), "EnterTime": int(m["EnterTime"]), "Guid": m["Guid"], "ActionChar": int(m.get("ActionChar") or 1)} for _k, m in mem_items]
             self._send(sess, mname.replace("Request", "Response"), {"Header": hdr, "MatchingType": int(req.get("MatchingType") or 2), "RoomCode": rc, "ActionMatchingUserInfo": users, "ActionMonster": room.action_monster}, seq=seq)
             return
 
@@ -921,19 +998,22 @@ class RealtimeGateway:
             rc = str(req.get("RoomCode") or "UDP_DEFAULT")
             nat = int(req.get("NatType") or 0)
             if oid > 0:
-                self.udp_peers[oid] = (addr, rc, nat)
+                with self._lock:
+                    self.udp_peers[oid] = (addr, rc, nat)
             _reply_udp("CSCreateSessionUDPResponse", {"Header": hdr, "Ip": str(addr[0]), "Port": str(addr[1]), "Guid": rc})
             return
         if mname in ("CSNatUpdateUDPRequest", "CSRoomUserUDPRequest"):
-            rc = str(req.get("Guid") or (self.udp_peers.get(oid, (None, "", 0))[1]))
-            if oid > 0 and rc:
-                nat = int(req.get("NatType") or self.udp_peers.get(oid, (addr, rc, 0))[2])
-                self.udp_peers[oid] = (addr, rc, nat)
-            room_users = [
-                {"OwnerIndex": int(k), "Ip": str(p_addr[0]), "Port": str(p_addr[1]), "NatType": int(p_nat)}
-                for k, (p_addr, p_rc, p_nat) in self.udp_peers.items()
-                if p_rc == rc
-            ]
+            with self._lock:
+                prev = self.udp_peers.get(oid, (addr, "", 0))
+                rc = str(req.get("Guid") or prev[1])
+                if oid > 0 and rc:
+                    nat = int(req.get("NatType") or prev[2])
+                    self.udp_peers[oid] = (addr, rc, nat)
+                room_users = [
+                    {"OwnerIndex": int(k), "Ip": str(p_addr[0]), "Port": str(p_addr[1]), "NatType": int(p_nat)}
+                    for k, (p_addr, p_rc, p_nat) in self.udp_peers.items()
+                    if p_rc == rc
+                ]
             if mname == "CSRoomUserUDPRequest":
                 _reply_udp("CSRoomUserUDPResponse", {"Header": hdr, "UserInfo": room_users})
             else:
@@ -941,16 +1021,19 @@ class RealtimeGateway:
                 _reply_udp("CSNatUpdateUDPResponse", {"Header": hdr, "UserInfo": me})
             return
         if mname == "CSRelayUDPRequest":
-            rc = str(req.get("Guid") or (self.udp_peers.get(oid, (None, "", 0))[1]))
+            with self._lock:
+                rc = str(req.get("Guid") or (self.udp_peers.get(oid, (None, "", 0))[1]))
+                peers = list(self.udp_peers.items())
             raw_b = req.get("Bytes") or b""
             frame = pack_frame("SCRelayUDPRequest", {"Header": hdr, "OwnerIndex": oid, "Bytes": raw_b}, seq=seq, owner_index=oid)
-            for k, (p_addr, p_rc, _) in list(self.udp_peers.items()):
+            for k, (p_addr, p_rc, _) in peers:
                 if k != oid and p_rc == rc and self.udp_transport is not None:
                     self.udp_transport.sendto(frame, p_addr)
             return
         if mname == "CSRelayToUserUDPRequest":
             target = int(req.get("RecvOwnerIndex") or 0)
-            peer = self.udp_peers.get(target)
+            with self._lock:
+                peer = self.udp_peers.get(target)
             if peer and self.udp_transport is not None:
                 frame = pack_frame("SCRelayToUserUDPRequest", {"Header": hdr, "OwnerIndex": oid, "Bytes": req.get("Bytes") or b""}, seq=seq, owner_index=oid)
                 self.udp_transport.sendto(frame, peer[0])
@@ -971,10 +1054,18 @@ class RealtimeGateway:
             def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
                 try:
                     gw.handle_udp_datagram(data, addr)
-                except Exception:
-                    pass
+                except Exception as e:
+                    print(f"[tcp_gateway] udp datagram error: {e}", file=sys.stderr)
 
-        await loop.create_datagram_endpoint(_UdpProto, local_addr=(host, port))
+        try:
+            await loop.create_datagram_endpoint(_UdpProto, local_addr=(host, port))
+        except Exception:
+            self.tcp_server.close()
+            try:
+                await self.tcp_server.wait_closed()
+            except Exception:
+                pass
+            raise
         print(f"[tcp_gateway] listening on TCP+UDP {host}:{port}", flush=True)
         async with self.tcp_server:
             await self.tcp_server.serve_forever()
@@ -992,6 +1083,8 @@ class RealtimeGateway:
                 loop.run_until_complete(self._run_servers())
             except Exception as e:
                 print(f"[tcp_gateway] stopped: {e}", flush=True)
+            finally:
+                store.reset_thread_conn()
 
         self._thread = threading.Thread(target=_worker, name="BD2TcpGateway", daemon=True)
         self._thread.start()
@@ -1000,9 +1093,9 @@ class RealtimeGateway:
         if self.loop is None:
             return
         try:
-            if self.tcp_server is not None:
+            if self.tcp_server is not None and not self.loop.is_closed():
                 self.loop.call_soon_threadsafe(self.tcp_server.close)
-            if self.udp_transport is not None:
+            if self.udp_transport is not None and not self.loop.is_closed():
                 self.loop.call_soon_threadsafe(self.udp_transport.close)
         except Exception:
             pass

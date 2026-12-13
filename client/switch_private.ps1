@@ -37,13 +37,13 @@ if ($crossing) {
   Write-Host '=== 1) 已经在自建服，跳过保存（不覆盖官服档）==='
 }
 
+Begin-ModeSwitch -FromMode $current -ToMode 'private'
+
 Write-Host '=== 1.5) 完整性: 游戏目录提到 Medium（仅自建服需要）==='
-& $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\fix_integrity.ps1') -Mode private -GameDir $GameDir 2>&1 |
-  ForEach-Object { "  $_" }
+Invoke-BD2SubScript -PsExe $PsExe -ScriptPath (Join-Path $Root 'client\fix_integrity.ps1') -ScriptArgs @('-Mode', 'private', '-GameDir', $GameDir)
 
 Write-Host '=== 2) 应用自建服客户端补丁 ==='
-& $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\apply_private.ps1') -GameDir $GameDir 2>&1 |
-  Select-Object -Last 12 | ForEach-Object { "  $_" }
+Invoke-BD2SubScript -PsExe $PsExe -ScriptPath (Join-Path $Root 'client\apply_private.ps1') -ScriptArgs @('-GameDir', $GameDir) -TailLines 12
 
 if ($crossing) {
   Write-Host '=== 3) 恢复自建服的 PlayerPrefs ==='
@@ -91,7 +91,7 @@ if (-not $NoServer) {
   }
 }
 
-Set-Content (Join-Path $Root 'client\profiles\mode.txt') 'private' -Encoding UTF8 -NoNewline
+Complete-ModeSwitch -FromMode $current -ToMode 'private'
 
 Write-Host ''
 Write-Host '已切换到自建服状态。启动客户端即可游玩。'

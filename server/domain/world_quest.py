@@ -19,8 +19,8 @@ UNLOCK_COUNT = 9999
 
 def unlock_all_enabled() -> bool:
     try:
-        import dispatch
-        if dispatch.mode() == "fresh":
+        from config import state_mode
+        if state_mode() == "fresh":
             return False
     except Exception:
         pass
@@ -625,8 +625,8 @@ def pack_detail_info(account_id: int, pack_id: int) -> dict:
 
 def today_quest_info(account_id: int) -> dict:
     import time
-    from routes._time import next_daily
     from store import repo
+    from .clock import next_daily_ms as next_daily
     saved = repo.get_section(account_id, "world:today_quest") or {}
     now_ms = int(time.time() * 1000)
     return {

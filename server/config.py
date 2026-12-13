@@ -6,7 +6,7 @@ import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CONFIG_PATH = os.path.join(HERE, "config", "server.json")
+CONFIG_PATH = os.environ.get("BD2_SERVER_CONFIG") or os.path.join(HERE, "config", "server.json")
 
 DEFAULTS = {
     "server": {
@@ -110,8 +110,9 @@ def _deep_merge(base: dict, over: dict) -> dict:
 
 
 class Config:
-    def __init__(self, path: str = CONFIG_PATH):
-        self.path = path
+    def __init__(self, path: str | None = None):
+        self._explicit_path = path is not None
+        self.path = path or os.environ.get("BD2_SERVER_CONFIG") or CONFIG_PATH
         self.data = _deep_merge(DEFAULTS, self._read())
 
     def _read(self) -> dict:
@@ -124,7 +125,12 @@ class Config:
             print(f"[config] 读取失败({e})，使用默认值")
             return {}
 
-    def reload(self) -> None:
+    def reload(self, path: str | None = None) -> None:
+        if path is not None:
+            self._explicit_path = True
+            self.path = path
+        elif not self._explicit_path:
+            self.path = os.environ.get("BD2_SERVER_CONFIG") or CONFIG_PATH
         self.data = _deep_merge(DEFAULTS, self._read())
 
     def get(self, dotted: str, default=None):
@@ -136,8 +142,18 @@ class Config:
         return node
 
     def abs_path(self, dotted: str) -> str:
+        if dotted == "logging.dir":
+            env_logs = os.environ.get("BD2_LOGS_DIR")
+            if env_logs:
+                return os.path.abspath(env_logs)
         p = str(self.get(dotted) or "")
         return p if os.path.isabs(p) else os.path.join(HERE, p)
 
 
 config = Config()
+
+
+def state_mode() -> str:
+    """读取 state.mode（hybrid | fresh | template），避免 domain 层反向依赖 dispatch。"""
+    m = str(config.get("state.mode", "hybrid") or "hybrid").lower()
+    return m if m in ("template", "hybrid", "fresh") else "hybrid"

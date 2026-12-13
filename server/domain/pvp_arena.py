@@ -214,74 +214,85 @@ def pvp_battle_start(account_id: int) -> dict:
 def pvp_battle_end(account_id: int, battle_result: int) -> dict:
     # BattleResult: 1=Win, 2=Lose (default non-2 -> win if ==1)
     win = int(battle_result or 1) == 1
-    u = multiplayer_repo.ensure_pvp_user(account_id)
-    match = json.loads(u.get("last_match_json") or "{}")
-    if not match:
-        match = _pick_pvp_opponent(account_id)
+    with UnitOfWork(account_id):
+        u = multiplayer_repo.ensure_pvp_user(account_id)
+        match = json.loads(u.get("last_match_json") or "{}")
+        if not match:
+            raise ValueError("无进行中的镜中之战对局，不能重复结算")
 
-    streak = (int(u.get("streak") or 0) + 1) if win else 0
-    bonus = min(15, streak * 3) if win else 0
-    delta_vp = 25 if win else -15
-    new_vp = max(0, int(u["vp"]) + delta_vp + bonus)
-    best_vp = max(int(u.get("best_vp") or 1000), new_vp)
-    multiplayer_repo.update_pvp_user(
-        account_id,
-        vp=new_vp,
-        best_vp=best_vp,
-        win_count=int(u["win_count"]) + (1 if win else 0),
-        lose_count=int(u["lose_count"]) + (0 if win else 1),
-        streak=streak,
-    )
-
-    atk_deck = json.loads(u.get("attack_deck_json") or "[]") or _default_pvp_deck(account_id)
-    blue_full = _snapshot_account_pvp_deck(account_id, atk_deck)
-    red_full = {
-        "DeckInfo": match.get("EnemyDeckInfo") or [],
-        "CharInfo": match.get("EnemyCharInfo") or [],
-        "CostumeInfo": match.get("EnemyCostumeInfo") or [],
-        "EquipInfo": match.get("EnemyEquipInfo") or [],
-        "BuffStatInfo": [],
-        "AwakeInfo": [],
-    }
-    seed = int(match.get("BattleRandomSeed") or 123456)
-    e_owner = int(match.get("EnemyOwnerIndex") or 99000001)
-    e_uid = str(match.get("EnemyUserId") or "AI_ArenaBot")
-    multiplayer_repo.add_pvp_history(account_id, e_owner, e_uid, 1, 1 if win else 2, delta_vp, seed, blue_full, red_full)
-
-    # 若对手是真实存档账号，同步为其写一条防守记录
-    enemy_acct = account_repo.get_account(e_owner)
-    if enemy_acct is not None:
-        eid = int(enemy_acct["id"])
-        caller = account_repo.get_account_by_id(account_id) or {}
-        multiplayer_repo.add_pvp_history(
-            eid,
-            int(caller.get("owner_index") or 0),
-            str(caller.get("user_id") or ""),
-            0,
-            2 if win else 1,
-            -10 if win else 15,
-            seed,
-            red_full,
-            blue_full,
+        streak = (int(u.get("streak") or 0) + 1) if win else 0
+        bonus = min(15, streak * 3) if win else 0
+        delta_vp = 25 if win else -15
+        new_vp = max(0, int(u["vp"]) + delta_vp + bonus)
+        best_vp = max(int(u.get("best_vp") or 1000), new_vp)
+        multiplayer_repo.update_pvp_user(
+            account_id,
+            vp=new_vp,
+            best_vp=best_vp,
+            win_count=int(u["win_count"]) + (1 if win else 0),
+            lose_count=int(u["lose_count"]) + (0 if win else 1),
+            streak=streak,
+            last_match_json="{}",
         )
 
-    once_rewards = json.loads(u.get("once_rewards_json") or "[]")
-    if 1 not in once_rewards and win:
-        once_rewards.append(1)
-        multiplayer_repo.update_pvp_user(account_id, once_rewards_json=json.dumps(once_rewards))
+        atk_deck = json.loads(u.get("attack_deck_json") or "[]") or _default_pvp_deck(account_id)
+        blue_full = _snapshot_account_pvp_deck(account_id, atk_deck)
+        red_full = {
+            "DeckInfo": match.get("EnemyDeckInfo") or [],
+            "CharInfo": match.get("EnemyCharInfo") or [],
+            "CostumeInfo": match.get("EnemyCostumeInfo") or [],
+            "EquipInfo": match.get("EnemyEquipInfo") or [],
+            "BuffStatInfo": [],
+            "AwakeInfo": [],
+        }
+        seed = int(match.get("BattleRandomSeed") or 123456)
+        e_owner = int(match.get("EnemyOwnerIndex") or 99000001)
+        e_uid = str(match.get("EnemyUserId") or "AI_ArenaBot")
+        multiplayer_repo.add_pvp_history(account_id, e_owner, e_uid, 1, 1 if win else 2, delta_vp, seed, blue_full, red_full)
 
-    with UnitOfWork(account_id):
+        # 若对手是真实存档账号，同步更新其防守方 VP 与防守历史记录
+        enemy_acct = account_repo.get_account(e_owner)
+        if enemy_acct is not None and int(enemy_acct["id"]) != int(account_id):
+            eid = int(enemy_acct["id"])
+            eu = multiplayer_repo.ensure_pvp_user(eid)
+            def_delta = -15 if win else 10
+            def_new_vp = max(0, int(eu["vp"]) + def_delta)
+            multiplayer_repo.update_pvp_user(
+                eid,
+                vp=def_new_vp,
+                best_vp=max(int(eu.get("best_vp") or 1000), def_new_vp),
+                win_count=int(eu["win_count"]) + (0 if win else 1),
+                lose_count=int(eu["lose_count"]) + (1 if win else 0),
+            )
+            caller = account_repo.get_account_by_id(account_id) or {}
+            multiplayer_repo.add_pvp_history(
+                eid,
+                int(caller.get("owner_index") or 0),
+                str(caller.get("user_id") or ""),
+                0,
+                2 if win else 1,
+                def_delta,
+                seed,
+                red_full,
+                blue_full,
+            )
+
+        once_rewards = json.loads(u.get("once_rewards_json") or "[]")
+        if 1 not in once_rewards and win:
+            once_rewards.append(1)
+            multiplayer_repo.update_pvp_user(account_id, once_rewards_json=json.dumps(once_rewards))
+
         bundle = economy.grant_rewards(account_id, [{"Type": 4, "Id": 0, "Count": 2000 if win else 800}], source="pvp_battle_end")
 
-    return {
-        "BattleResult": 1 if win else 2,
-        "ItemInfo": list(bundle.get("ItemInfo") or []),
-        "CharPartnerInfo": [],
-        "ChangeVp": delta_vp,
-        "ContinueWinVp": bonus,
-        "BattleStatisticsInfo": {"AttackDamageInfo": [], "ReceivedDamageInfo": [], "Level": 1},
-        "OnceRewardInfo": once_rewards,
-    }
+        return {
+            "BattleResult": 1 if win else 2,
+            "ItemInfo": list(bundle.get("ItemInfo") or []),
+            "CharPartnerInfo": [],
+            "ChangeVp": delta_vp,
+            "ContinueWinVp": bonus,
+            "BattleStatisticsInfo": {"AttackDamageInfo": [], "ReceivedDamageInfo": [], "Level": 1},
+            "OnceRewardInfo": once_rewards,
+        }
 
 
 def _history_row_to_pb(row: dict) -> dict:

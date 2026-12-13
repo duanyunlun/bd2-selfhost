@@ -25,7 +25,9 @@ $pem = Join-Path $dir "server.pem"
     -keyout $key -out $pem -days $Days `
     -subj "/CN=mt.bd2.pmang.cloud/O=BD2 Local" `
     -addext "subjectAltName=DNS:mt.bd2.pmang.cloud,DNS:api.bd2.pmang.cloud,DNS:dl.bd2.pmang.cloud,DNS:localhost,IP:127.0.0.1" `
-    -addext "basicConstraints=CA:TRUE"
+    -addext "basicConstraints=CA:FALSE" `
+    -addext "keyUsage=digitalSignature,keyEncipherment" `
+    -addext "extendedKeyUsage=serverAuth"
 
 Write-Host ""
 Write-Host "SAN: mt.bd2.pmang.cloud / api.bd2.pmang.cloud / dl.bd2.pmang.cloud / localhost / 127.0.0.1"

@@ -7,12 +7,13 @@ import random
 import time
 
 import gamedata
+import live_ops
 from store import repo
-from store.repos import account_repo
+from store.repos import account_repo, economy_repo
 from store.uow import UnitOfWork
 from templates import templates
 
-from . import economy
+from . import clock, economy
 
 SEC_FISHING = "side:fishing"
 SEC_IB = "side:ib"
@@ -103,11 +104,13 @@ def fishing_info(account_id: int) -> dict:
 
 
 def fishing_user_info(account_id: int, target_owner: int = 0) -> dict:
-    _ = int(target_owner or 0)
-    st = _fish_state(account_id)
-    prof = account_repo.get_profile(account_id)
+    t_owner = int(target_owner or 0)
+    target_acct = account_repo.get_account(t_owner) if t_owner > 0 else None
+    target_aid = int(target_acct["id"]) if target_acct is not None else int(account_id)
+    acct = target_acct or account_repo.get_account_by_id(target_aid) or {}
+    st = _fish_state(target_aid)
     return {
-        "UserId": str(prof.get("user_id") or "Guest"),
+        "UserId": str(acct.get("user_id") or f"User_{target_aid}"),
         "Exp": int(st["exp"]),
         "Level": int(st["level"]),
         "RodId": int(st["rod_inven"]),
@@ -337,28 +340,40 @@ def fishing_trap_claim(account_id: int, upgrade_boat: bool = False) -> dict:
 
 def fishing_shop_buy_info(account_id: int) -> dict:
     st = _fish_state(account_id)
-    now = _now_ms()
+    now = clock.now_ms()
     return {
         "BuyInfo": list((st.get("shop_buys") or {}).values()),
-        "DailyResetTime": now + 86400_000,
-        "WeeklyResetTime": now + 7 * 86400_000,
-        "MonthlyResetTime": now + 30 * 86400_000,
+        "DailyResetTime": clock.next_daily_ms(now),
+        "WeeklyResetTime": clock.next_weekly_ms(now),
+        "MonthlyResetTime": clock.next_monthly_ms(now),
     }
 
 
 def fishing_shop_buy(account_id: int, group_id: int, item_id: int, buy_count: int) -> dict:
     gid = int(group_id or 1)
     iid = int(item_id or 1)
-    cnt = max(1, int(buy_count or 1))
-    row = gamedata.fishing_buy_item_row(gid, iid) or {}
+    cnt = int(buy_count or 1)
+    if cnt <= 0 or cnt > 999:
+        raise ValueError(f"Invalid fishing_shop_buy count={cnt}")
+    row = gamedata.fishing_buy_item_row(gid, iid)
+    if not row:
+        raise ValueError(f"Unknown fishing shop item {gid}/{iid}")
     rt = int(row.get("ItemType") or 54)
     rid = int(row.get("ItemId") or 0)
     rc = max(1, int(row.get("ItemCount") or 1)) * cnt
+    ptype = int(row.get("PriceType") or 54)
+    pcnt = int(row.get("PriceCount") or 0) * cnt
+    lim_cnt = int(row.get("PurchaseLimitCount") or 0)
+    shop_free = bool(live_ops.get_overrides().get("shop_free", False))
     with UnitOfWork(account_id):
         st = _fish_state(account_id)
         buys = dict(st.get("shop_buys") or {})
         k = f"{gid}:{iid}"
         cur = dict(buys.get(k) or {"GroupId": gid, "Id": iid, "BuyCount": 0})
+        if lim_cnt > 0 and int(cur.get("BuyCount") or 0) + cnt > lim_cnt:
+            raise ValueError(f"Fishing shop limit exceeded {k}: {cur.get('BuyCount')}+{cnt}>{lim_cnt}")
+        if ptype > 0 and pcnt > 0 and not shop_free:
+            economy.consume_currency(account_id, ptype, pcnt)
         cur["BuyCount"] = int(cur.get("BuyCount") or 0) + cnt
         buys[k] = cur
         st["shop_buys"] = buys
@@ -368,9 +383,28 @@ def fishing_shop_buy(account_id: int, group_id: int, item_id: int, buy_count: in
 
 
 def fishing_shop_sell(account_id: int, sell_items: list[dict]) -> dict:
-    total = sum(max(1, int(x.get("SellCount") or 1)) * 50 for x in (sell_items or []) if isinstance(x, dict)) or 50
-    bundle = economy.grant_rewards(account_id, [{"Type": 54, "Id": 0, "Count": total}], source="fish_sell")
-    return {"RewardInfo": bundle}
+    if not sell_items:
+        return {"RewardInfo": economy.empty_bundle()}
+    total = 0
+    with UnitOfWork(account_id):
+        for x in sell_items:
+            if not isinstance(x, dict):
+                continue
+            inven = int(x.get("InvenIndex") or 0)
+            cnt = int(x.get("SellCount") if "SellCount" in x else (x.get("Count") if "Count" in x else 1))
+            if inven <= 0 or cnt <= 0:
+                raise ValueError(f"Invalid fishing_shop_sell inven={inven} count={cnt}")
+            owned = economy_repo.get_item_by_inven(account_id, inven)
+            if not owned:
+                raise ValueError(f"Fishing sell item not found: inven={inven}")
+            economy_repo.consume_item_by_inven(account_id, inven, cnt)
+            total += 50 * cnt
+        bundle = (
+            economy.grant_rewards(account_id, [{"Type": 54, "Id": 0, "Count": total}], source="fish_sell")
+            if total > 0
+            else economy.empty_bundle()
+        )
+        return {"RewardInfo": bundle}
 
 
 # ------------------------------------------------------------------ 特殊地下城 IbDungeon (12)
@@ -466,12 +500,25 @@ def ib_stage_start(account_id: int, dungeon_id: int, stage_id: int) -> dict:
 
 
 def ib_stage_end(account_id: int, battle_result: int) -> dict:
-    _ = int(battle_result or 1)
+    win = int(battle_result or 1) == 1
     with UnitOfWork(account_id):
         st = _ib_state(account_id)
         p = st["play"]
         did = int(p.get("DungeonId") or 1)
         cur_stage = int(p.get("StageId") or 1)
+        if not win:
+            p["Life"] = max(0, int(p.get("Life") or 3) - 1)
+            p["IsStageEnter"] = False
+            repo.save_section(account_id, SEC_IB, st)
+            return {
+                "RewardInfoBundle": economy.empty_bundle(),
+                "IsDungeonCleared": 0,
+                "IsFirstClear": 0,
+                "Life": int(p["Life"]),
+                "NextStageId": cur_stage,
+                "GainCoin": 0,
+                "CurrentCoin": int(p.get("Coin") or 0),
+            }
         next_stage = cur_stage + 1
         is_cleared = 1 if cur_stage >= 3 else 0
         cleared_list = [int(x) for x in st["cleared"]]

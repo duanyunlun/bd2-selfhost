@@ -33,7 +33,9 @@ $expect       = if ($Mode -eq 'official') { $OfficialHash } else { $PatchedHash 
 
 function Get-ModeOfDll {
   if (-not (Test-Path $dll)) { return '未知' }
-  switch ((Get-FileHash $dll -Algorithm SHA256).Hash.Substring(0, 8).ToUpper()) {
+  $fullH = Get-BD2FileSha256 -Path $dll
+  $h8 = if ($fullH.Length -ge 8) { $fullH.Substring(0, 8).ToUpper() } else { '' }
+  switch ($h8) {
     $OfficialHash { '官服' }
     $PatchedHash  { '自建服' }
     default       { '未知/其它补丁' }
@@ -77,8 +79,8 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host '  需要管理员权限调整完整性标签，正在提权...'
     $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Mode', $Mode, '-GameDir', "`"$GameDir`"")
     if ($NoPause) { $argv += '-NoPause' }
-    Start-Process -FilePath $PsExe -Verb RunAs -ArgumentList $argv -WorkingDirectory $Root
-    exit 0
+    $elevProc = Start-Process -FilePath $PsExe -Verb RunAs -ArgumentList $argv -WorkingDirectory $Root -Wait -PassThru
+    exit $elevProc.ExitCode
   }
 }
 
@@ -93,7 +95,8 @@ try {
   if ($LASTEXITCODE -ne 0) { throw ('切换脚本返回失败码 ' + $LASTEXITCODE) }
 
   # ---- 校验切换结果 ----
-  $h = (Get-FileHash $dll -Algorithm SHA256).Hash.Substring(0, 8)
+  $fullH = Get-BD2FileSha256 -Path $dll
+  $h = if ($fullH.Length -ge 8) { $fullH.Substring(0, 8) } else { '' }
   if ($h -ne $expect) { throw ("DLL 哈希不符: 实际 {0}，期望 {1}" -f $h, $expect) }
   Write-Host ("  DLL = {0}  OK" -f $h)
 

@@ -51,32 +51,63 @@ SECTIONS = {
 class PlayerState:
     def __init__(self, path: str | None = None):
         self._explicit_path = path is not None
-        self.path = path or store.DB_PATH
+        self._path = path or ""
         self.lock = threading.RLock()
-        self.account: dict = {}
-        self.data = {
+        self._account_cache: dict = {}
+        self._data: dict = {
             "meta": {"version": 2, "seeded": False, "dirty": []},
             "user": {},
             "sections": {},
             "progress": {},
             "counters": {"next_inven_index": 552133984},
         }
-        self.load()
+        self._loaded = False
+        if self._explicit_path:
+            self.load()
+
+    @property
+    def path(self) -> str:
+        return self._path or store.DB_PATH
+
+    @path.setter
+    def path(self, value: str) -> None:
+        self._path = value
+
+    @property
+    def account(self) -> dict:
+        if not self._loaded:
+            self.load()
+        return self._account_cache
+
+    @account.setter
+    def account(self, value: dict) -> None:
+        self._account_cache = value
+
+    @property
+    def data(self) -> dict:
+        if not self._loaded:
+            self.load()
+        return self._data
+
+    @data.setter
+    def data(self, value: dict) -> None:
+        self._data = value
+        self._loaded = True
 
     def _account(self) -> dict:
         ctx = context.current_context()
         if ctx is not None and ctx.account_id:
             acct = account_repo.get_account_by_id(ctx.account_id)
             if acct is not None:
-                self.account = acct
+                self._account_cache = acct
                 return acct
-        if self.account:
-            fresh = account_repo.get_account_by_id(int(self.account["id"]))
+        if self._account_cache:
+            fresh = account_repo.get_account_by_id(int(self._account_cache["id"]))
             if fresh is not None:
-                self.account = fresh
+                self._account_cache = fresh
                 return fresh
-        init_db(self.path if (self._explicit_path and self.path.endswith(".sqlite3")) else None)
-        self.path = store.DB_PATH
+        init_db(self._path if (self._explicit_path and self._path.endswith(".sqlite3")) else None)
+        self._path = store.DB_PATH
         aid = account_repo.current_account_id()
         acct = account_repo.get_account_by_id(aid) if aid else None
         if acct is None:
@@ -93,20 +124,22 @@ class PlayerState:
                 slot_name="主力存档", slot_tag="main", is_protected=1,
             )
             account_repo.set_current_account(int(acct["id"]))
-        self.account = acct
+        self._account_cache = acct
         return acct
 
     def load(self) -> None:
-        acct = self._account()
-        aid = int(acct["id"])
-        sections = repo.all_sections(aid)
-        self.data["sections"] = {k: v for k, v in sections.items() if k not in ("user", "progress", "counters")}
-        self.data["user"] = sections.get("user") or {}
-        self.data["progress"] = sections.get("progress") or {}
-        self.data["counters"] = {"next_inven_index": int(acct.get("next_inven_index") or 552133984)}
-        self.data["meta"]["fresh"] = bool(acct.get("is_fresh", 1))
-        dirty_raw = account_repo.get_flag(aid, "_dirty") or ""
-        self.data["meta"]["dirty"] = dirty_raw.split(",") if dirty_raw else []
+        with self.lock:
+            acct = self._account()
+            aid = int(acct["id"])
+            sections = repo.all_sections(aid)
+            self._data["sections"] = {k: v for k, v in sections.items() if k not in ("user", "progress", "counters")}
+            self._data["user"] = sections.get("user") or {}
+            self._data["progress"] = sections.get("progress") or {}
+            self._data["counters"] = {"next_inven_index": int(acct.get("next_inven_index") or 552133984)}
+            self._data["meta"]["fresh"] = bool(acct.get("is_fresh", 1))
+            dirty_raw = account_repo.get_flag(aid, "_dirty") or ""
+            self._data["meta"]["dirty"] = dirty_raw.split(",") if dirty_raw else []
+            self._loaded = True
 
     def save(self) -> None:
         with self.lock:
@@ -125,9 +158,12 @@ class PlayerState:
                 int(acct["id"]), dict(self.data["sections"]), ",".join(dirty), reward_kind, reward_ref
             )
 
-    def reset_data(self) -> None:
+    def reset_data(self, *, force: bool = False) -> None:
         with self.lock:
-            account_repo.clear_account_data(self.account_id)
+            acct = self._account()
+            if not force and bool(acct.get("is_protected")):
+                raise ValueError("受保护存档禁止通过 PlayerState.reset_data 清空")
+            account_repo.clear_account_data(int(acct["id"]))
             self.data = {
                 "meta": {"version": 2, "seeded": False, "dirty": []},
                 "user": {},
@@ -137,8 +173,10 @@ class PlayerState:
             }
 
     def reload(self) -> None:
-        self.account = {}
-        self.load()
+        with self.lock:
+            self._account_cache = {}
+            self._loaded = False
+            self.load()
 
     def _template_obj(self, endpoint: str, msg: str) -> dict | None:
         path = os.path.join(TEMPLATES, endpoint + ".bin")
@@ -211,10 +249,16 @@ class PlayerState:
 
     @property
     def account_id(self) -> int:
+        ctx = context.current_context()
+        if ctx is not None and ctx.account_id:
+            return int(ctx.account_id)
         return int(self._account()["id"])
 
     @property
     def owner_index(self) -> int:
+        ctx = context.current_context()
+        if ctx is not None and ctx.owner_index:
+            return int(ctx.owner_index)
         return int(self._account()["owner_index"])
 
     @property

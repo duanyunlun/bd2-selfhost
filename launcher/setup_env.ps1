@@ -28,10 +28,7 @@ $HostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
 $Hashes    = Get-BD2ManifestHashes
 
 function Get-IntegrityLabel([string]$path) {
-  if (-not (Test-Path $path)) { return 'Missing' }
-  $out = (& icacls $path 2>&1 | Out-String)
-  if ($out -match 'Mandatory Label\\(\w+) Mandatory Level') { return $Matches[1] }
-  return 'Unknown'
+  return (Get-BD2IntegrityLabel -Path $path)
 }
 
 function Get-EnvironmentReport {
@@ -40,7 +37,8 @@ function Get-EnvironmentReport {
   $dllHash = ''
   $mode = 'unknown'
   if (Test-Path $dllPath) {
-    $dllHash = (Get-FileHash $dllPath -Algorithm SHA256).Hash.Substring(0, 8).ToUpper()
+    $fullDllHash = Get-BD2FileSha256 -Path $dllPath
+    if ($fullDllHash.Length -ge 8) { $dllHash = $fullDllHash.Substring(0, 8).ToUpper() }
     if ($dllHash -eq $Hashes.patched) { $mode = 'private' }
     elseif ($dllHash -eq $Hashes.official) { $mode = 'official' }
   }
@@ -192,6 +190,7 @@ $dllPath = Join-Path $GameDir 'BrownDust II_Data\Managed\Assembly-CSharp.dll'
 if (-not (Test-Path $OrigBak) -and $rep.game_dir.dll_hash -and ($rep.game_dir.dll_hash -ne $Hashes.patched)) {
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OrigBak) | Out-Null
   Copy-Item $dllPath $OrigBak -Force
+  Write-BD2OriginalBackupManifest -BackupDir (Split-Path -Parent $OrigBak) -Source 'setup_env'
   Write-Host ("[OK] 已自动备份官方原版 DLL -> {0}" -f $OrigBak)
 } else {
   Write-Host '[OK] 原版 DLL 备份检查通过'
@@ -204,6 +203,7 @@ if (-not $rep.cert.ok) {
     if (Test-Path $makeCert) {
       Write-Host '正在生成本地 HTTPS 证书...'
       & $PsExe -NoProfile -ExecutionPolicy Bypass -File $makeCert -OutDir (Join-Path $RootDir 'server\cert')
+      if ($LASTEXITCODE -ne 0) { throw "生成本地证书失败 (exit=$LASTEXITCODE)" }
     } else {
       throw "缺少证书文件: $CertPem"
     }
@@ -226,6 +226,7 @@ if (-not $rep.state_junction.ok) {
   if ($llItem) {
     Write-Host '正在迁移 LocalLow 游戏数据为双模式隔离目录...'
     & $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $RootDir 'client\migrate_state.ps1') -GameDir $GameDir
+    if ($LASTEXITCODE -ne 0) { throw "LocalLow 数据目录迁移失败 (exit=$LASTEXITCODE)" }
   } else {
     $parentLl = Split-Path -Parent $LlGame
     if (-not (Test-Path $parentLl)) { New-Item -ItemType Directory -Force -Path $parentLl | Out-Null }
@@ -241,6 +242,7 @@ if (-not $rep.state_junction.ok) {
 if (-not $rep.integrity.ok) {
   Write-Host '正在修正游戏目录完整性权限为 Medium...'
   & $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $RootDir 'client\fix_integrity.ps1') -Mode private -GameDir $GameDir
+  if ($LASTEXITCODE -ne 0) { throw "修改目录完整性失败 (exit=$LASTEXITCODE)" }
 } else {
   Write-Host '[OK] 游戏目录完整性权限已是 Medium'
 }
@@ -251,6 +253,7 @@ if (-not $rep.hosts.ok) {
   $disHosts = Join-Path $RootDir 'server\tools\disable_hosts.ps1'
   if (Test-Path $disHosts) {
     & $PsExe -NoProfile -ExecutionPolicy Bypass -File $disHosts
+    if ($LASTEXITCODE -ne 0) { throw "清理 hosts 失败 (exit=$LASTEXITCODE)" }
   }
 } else {
   Write-Host '[OK] hosts 文件干净'

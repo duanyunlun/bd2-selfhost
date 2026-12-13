@@ -53,14 +53,24 @@ def record_client_custom_log(account_id: int, log_data: str, *, source: str = "c
     return entry
 
 
-def list_client_custom_logs(limit: int = 50) -> list[dict]:
+def list_client_custom_logs(limit: int = 50, *, account_id: int | None = None) -> list[dict]:
     with _LOG_LOCK:
-        return list(_CLIENT_LOGS)[:max(1, int(limit or 50))]
+        items = list(_CLIENT_LOGS)
+    if account_id is not None and int(account_id) > 0:
+        aid = int(account_id)
+        items = [x for x in items if int(x.get("account_id") or 0) == aid]
+    return items[:max(1, int(limit or 50))]
 
 
-def clear_client_custom_logs() -> None:
+def clear_client_custom_logs(*, account_id: int | None = None) -> None:
     with _LOG_LOCK:
-        _CLIENT_LOGS.clear()
+        if account_id is not None and int(account_id) > 0:
+            aid = int(account_id)
+            kept = [x for x in _CLIENT_LOGS if int(x.get("account_id") or 0) != aid]
+            _CLIENT_LOGS.clear()
+            _CLIENT_LOGS.extend(kept)
+        else:
+            _CLIENT_LOGS.clear()
 
 
 def _fish_catalog(limit: int = 120) -> list[dict]:
@@ -132,5 +142,5 @@ def get_cheat_state(account_id: int) -> dict:
             "last_ping": ec.get("last_ping"),
             "stage_count": len(ec.get("stages") or {}),
         },
-        "client_logs": list_client_custom_logs(50),
+        "client_logs": list_client_custom_logs(50, account_id=account_id),
     }

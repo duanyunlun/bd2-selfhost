@@ -73,8 +73,18 @@ def use_costume(account_id: int, uses: list[dict]) -> int:
             char_idx = int(u.get("CharIndex") or 0)
             cos_idx = int(u.get("CostumeIndex") or 0)
             if char_idx in chars and cos_idx in costumes:
+                old_cos_idx = int(chars[char_idx].get("UseCostume") or 0)
+                if old_cos_idx and old_cos_idx != cos_idx and old_cos_idx in costumes:
+                    roster_repo.update_costume_fields(account_id, old_cos_idx, use_char=0)
+                    costumes[old_cos_idx]["UseChar"] = 0
+                for other_idx, other_cos in costumes.items():
+                    if other_idx != cos_idx and int(other_cos.get("UseChar") or 0) == char_idx:
+                        roster_repo.update_costume_fields(account_id, other_idx, use_char=0)
+                        other_cos["UseChar"] = 0
                 roster_repo.update_char_fields(account_id, char_idx, use_costume=cos_idx)
                 roster_repo.update_costume_fields(account_id, cos_idx, use_char=char_idx)
+                chars[char_idx]["UseCostume"] = cos_idx
+                costumes[cos_idx]["UseChar"] = char_idx
                 changed += 1
     if changed:
         print(f"[CostumeUse] account={account_id} 更新 {changed} 条穿戴服装状态")
@@ -485,8 +495,8 @@ def _default_special_scout_ids() -> list[int]:
 
 
 def get_scout_info(account_id: int) -> dict:
-    from routes._time import next_daily
     from store import repo
+    from .clock import next_daily_ms as next_daily
     sec = dict(repo.get_section(account_id, "roster:scout") or {})
     appear = [int(x) for x in (sec.get("appear_ids") or []) if int(x)]
     complete = [int(x) for x in (sec.get("complete_ids") or []) if int(x)]
@@ -563,8 +573,8 @@ def special_scout_buy(account_id: int, scout_id: int, items: list[dict] | None =
 
 def special_scout_reset(account_id: int) -> dict:
     import random
-    from routes._time import next_daily
     from store import repo
+    from .clock import next_daily_ms as next_daily
     rows = gamedata.mercenary_scout_rows()
     with UnitOfWork(account_id):
         sec = dict(repo.get_section(account_id, "roster:scout") or {})

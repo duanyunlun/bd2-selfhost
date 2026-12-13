@@ -9,20 +9,24 @@ import shutil
 import sys
 import tempfile
 
-SERVER = r"D:\BD2SelfHost\server"
+SERVER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIVE_DB = os.path.join(SERVER, "state", "bd2.sqlite3")
 
 tmpdir = tempfile.mkdtemp(prefix="bd2-persist-")
 tmpdb = os.path.join(tmpdir, "bd2.sqlite3")
-shutil.copy2(LIVE_DB, tmpdb)
-for suffix in ("-wal", "-shm"):
-    src = LIVE_DB + suffix
-    if os.path.exists(src):
-        shutil.copy2(src, tmpdb + suffix)
+os.environ["BD2_STATE_DB"] = tmpdb
+os.environ["BD2_USERS_JSON"] = os.path.join(tmpdir, "users.json")
+os.environ["BD2_LIVE_OPS_PATH"] = os.path.join(tmpdir, "live_ops.json")
+os.environ["BD2_COVERAGE_PATH"] = os.path.join(tmpdir, "coverage.json")
+os.environ["BD2_SERVER_CONFIG"] = os.path.join(tmpdir, "server.json")
+os.environ["BD2_LOGS_DIR"] = os.path.join(tmpdir, "logs")
+os.environ["BD2_BACKUPS_DIR"] = os.path.join(tmpdir, "backups")
+sys.path.insert(0, SERVER)
+
+from tests.fixtures.sandbox import snapshot_live_db_readonly  # noqa: E402
+snapshot_live_db_readonly(tmpdb, LIVE_DB)
 print(f"  沙箱存档: {tmpdb}")
 
-sys.path.insert(0, SERVER)
-os.environ["BD2_STATE_DB"] = tmpdb
 import store  # noqa
 store.DB_PATH = tmpdb
 store.init_db(tmpdb)

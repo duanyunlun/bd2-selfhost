@@ -9,11 +9,11 @@ import time
 import gamedata
 import live_ops
 from store import repo
-from store.repos import account_repo
+from store.repos import account_repo, mail_mission_repo
 from store.uow import UnitOfWork
 from templates import templates
 
-from . import economy
+from . import clock, economy
 
 SEC_DAILY = "daily:state"
 SEC_ATTENDANCE = "attendance:state"
@@ -35,17 +35,15 @@ DAILY_AP_FLOORS: list[tuple[int, str, int]] = [
 
 
 def _now_ms() -> int:
-    return int(time.time() * 1000)
+    return clock.now_ms()
 
 
 def _day_key(ms: int | None = None) -> int:
-    t = int(ms if ms is not None else _now_ms())
-    return (t + 8 * 3600 * 1000) // 86400000
+    return clock.daily_int(ms)
 
 
 def _day_start_ms(ms: int | None = None) -> int:
-    dk = _day_key(ms)
-    return dk * 86400000 - 8 * 3600 * 1000
+    return clock.next_daily_ms(ms) - clock.DAY_MS
 
 
 def _load_dict(account_id: int, sec: str) -> dict:
@@ -55,13 +53,15 @@ def _load_dict(account_id: int, sec: str) -> dict:
 
 # ------------------------------------------------------------------ 每日刷新 / 体力恢复
 def ensure_daily_reset(account_id: int) -> dict:
-    """按东八区自然日执行一次日常体能补满与跨日状态重置。"""
+    """按统一 KST 05:00 (= UTC 20:00) 日/周切时钟执行体能补满与跨周期状态重置。"""
     now = _now_ms()
     today = _day_key(now)
+    this_week = clock.weekly_key(now)
     with UnitOfWork(account_id):
         st = _load_dict(account_id, SEC_DAILY)
         last_day = int(st.get("last_reset_day") or 0)
-        if last_day == today and st.get("last_charge_ms"):
+        last_week = str(st.get("last_reset_week") or "")
+        if last_day == today and last_week == this_week and st.get("last_charge_ms"):
             return st
 
         prof = account_repo.get_profile(account_id)
@@ -73,26 +73,32 @@ def ensure_daily_reset(account_id: int) -> dict:
         prof["extra_user"] = extra
         account_repo.upsert_profile(account_id, prof)
 
-        # 重置其余子系统的每日领奖/购买计数（仅在存在记录且跨日时修改）
-        for sec_name, flag_key, reset_val in (
-            ("endgame:evil_castle", "daily_reward_claimed", False),
-            ("endgame:total_war", "daily_reward_claimed", False),
-            ("life:cafeteria", "daily_npc_currency", 0),
-            ("life:dating", "daily_purchase_count", 0),
-        ):
-            sub = repo.get_section(account_id, sec_name)
-            if isinstance(sub, dict) and sub:
-                updated = dict(sub)
-                if sec_name == "life:cafeteria":
-                    updated["daily_npc_currency"] = 0
-                    updated["daily_regular_costumes"] = updated.get("daily_regular_costumes") or []
-                    updated["rewarded_daily_regular"] = []
-                else:
-                    updated[flag_key] = reset_val
-                repo.save_section(account_id, sec_name, updated)
+        if last_day != today:
+            mail_mission_repo.reset_periodic_missions(account_id, (0,))
+            # 重置其余子系统的每日领奖/购买计数（仅在存在记录且跨日时修改）
+            for sec_name, flag_key, reset_val in (
+                ("endgame:evil_castle", "daily_reward_claimed", False),
+                ("endgame:total_war", "daily_reward_claimed", False),
+                ("life:cafeteria", "daily_npc_currency", 0),
+                ("life:dating", "daily_purchase_count", 0),
+            ):
+                sub = repo.get_section(account_id, sec_name)
+                if isinstance(sub, dict) and sub:
+                    updated = dict(sub)
+                    if sec_name == "life:cafeteria":
+                        updated["daily_npc_currency"] = 0
+                        updated["daily_regular_costumes"] = updated.get("daily_regular_costumes") or []
+                        updated["rewarded_daily_regular"] = []
+                    else:
+                        updated[flag_key] = reset_val
+                    repo.save_section(account_id, sec_name, updated)
+
+        if last_week != this_week:
+            mail_mission_repo.reset_periodic_missions(account_id, (1,))
 
         st = {
             "last_reset_day": today,
+            "last_reset_week": this_week,
             "last_charge_ms": now,
         }
         repo.save_section(account_id, SEC_DAILY, st)
@@ -301,6 +307,43 @@ def _default_exchange_state(account_id: int) -> dict:
     return {"exchanges": exchanges, "rewards": rewards}
 
 
+def event_mission_info(account_id: int) -> dict:
+    from . import social_life as sl_dom
+    tpl = copy.deepcopy(templates.obj("EventMissionInfo") or {})
+    fr_missions = sl_dom.friendship_event_missions(account_id)
+    fr_gids = {int(m.get("GroupId") or 0) for m in fr_missions}
+    db_ev = {
+        (int(m["GroupId"]), int(m["Id"])): m
+        for m in mail_mission_repo.list_missions(account_id)
+        if int(m.get("GroupType") or 0) == 2
+    }
+    base_list: list[dict] = []
+    seen: set[tuple[int, int]] = set()
+    for m in (tpl.get("MissionInfo") or []):
+        gid = int(m.get("GroupId") or 0)
+        mid = int(m.get("Id") or 0)
+        if gid in fr_gids:
+            continue
+        seen.add((gid, mid))
+        row = dict(m)
+        db_row = db_ev.get((gid, mid))
+        if db_row:
+            row["Value"] = max(int(row.get("Value") or 0), int(db_row.get("Value") or 0))
+            if db_row.get("IsComplete"):
+                row["IsComplete"] = True
+        base_list.append(row)
+    for (gid, mid), db_row in db_ev.items():
+        if gid not in fr_gids and (gid, mid) not in seen:
+            base_list.append({
+                "GroupId": gid,
+                "Id": mid,
+                "GroupType": 2,
+                "Value": int(db_row.get("Value") or 0),
+                "IsComplete": bool(db_row.get("IsComplete")),
+            })
+    return {"MissionInfo": base_list + fr_missions}
+
+
 def event_exchange_info(account_id: int) -> dict:
     st = _default_exchange_state(account_id)
     ex_map = dict(st.get("exchanges") or {})
@@ -352,6 +395,19 @@ def event_exchange_reward(account_id: int, event_uid: int, exchange_count: int =
         gid = int(ex.get("GroupId") or 1)
         page = int(ex.get("Page") or 1)
         grp = gamedata.event_exchange_group(gid) or {}
+
+        # 先检查兑换池可用奖励，防止池空仍然扣币！
+        pool = gamedata.event_exchange_page_rows(gid, page)
+        available: list[dict] = []
+        for r in pool:
+            rid = int(r.get("Id") or 0)
+            max_cnt = max(1, int(r.get("SetCount") or 1))
+            got = int((rw_map.get(f"{uid}:{gid}:{rid}") or {}).get("Count") or 0)
+            if got < max_cnt:
+                available.append(r)
+        if not available:
+            raise ValueError(f"Event exchange pool is empty: uid={uid} group={gid} page={page}")
+
         if not shop_free:
             free_rem = int(ex.get("FreeRemainCount") or 0)
             if free_rem >= cnt:
@@ -370,15 +426,6 @@ def event_exchange_reward(account_id: int, event_uid: int, exchange_count: int =
                     cost_cnt = max(0, int(grp.get("ItemCount") or 0)) * cnt
                     if cost_type > 0 and cost_cnt > 0:
                         economy.consume_currency(account_id, cost_type, cost_cnt, cost_id)
-
-        pool = gamedata.event_exchange_page_rows(gid, page)
-        available: list[dict] = []
-        for r in pool:
-            rid = int(r.get("Id") or 0)
-            max_cnt = max(1, int(r.get("SetCount") or 1))
-            got = int((rw_map.get(f"{uid}:{gid}:{rid}") or {}).get("Count") or 0)
-            if got < max_cnt:
-                available.append(r)
 
         reward_entries: list[dict] = []
         changed_ids: set[int] = set()

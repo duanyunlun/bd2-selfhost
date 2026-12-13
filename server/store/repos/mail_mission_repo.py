@@ -166,6 +166,19 @@ def mark_mission_complete(account_id: int, group_id: int, mission_id: int, group
         )
 
 
+def reset_periodic_missions(account_id: int, group_types: tuple[int, ...]) -> int:
+    if not group_types:
+        return 0
+    placeholders = ",".join("?" for _ in group_types)
+    with tx() as conn:
+        cur = conn.execute(
+            f"UPDATE player_mission SET value=0, is_complete=0, updated_at=? "
+            f"WHERE account_id=? AND group_type IN ({placeholders})",
+            (_now(), int(account_id), *[int(g) for g in group_types]),
+        )
+        return int(cur.rowcount or 0)
+
+
 # ------------------------------------------------------------------ battle_state
 def get_battle(account_id: int) -> dict | None:
     row = get_conn().execute(

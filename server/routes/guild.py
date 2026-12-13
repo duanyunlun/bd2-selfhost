@@ -8,14 +8,11 @@ from domain import roster as roster_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, key_of, parse_req_optional, reply
 
 
 def _req(ep: str, req: Request) -> dict:
-    try:
-        return parse_request(ep, req.body, key_of(req))
-    except Exception:
-        return {}
+    return parse_req_optional(ep, req)
 
 
 # ------------------------------------------------------------------ 公会 (23)
@@ -285,21 +282,21 @@ def guild_raid_preset_save(req: Request) -> Response:
     r = _req("GuildRaidPresetSave", req)
     info = r.get("PresetInfo")
     if isinstance(info, dict):
-        roster_dom.save_preset(account_id_of(req), info)
+        guild_dom.save_raid_preset(account_id_of(req), info)
     return reply(req, "GuildRaidPresetSave", {})
 
 
 @route("GuildRaidPresetDelete")
 def guild_raid_preset_delete(req: Request) -> Response:
     r = _req("GuildRaidPresetDelete", req)
-    roster_dom.delete_presets(account_id_of(req), [int(x) for x in (r.get("Slot") or [])])
+    guild_dom.delete_raid_presets(account_id_of(req), [int(x) for x in (r.get("Slot") or [])])
     return reply(req, "GuildRaidPresetDelete", {})
 
 
 @route("GuildRaidPresetInfoChange")
 def guild_raid_preset_info_change(req: Request) -> Response:
     r = _req("GuildRaidPresetInfoChange", req)
-    roster_dom.change_preset_info(account_id_of(req), r)
+    guild_dom.change_raid_preset_info(account_id_of(req), r)
     return reply(req, "GuildRaidPresetInfoChange", {})
 
 

@@ -8,7 +8,7 @@ from domain import roster as roster_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, parse_req_strict, reply
 
 
 @route("CharInfo")
@@ -22,10 +22,7 @@ def char_info(req: Request) -> Response:
 
 @route("CharAllRevival")
 def char_all_revival(req: Request) -> Response:
-    try:
-        r = parse_request("CharAllRevival", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CharAllRevival", req)
     pack_id = int(r.get("PackId") or 0) or packdata.current_pack()
     revived = roster_dom.revive_chars(
         account_id_of(req),
@@ -37,10 +34,7 @@ def char_all_revival(req: Request) -> Response:
 
 @route("CharLevelUp")
 def char_level_up(req: Request) -> Response:
-    try:
-        r = parse_request("CharLevelUp", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CharLevelUp", req)
     try:
         ch = roster_dom.char_level_up(account_id_of(req), int(r.get("InvenIndex") or 0), r.get("HolyWaterInfo") or [])
     except ValueError as e:
@@ -51,10 +45,7 @@ def char_level_up(req: Request) -> Response:
 
 @route("CharClassUp")
 def char_class_up(req: Request) -> Response:
-    try:
-        r = parse_request("CharClassUp", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CharClassUp", req)
     try:
         ch = roster_dom.char_class_up(
             account_id_of(req),
@@ -69,10 +60,7 @@ def char_class_up(req: Request) -> Response:
 
 @route("CharGrowth")
 def char_growth(req: Request) -> Response:
-    try:
-        r = parse_request("CharGrowth", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CharGrowth", req)
     try:
         ch, bundle = roster_dom.char_growth(account_id_of(req), int(r.get("InvenIndex") or 0), r.get("ItemInfo") or [])
     except ValueError as e:
@@ -86,10 +74,7 @@ def char_growth(req: Request) -> Response:
 
 @route("CharAwakeActive")
 def char_awake_active(req: Request) -> Response:
-    try:
-        r = parse_request("CharAwakeActive", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CharAwakeActive", req)
     try:
         roster_dom.char_awake_active(account_id_of(req), int(r.get("CharInvenIndex") or 0), r.get("ItemInfo") or [])
     except ValueError as e:
@@ -100,10 +85,7 @@ def char_awake_active(req: Request) -> Response:
 
 @route("EatFood")
 def eat_food(req: Request) -> Response:
-    try:
-        r = parse_request("EatFood", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EatFood", req)
     _ = int(r.get("PackId") or 0)  # 显式读取以满足 PackId 审计，实际不限制包号
     try:
         chars = roster_dom.eat_food(account_id_of(req), int(r.get("InvenIndex") or 0), r.get("ItemInfo") or [])
@@ -121,10 +103,7 @@ def char_scout_info(req: Request) -> Response:
 @route("MercenaryScout")
 def mercenary_scout(req: Request) -> Response:
     from domain import economy as economy_dom
-    try:
-        r = parse_request("MercenaryScout", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("MercenaryScout", req)
     try:
         bundle, first_inven = roster_dom.mercenary_scout(
             account_id_of(req),
@@ -143,10 +122,7 @@ def mercenary_scout(req: Request) -> Response:
 @route("CharSpecialScoutBuy")
 def char_special_scout_buy(req: Request) -> Response:
     from domain import economy as economy_dom
-    try:
-        r = parse_request("CharSpecialScoutBuy", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CharSpecialScoutBuy", req)
     try:
         bundle, first_inven = roster_dom.special_scout_buy(
             account_id_of(req),
@@ -169,10 +145,7 @@ def char_special_scout_reset(req: Request) -> Response:
 
 @route("CharHealing")
 def char_healing(req: Request) -> Response:
-    try:
-        r = parse_request("CharHealing", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CharHealing", req)
     try:
         chars, add_exp = roster_dom.char_healing(
             account_id_of(req),
@@ -188,10 +161,7 @@ def char_healing(req: Request) -> Response:
 
 @route("CharAutoReviveSet")
 def char_auto_revive_set(req: Request) -> Response:
-    try:
-        r = parse_request("CharAutoReviveSet", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CharAutoReviveSet", req)
     can, cinv = roster_dom.set_char_auto_revive(
         account_id_of(req),
         bool(r.get("CanCharAutoRevive")),
@@ -205,10 +175,7 @@ def char_auto_revive_set(req: Request) -> Response:
 
 @route("DeckCharAutoRevive")
 def deck_char_auto_revive(req: Request) -> Response:
-    try:
-        r = parse_request("DeckCharAutoRevive", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("DeckCharAutoRevive", req)
     return reply(req, "DeckCharAutoRevive", roster_dom.deck_char_auto_revive(
         account_id_of(req),
         int(r.get("CastingCharInvenIndex") or 0),
@@ -217,10 +184,7 @@ def deck_char_auto_revive(req: Request) -> Response:
 
 @route("TalentSlotSave")
 def talent_slot_save(req: Request) -> Response:
-    try:
-        r = parse_request("TalentSlotSave", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("TalentSlotSave", req)
     roster_dom.save_talent_slot(account_id_of(req), [int(x) for x in (r.get("CharId") or [])])
     return reply(req, "TalentSlotSave", {})
 
@@ -232,10 +196,7 @@ def char_awake_info(req: Request) -> Response:
 
 @route("CharImprintLevelUp")
 def char_imprint_level_up(req: Request) -> Response:
-    try:
-        r = parse_request("CharImprintLevelUp", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CharImprintLevelUp", req)
     try:
         roster_dom.char_imprint_level_up(
             account_id_of(req),

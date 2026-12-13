@@ -12,7 +12,7 @@ from protocol import now_ms, parse_request
 from routes import Request, Response, route
 
 from ._time import next_daily, next_monthly, next_weekly
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, key_of, parse_req_optional, parse_req_strict, reply
 
 
 @route("ShopInfo")
@@ -27,10 +27,7 @@ def shop_open(req: Request) -> Response:
 
 @route("ShopBuy")
 def shop_buy(req: Request) -> Response:
-    try:
-        r = parse_request("ShopBuy", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("ShopBuy", req)
     try:
         bundle, shops = economy_dom.shop_buy(account_id_of(req), r.get("ShopBuyInfo") or [])
     except ValueError as e:
@@ -41,10 +38,7 @@ def shop_buy(req: Request) -> Response:
 
 @route("ShopSell")
 def shop_sell(req: Request) -> Response:
-    try:
-        r = parse_request("ShopSell", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("ShopSell", req)
     try:
         bundle = economy_dom.shop_sell(account_id_of(req), int(r.get("ShopId") or 0), r.get("ItemInfo") or [])
     except ValueError as e:
@@ -66,10 +60,7 @@ def cash_shop_info(req: Request) -> Response:
 
 @route("CashShopBuy")
 def cash_shop_buy(req: Request) -> Response:
-    try:
-        r = parse_request("CashShopBuy", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CashShopBuy", req)
     try:
         bundle = economy_dom.cash_shop_buy(
             account_id_of(req),
@@ -94,20 +85,14 @@ def cash_shop_buy(req: Request) -> Response:
 @route("ChargeCostInfo")
 def charge_cost_info(req: Request) -> Response:
     from domain import events_daily as ed_dom
-    try:
-        r = parse_request("ChargeCostInfo", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_optional("ChargeCostInfo", req)
     res = ed_dom.charge_cost_info(account_id_of(req), list(r.get("ElementType") or []))
     return reply(req, "ChargeCostInfo", res)
 
 
 @route("ShopFavoriteSave")
 def shop_favorite_save(req: Request) -> Response:
-    try:
-        r = parse_request("ShopFavoriteSave", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("ShopFavoriteSave", req)
     economy_dom.shop_favorite_save(
         account_id_of(req),
         int(r.get("ShopId") or 0),
@@ -119,9 +104,6 @@ def shop_favorite_save(req: Request) -> Response:
 
 @route("ShopFavoriteMigration")
 def shop_favorite_migration(req: Request) -> Response:
-    try:
-        r = parse_request("ShopFavoriteMigration", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("ShopFavoriteMigration", req)
     favs = economy_dom.shop_favorite_migration(account_id_of(req), list(r.get("FavoriteInfo") or []))
     return reply(req, "ShopFavoriteMigration", {"FavoriteInfo": favs})

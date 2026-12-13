@@ -31,14 +31,105 @@ class Response:
 
 
 ROUTES: dict[str, object] = {}
+ROUTE_META: dict[str, dict] = {}
+
+# 虽以 *Info 结尾但首次访问可能执行懒建档/发奖写入的端点，必须纳入写事务保护
+_WRITING_INFO_ENDPOINTS = {
+    "PackInGameInfo",
+    "ColosseumUserInfo",
+    "GuildInitInfo",
+    "PvpBattleUserInfo",
+    "RoomChatReportAndBlockInfo",
+    "FishingUserInfo",
+    "LifeInfo",
+    "AttendanceInfo",
+    "Attendance",
+    "CharInfo",
+    "ItemInfo",
+    "CostumeInfo",
+    "DeckInfo",
+    "PackInfo",
+    "UserContentsInfo",
+    "BattleEnter",
+    "LoginUser",
+    "JoinUser",
+    "Batch",
+    "BatchRequest",
+}
+
+_READONLY_EXACT = {
+    "MaintenanceInfo",
+    "ServerInfo",
+    "ServerNowTime",
+    "NoticeInfo",
+    "NoticeDetailInfo",
+    "StateCheckInfoJson",
+    "BalanceVersionCheck",
+    "UpdateAgeGate",
+    "ScheduleInfo",
+    "EventScheduleInfo",
+    "EventHubInfo",
+    "CashShopInfo",
+    "ShopInfo",
+    "ShopOpen",
+    "GachaInfo",
+    "GachaLog",
+    "MissionInfo",
+    "AchievementInfo",
+    "MailInfo",
+    "MailHistoryInfo",
+    "PresetInfo",
+    "GuildRaidPresetInfo",
+    "QuestMaxClearInfo",
+    "PackPreviewInfo",
+    "TutorialInfo",
+    "FieldDeckInfo",
+    "EquipInfo",
+    "RecipeInfo",
+    "PassInfo",
+    "PersonalInfo",
+    "BattleStart",
+    "PopularEquipInfo",
+    "PopularCostumeInfo",
+    "RecommendDeckInfo",
+    "MiniGameRelayServerInfo",
+    "FishingMultiRoomInfo",
+    "FriendInfoList",
+    "FriendReceiveList",
+    "FriendSendList",
+    "FriendRecommend",
+    "FriendSearch",
+    "TotalRanking",
+    "CharVoteRanking",
+    "CharVoteSeasonRanking",
+    "EvilCastleRankingInfo",
+    "EvilCastleStageRankingInfo",
+    "EvilCastleRogueLikeRankInfo",
+    "MonsterHuntRankInfo",
+    "SkyWayScheduleInfo",
+    "MonsterInfo",
+    "HuntDispatchRewardPreview",
+}
 
 
-def route(*names):
+def route(*names: str, readonly: bool | None = None):
     def deco(fn):
         for n in names:
             ROUTES[n] = fn
+            ROUTE_META[n] = {"readonly": readonly}
         return fn
     return deco
+
+
+def is_readonly_endpoint(endpoint: str) -> bool:
+    meta = ROUTE_META.get(endpoint)
+    if meta is not None and meta.get("readonly") is not None:
+        return bool(meta["readonly"])
+    if endpoint in _WRITING_INFO_ENDPOINTS:
+        return False
+    if endpoint in _READONLY_EXACT:
+        return True
+    return False
 
 
 def load_routes() -> dict:

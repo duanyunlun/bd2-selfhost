@@ -248,3 +248,133 @@ function Get-BD2ManifestHashes {
   }
   return $res
 }
+
+function Get-BD2FileSha256 {
+  param([Parameter(Mandatory = $true)][string]$Path)
+  if (-not (Test-Path -LiteralPath $Path)) { return '' }
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+  try {
+    $bytes = $sha.ComputeHash($fs)
+    return ([System.BitConverter]::ToString($bytes).Replace('-', '').ToUpperInvariant())
+  } finally {
+    $fs.Dispose()
+    $sha.Dispose()
+  }
+}
+
+function Resolve-BD2IntegrityFromText {
+  param([string]$Text)
+  if (-not $Text) { return 'Unknown' }
+  if ($Text -match '\(ML;(?:[^;]*;){4}(LW|ME|HI|SI)\b') {
+    switch ($Matches[1].ToUpperInvariant()) {
+      'LW' { return 'Low' }
+      'ME' { return 'Medium' }
+      'HI' { return 'High' }
+      'SI' { return 'System' }
+    }
+  }
+  if ($Text -match 'Mandatory Label\\(Low|Medium|High|System)\s+Mandatory\s+Level') {
+    return $Matches[1]
+  }
+  if ($Text -match '(?:Mandatory Label|强制标签)\\(?:(低|中|中等|高|系统)强制级别|(Low|Medium|High|System))') {
+    $tok = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
+    switch ($tok) {
+      '低' { return 'Low' }
+      '中' { return 'Medium' }
+      '中等' { return 'Medium' }
+      '高' { return 'High' }
+      '系统' { return 'System' }
+      default { return $tok }
+    }
+  }
+  if ($Text -match '(低|中等|高|系统)强制级别') {
+    switch ($Matches[1]) {
+      '低' { return 'Low' }
+      '中等' { return 'Medium' }
+      '高' { return 'High' }
+      '系统' { return 'System' }
+    }
+  }
+  return 'Unknown'
+}
+
+function Get-BD2IntegrityLabel {
+  param([Parameter(Mandatory = $true)][string]$Path)
+  if (-not (Test-Path -LiteralPath $Path)) { return 'Missing' }
+  try {
+    $acl = Get-Acl -LiteralPath $Path -Audit -ErrorAction SilentlyContinue
+    if ($acl -and $acl.Sddl) {
+      $fromSddl = Resolve-BD2IntegrityFromText -Text $acl.Sddl
+      if ($fromSddl -ne 'Unknown') { return $fromSddl }
+    }
+  } catch { }
+  $out = (& icacls $Path 2>&1 | Out-String)
+  return (Resolve-BD2IntegrityFromText -Text $out)
+}
+
+function Invoke-BD2SubScript {
+  param(
+    [Parameter(Mandatory = $true)][string]$PsExe,
+    [Parameter(Mandatory = $true)][string]$ScriptPath,
+    [string[]]$ScriptArgs = @(),
+    [int]$TailLines = 0
+  )
+  if (-not (Test-Path -LiteralPath $ScriptPath)) {
+    throw ("缺少子脚本: {0}" -f $ScriptPath)
+  }
+  $global:LASTEXITCODE = 0
+  $prevEA = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  $allOut = @()
+  try {
+    $allOut = @(& $PsExe -NoProfile -ExecutionPolicy Bypass -File $ScriptPath @ScriptArgs 2>&1)
+    $code = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $prevEA
+  }
+  $show = $allOut
+  if ($TailLines -gt 0 -and $allOut.Count -gt $TailLines) {
+    $show = @($allOut | Select-Object -Last $TailLines)
+  }
+  foreach ($line in $show) {
+    Write-Host ("  {0}" -f $line)
+  }
+  if ($code -ne 0) {
+    throw ("子脚本执行失败 (exit={0}): {1}" -f $code, (Split-Path -Leaf $ScriptPath))
+  }
+}
+
+function Write-BD2OriginalBackupManifest {
+  param(
+    [Parameter(Mandatory = $true)][string]$BackupDir,
+    [string]$Source = 'auto',
+    [string]$GameVersion = ''
+  )
+  if (-not (Test-Path -LiteralPath $BackupDir)) { return }
+  $manifestPath = Join-Path $Script:BD2Root 'client\manifest.json'
+  if (-not $GameVersion -and (Test-Path -LiteralPath $manifestPath)) {
+    try {
+      $m = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      if ($m.version) { $GameVersion = [string]$m.version }
+    } catch { }
+  }
+  $filesObj = @{}
+  foreach ($item in @(Get-ChildItem -LiteralPath $BackupDir -File -ErrorAction SilentlyContinue)) {
+    if ($item.Name -eq 'backup_manifest.json') { continue }
+    $filesObj[$item.Name] = @{
+      sha256 = (Get-BD2FileSha256 -Path $item.FullName)
+      size   = [int64]$item.Length
+      source = $Source
+    }
+  }
+  $obj = [ordered]@{
+    manifest_version = 1
+    game_version     = $GameVersion
+    created_at       = (Get-Date).ToString('o')
+    source           = $Source
+    files            = $filesObj
+  }
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText((Join-Path $BackupDir 'backup_manifest.json'), ($obj | ConvertTo-Json -Depth 5), $utf8NoBom)
+}

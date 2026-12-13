@@ -7,11 +7,12 @@ import random
 import time
 
 import gamedata
+import live_ops
 from store import repo
 from store.repos import economy_repo
 from store.uow import UnitOfWork
 
-from . import economy
+from . import clock, economy
 
 SEC_LIFE = "side:life"
 SEC_LIFE_ACTION = "side:life_action"
@@ -468,34 +469,80 @@ def life_tool_upgrade(account_id: int, group_id: int) -> dict:
 
 def life_shop_buy_info(account_id: int) -> dict:
     st = _life_state(account_id)
-    now = _now_ms()
+    now = clock.now_ms()
     return {
         "BuyInfo": list((st.get("shop_buys") or {}).values()),
-        "DailyResetTime": now + 86400_000,
-        "WeeklyResetTime": now + 7 * 86400_000,
-        "MonthlyResetTime": now + 30 * 86400_000,
+        "DailyResetTime": clock.next_daily_ms(now),
+        "WeeklyResetTime": clock.next_weekly_ms(now),
+        "MonthlyResetTime": clock.next_monthly_ms(now),
     }
 
 
 def life_shop_buy(account_id: int, group_id: int, item_id: int, buy_count: int) -> dict:
     gid = int(group_id or 1)
     iid = int(item_id or 1)
-    cnt = max(1, int(buy_count or 1))
+    cnt = int(buy_count or 1)
+    if cnt <= 0 or cnt > 999:
+        raise ValueError(f"Invalid life_shop_buy count={cnt}")
+    row = gamedata.life_buy_item_row(gid, iid)
+    if not row:
+        raise ValueError(f"Unknown LifeBuyItem group={gid} id={iid}")
+    rt = int(row.get("ItemType") or 0)
+    rid = int(row.get("ItemId") or 0)
+    rc = max(1, int(row.get("ItemCount") or 1)) * cnt
+    if rt <= 0:
+        raise ValueError(f"Invalid reward config for LifeBuyItem {gid}/{iid}")
+
+    shop_free = bool(live_ops.get_overrides().get("shop_free", False))
+    ptype = int(row.get("PriceType") or 64)
+    pcnt = int(row.get("PriceCount") or 0) * cnt
+    lim_cnt = int(row.get("PurchaseLimitCount") or 0)
     k = f"{gid}:{iid}"
     with UnitOfWork(account_id):
         st = _life_state(account_id)
         cur = dict(st["shop_buys"].get(k) or {"GroupId": gid, "Id": iid, "BuyCount": 0})
+        if lim_cnt > 0 and int(cur.get("BuyCount") or 0) + cnt > lim_cnt:
+            raise ValueError(f"Life shop limit exceeded {k}: {cur.get('BuyCount')}+{cnt}>{lim_cnt}")
+        if ptype > 0 and pcnt > 0 and not shop_free:
+            economy.consume_currency(account_id, ptype, pcnt)
         cur["BuyCount"] = int(cur.get("BuyCount") or 0) + cnt
         st["shop_buys"][k] = cur
         repo.save_section(account_id, SEC_LIFE, st)
-        bundle = economy.grant_rewards(account_id, [{"Type": 4, "Id": 0, "Count": 200 * cnt}], source=f"life_shop {k}")
+        bundle = economy.grant_rewards(account_id, [{"Type": rt, "Id": rid, "Count": rc}], source=f"life_shop {k}")
         return {"RewardInfo": bundle}
 
 
 def life_shop_sell(account_id: int, sell_items: list[dict]) -> dict:
-    total = sum(max(1, int(x.get("SellCount") or 1)) * 50 for x in (sell_items or []) if isinstance(x, dict)) or 50
-    bundle = economy.grant_rewards(account_id, [{"Type": 4, "Id": 0, "Count": total}], source="life_sell")
-    return {"RewardInfo": bundle}
+    if not sell_items:
+        return {"RewardInfo": economy.empty_bundle()}
+    payout_total = 0
+    payout_type = 64
+    with UnitOfWork(account_id):
+        for x in sell_items:
+            if not isinstance(x, dict):
+                continue
+            inven = int(x.get("InvenIndex") or 0)
+            cnt = int(x.get("SellCount") if "SellCount" in x else (x.get("Count") if "Count" in x else 1))
+            if inven <= 0 or cnt <= 0:
+                raise ValueError(f"Invalid life_shop_sell item inven={inven} count={cnt}")
+            owned = economy_repo.get_item_by_inven(account_id, inven)
+            if not owned:
+                raise ValueError(f"Life sell item not found: inven={inven}")
+            economy_repo.consume_item_by_inven(account_id, inven, cnt)
+            gid = int(x.get("GroupId") or 1)
+            iid = int(x.get("Id") or owned.get("Id") or 0)
+            srow = gamedata.life_sell_item_row(gid, iid)
+            if srow:
+                payout_type = int(srow.get("PriceType") or 64)
+                payout_total += max(1, int(srow.get("PriceCount") or 1)) * cnt
+            else:
+                payout_total += 50 * cnt
+        bundle = (
+            economy.grant_rewards(account_id, [{"Type": payout_type, "Id": 0, "Count": payout_total}], source="life_sell")
+            if payout_total > 0
+            else economy.empty_bundle()
+        )
+        return {"RewardInfo": bundle}
 
 
 # ================================================================== 生活动作 (12)
@@ -660,7 +707,9 @@ def la_artifact_lock(account_id: int, inst_id: int, is_lock: bool) -> dict:
     key = str(int(inst_id or 0))
     with UnitOfWork(account_id):
         st = _la_state(account_id)
-        art = dict(st["artifacts"].get(key) or _make_artifact(int(inst_id or 1)))
+        if key not in st["artifacts"]:
+            raise ValueError(f"Artifact not found: {key}")
+        art = dict(st["artifacts"][key])
         art["IsLock"] = bool(is_lock)
         st["artifacts"][key] = art
         repo.save_section(account_id, SEC_LIFE_ACTION, st)
@@ -672,14 +721,20 @@ def la_artifact_upgrade(account_id: int, inst_id: int, count: int) -> dict:
     inc = max(1, int(count or 1))
     with UnitOfWork(account_id):
         st = _la_state(account_id)
-        art = dict(st["artifacts"].get(key) or _make_artifact(int(inst_id or 1)))
+        if key not in st["artifacts"]:
+            raise ValueError(f"Artifact not found: {key}")
+        need_mana = 20 * inc
+        have_mana = int(st.get("mana_crystal") or 0)
+        if have_mana < need_mana:
+            raise ValueError(f"Not enough mana_crystal: need={need_mana}, have={have_mana}")
+        art = dict(st["artifacts"][key])
         inner = dict(art.get("Artifact") or {})
         inner["Level"] = min(15, int(inner.get("Level") or 1) + inc)
         art["Artifact"] = inner
         st["artifacts"][key] = art
-        st["mana_crystal"] = max(0, int(st.get("mana_crystal") or 0) - 20 * inc)
+        st["mana_crystal"] = have_mana - need_mana
         repo.save_section(account_id, SEC_LIFE_ACTION, st)
-    return {"Artifact": art, "Cost": [{"ItemType": 1, "ItemId": 0, "ItemCount": 20 * inc, "RemainingCount": int(st["mana_crystal"])}]}
+    return {"Artifact": art, "Cost": [{"ItemType": 1, "ItemId": 0, "ItemCount": need_mana, "RemainingCount": int(st["mana_crystal"])}]}
 
 
 def la_artifact_equip(account_id: int, inst_id: int, char_id: int) -> dict:
@@ -687,11 +742,12 @@ def la_artifact_equip(account_id: int, inst_id: int, char_id: int) -> dict:
     cid = max(1, int(char_id or 1))
     with UnitOfWork(account_id):
         st = _la_state(account_id)
+        if key not in st["artifacts"]:
+            raise ValueError(f"Artifact not found: {key}")
         st["characters"].setdefault(str(cid), {"SkillLevel": []})
-        if key in st["artifacts"]:
-            st["artifacts"][key]["EquipCharacterId"] = cid
-            st["artifacts"][key]["EquipSlot"] = 1
-            st["last_char_id"] = cid
+        st["artifacts"][key]["EquipCharacterId"] = cid
+        st["artifacts"][key]["EquipSlot"] = 1
+        st["last_char_id"] = cid
         repo.save_section(account_id, SEC_LIFE_ACTION, st)
     return {"Character": _la_char_list(st)}
 
@@ -700,24 +756,27 @@ def la_artifact_unequip(account_id: int, inst_id: int) -> dict:
     key = str(int(inst_id or 0))
     with UnitOfWork(account_id):
         st = _la_state(account_id)
-        if key in st["artifacts"]:
-            st["artifacts"][key]["EquipCharacterId"] = 0
-            st["artifacts"][key]["EquipSlot"] = 0
-            repo.save_section(account_id, SEC_LIFE_ACTION, st)
+        if key not in st["artifacts"]:
+            raise ValueError(f"Artifact not found: {key}")
+        st["artifacts"][key]["EquipCharacterId"] = 0
+        st["artifacts"][key]["EquipSlot"] = 0
+        repo.save_section(account_id, SEC_LIFE_ACTION, st)
     return {"Character": _la_char_list(st)}
 
 
 def la_artifact_swap(account_id: int, inst_ids: list[int]) -> dict:
     with UnitOfWork(account_id):
         st = _la_state(account_id)
-        if len(inst_ids or []) >= 2:
-            a1 = st["artifacts"].get(str(int(inst_ids[0])))
-            a2 = st["artifacts"].get(str(int(inst_ids[1])))
-            if a1 and a2:
-                c1, s1 = a1.get("EquipCharacterId", 0), a1.get("EquipSlot", 0)
-                a1["EquipCharacterId"], a1["EquipSlot"] = a2.get("EquipCharacterId", 0), a2.get("EquipSlot", 0)
-                a2["EquipCharacterId"], a2["EquipSlot"] = c1, s1
-                repo.save_section(account_id, SEC_LIFE_ACTION, st)
+        if len(inst_ids or []) < 2:
+            raise ValueError("Need 2 artifacts to swap")
+        a1 = st["artifacts"].get(str(int(inst_ids[0])))
+        a2 = st["artifacts"].get(str(int(inst_ids[1])))
+        if not a1 or not a2:
+            raise ValueError("Artifact not found for swap")
+        c1, s1 = a1.get("EquipCharacterId", 0), a1.get("EquipSlot", 0)
+        a1["EquipCharacterId"], a1["EquipSlot"] = a2.get("EquipCharacterId", 0), a2.get("EquipSlot", 0)
+        a2["EquipCharacterId"], a2["EquipSlot"] = c1, s1
+        repo.save_section(account_id, SEC_LIFE_ACTION, st)
     return {"Character": _la_char_list(st)}
 
 
@@ -725,6 +784,12 @@ def la_artifact_combine(account_id: int, inst_ids: list[int]) -> dict:
     with UnitOfWork(account_id):
         st = _la_state(account_id)
         deleted = [int(x) for x in (inst_ids or []) if str(int(x)) in st["artifacts"]]
+        if not deleted:
+            raise ValueError("No valid artifacts to combine")
+        for d in deleted:
+            art = st["artifacts"][str(d)]
+            if art.get("IsLock") or int(art.get("EquipCharacterId") or 0) > 0:
+                raise ValueError(f"Cannot combine locked/equipped artifact {d}")
         for d in deleted:
             st["artifacts"].pop(str(d), None)
         seq = int(st.get("next_art") or 1)
@@ -747,15 +812,22 @@ def la_artifact_split(account_id: int, inst_ids: list[int]) -> dict:
     with UnitOfWork(account_id):
         st = _la_state(account_id)
         deleted = [int(x) for x in (inst_ids or []) if str(int(x)) in st["artifacts"]]
+        if not deleted:
+            raise ValueError("No valid artifacts to split")
+        for d in deleted:
+            art = st["artifacts"][str(d)]
+            if art.get("IsLock") or int(art.get("EquipCharacterId") or 0) > 0:
+                raise ValueError(f"Cannot split locked/equipped artifact {d}")
         for d in deleted:
             st["artifacts"].pop(str(d), None)
-        st["mana_crystal"] = int(st.get("mana_crystal") or 0) + 50 * max(1, len(deleted))
+        gain = 50 * len(deleted)
+        st["mana_crystal"] = int(st.get("mana_crystal") or 0) + gain
         repo.save_section(account_id, SEC_LIFE_ACTION, st)
     return {
         "DeletedArtifactInstanceId": deleted,
         "Artifact": [],
         "Cost": [],
-        "Reward": [{"ItemType": 1, "ItemId": 0, "ItemCount": 50 * max(1, len(deleted)), "RemainingCount": int(st["mana_crystal"])}],
+        "Reward": [{"ItemType": 1, "ItemId": 0, "ItemCount": gain, "RemainingCount": int(st["mana_crystal"])}],
         "PromotedArtifactInstanceId": [],
         "NewCollectionArtifactId": [],
     }

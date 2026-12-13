@@ -414,3 +414,47 @@ def list_rewards(account_id: int) -> list[dict]:
         (int(account_id),),
     ).fetchall()
     return [dict(r) for r in rows]
+
+
+# ------------------------------------------------------------------ player_shop_purchase
+def get_shop_buy_counts(account_id: int, shop_kind: str, shop_id: int, period_key: str) -> dict[int, int]:
+    rows = get_conn().execute(
+        "SELECT product_id, buy_count FROM player_shop_purchase "
+        "WHERE account_id=? AND shop_kind=? AND shop_id=? AND period_key=?",
+        (int(account_id), str(shop_kind), int(shop_id), str(period_key)),
+    ).fetchall()
+    return {int(r["product_id"]): int(r["buy_count"]) for r in rows}
+
+
+def get_shop_product_buy_count(
+    account_id: int, shop_kind: str, shop_id: int, product_id: int, period_key: str
+) -> int:
+    row = get_conn().execute(
+        "SELECT buy_count FROM player_shop_purchase "
+        "WHERE account_id=? AND shop_kind=? AND shop_id=? AND product_id=? AND period_key=?",
+        (int(account_id), str(shop_kind), int(shop_id), int(product_id), str(period_key)),
+    ).fetchone()
+    return int(row["buy_count"]) if row else 0
+
+
+def add_shop_buy_count(
+    account_id: int, shop_kind: str, shop_id: int, product_id: int, period_key: str, delta: int
+) -> int:
+    d = int(delta)
+    if d <= 0:
+        return get_shop_product_buy_count(account_id, shop_kind, shop_id, product_id, period_key)
+    now = _now()
+    with tx() as conn:
+        conn.execute(
+            "INSERT INTO player_shop_purchase(account_id, shop_kind, shop_id, product_id, period_key, buy_count, updated_at) "
+            "VALUES(?,?,?,?,?,?,?) "
+            "ON CONFLICT(account_id, shop_kind, shop_id, product_id, period_key) "
+            "DO UPDATE SET buy_count = buy_count + excluded.buy_count, updated_at = excluded.updated_at",
+            (int(account_id), str(shop_kind), int(shop_id), int(product_id), str(period_key), d, now),
+        )
+        row = conn.execute(
+            "SELECT buy_count FROM player_shop_purchase "
+            "WHERE account_id=? AND shop_kind=? AND shop_id=? AND product_id=? AND period_key=?",
+            (int(account_id), str(shop_kind), int(shop_id), int(product_id), str(period_key)),
+        ).fetchone()
+        return int(row["buy_count"]) if row else d

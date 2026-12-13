@@ -7,7 +7,7 @@ from domain import roster as roster_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, parse_req_strict, reply
 
 
 @route("FieldDeckInfo")
@@ -17,20 +17,13 @@ def field_deck_info(req: Request) -> Response:
 
 @route("FieldDeckSave")
 def field_deck_save(req: Request) -> Response:
-    try:
-        r = parse_request("FieldDeckSave", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("FieldDeckSave", req)
     roster_dom.save_field_deck(account_id_of(req), r.get("FieldDeckInfo") or [])
     return reply(req, "FieldDeckSave", {})
 
 
 @route("SaveFieldCharControlDeckType")
 def save_field_char_control_deck_type(req: Request) -> Response:
-    try:
-        r = parse_request("SaveFieldCharControlDeckType", req.body, key_of(req))
-    except Exception:
-        r = None
-    if isinstance(r, dict):
-        roster_dom.set_control_deck_type(account_id_of(req), int(r.get("FieldCharControlDeckType") or 0))
+    r = parse_req_strict("SaveFieldCharControlDeckType", req)
+    roster_dom.set_control_deck_type(account_id_of(req), int(r.get("FieldCharControlDeckType") or 0))
     return reply(req, "SaveFieldCharControlDeckType", {})

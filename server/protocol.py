@@ -411,7 +411,10 @@ def build_envelope(endpoint: str, *, raw: bytes | None = None, obj: dict | None 
         data = inner
     else:
         k = FIXED_KEY if endpoint in FIXED_KEY_PACKETS else (key or "")
-        data = aes.encrypt(inner, k)
+        if error_type != 0 and not k:
+            data = ""
+        else:
+            data = aes.encrypt(inner, k)
 
     notify_b64 = ""
     if not plain and error_type == 0 and endpoint not in FIXED_KEY_PACKETS:
@@ -451,6 +454,39 @@ def decode_request(endpoint: str, body: bytes, key: str | None = None) -> bytes:
         return base64.b64decode(inner.strip())
     except Exception:
         return b""
+
+
+def decode_request_strict(endpoint: str, body: bytes, key: str | None = None) -> bytes:
+    """严格解码请求体：解密/Base64/填充失败时直接抛异常，而不是静默返回 b""。"""
+    if not body:
+        return b""
+    text = body.decode("utf-8", "strict").strip()
+    if not text:
+        return b""
+    if endpoint in PLAIN_PACKETS:
+        return base64.b64decode(text, validate=True)
+    k = FIXED_KEY if endpoint in FIXED_KEY_PACKETS else (key or "")
+    raw_cipher = base64.b64decode(text, validate=True)
+    if not raw_cipher or len(raw_cipher) % 16 != 0:
+        raise ValueError(f"invalid ciphertext length={len(raw_cipher)}")
+    from Crypto.Cipher import AES
+    key_b = k.encode("utf-8") if isinstance(k, str) else k
+    if len(key_b) != 32:
+        raise ValueError(f"AES-256 key 必须 32 字节，当前 {len(key_b)}")
+    decrypted = AES.new(key_b, AES.MODE_CBC, aes.iv).decrypt(raw_cipher)
+    pad = decrypted[-1]
+    if not (1 <= pad <= 16 and decrypted[-pad:] == bytes([pad]) * pad):
+        raise ValueError("invalid PKCS7 padding")
+    inner = decrypted[:-pad].strip()
+    if not inner:
+        return b""
+    return base64.b64decode(inner, validate=True)
+
+
+def parse_request_strict(endpoint: str, body: bytes, key: str | None = None) -> dict:
+    raw = decode_request_strict(endpoint, body, key)
+    name = request_name(endpoint)
+    return decode(name, raw) if raw else {}
 
 
 def parse_request(endpoint: str, body: bytes, key: str | None = None) -> dict:

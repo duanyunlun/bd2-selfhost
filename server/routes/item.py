@@ -13,7 +13,7 @@ from store import repo
 from store.repos import economy_repo
 from templates import templates
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, parse_req_strict, reply
 
 
 @route("ItemInfo")
@@ -23,10 +23,7 @@ def item_info(req: Request) -> Response:
 
 @route("UseResourceItem")
 def use_resource_item(req: Request) -> Response:
-    try:
-        r = parse_request("UseResourceItem", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("UseResourceItem", req)
     inven = int(r.get("InvenIndex") or 0)
     cnt = int(r.get("UseCount") or 1)
     sel = int(r.get("SelectValue") or 0)
@@ -40,20 +37,14 @@ def use_resource_item(req: Request) -> Response:
 
 @route("ItemLock")
 def item_lock(req: Request) -> Response:
-    try:
-        r = parse_request("ItemLock", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("ItemLock", req)
     economy_dom.item_lock(account_id_of(req), list(r.get("ItemLockInfo") or []))
     return reply(req, "ItemLock", {})
 
 
 @route("ItemDump")
 def item_dump(req: Request) -> Response:
-    try:
-        r = parse_request("ItemDump", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("ItemDump", req)
     try:
         economy_dom.item_dump(account_id_of(req), r.get("ItemInfo") or {})
     except ValueError as e:
@@ -69,10 +60,7 @@ def item_storage_info(req: Request) -> Response:
 
 @route("ItemStoragePut")
 def item_storage_put(req: Request) -> Response:
-    try:
-        r = parse_request("ItemStoragePut", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("ItemStoragePut", req)
     try:
         items = economy_dom.item_storage_put(account_id_of(req), r.get("ItemInfo") or {})
     except ValueError as e:
@@ -83,10 +71,7 @@ def item_storage_put(req: Request) -> Response:
 
 @route("ItemStorageOut")
 def item_storage_out(req: Request) -> Response:
-    try:
-        r = parse_request("ItemStorageOut", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("ItemStorageOut", req)
     try:
         items = economy_dom.item_storage_out(account_id_of(req), r.get("ItemInfo") or {})
     except ValueError as e:
@@ -97,20 +82,14 @@ def item_storage_out(req: Request) -> Response:
 
 @route("ItemStorageUpdate")
 def item_storage_update(req: Request) -> Response:
-    try:
-        r = parse_request("ItemStorageUpdate", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("ItemStorageUpdate", req)
     economy_dom.item_storage_update(account_id_of(req), list(r.get("ItemInfo") or []))
     return reply(req, "ItemStorageUpdate", {})
 
 
 @route("StorageAddSlot")
 def storage_add_slot(req: Request) -> Response:
-    try:
-        r = parse_request("StorageAddSlot", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("StorageAddSlot", req)
     economy_dom.expand_user_slot(account_id_of(req), "StorageSlot", int(r.get("AddSlot") or 0), default_base=100)
     return reply(req, "StorageAddSlot", {})
 
@@ -118,13 +97,8 @@ def storage_add_slot(req: Request) -> Response:
 @route("PrestigeSkinInfo")
 def prestige_skin_info(req: Request) -> Response:
     aid = account_id_of(req)
-    base_list = list((templates.obj("PrestigeSkinInfo") or {}).get("PrestigeSkinInfo") or [])
     owned = repo.get_section(aid, "prestige:skins") or {}
     seen: dict[int, dict] = {}
-    for row in base_list:
-        did = int(row.get("CostumeDesignId") or 0)
-        if did:
-            seen[did] = copy.deepcopy(row)
     if isinstance(owned, dict):
         for row in owned.values():
             if isinstance(row, dict):
@@ -137,13 +111,8 @@ def prestige_skin_info(req: Request) -> Response:
 @route("MyRoomItemInfo")
 def my_room_item_info(req: Request) -> Response:
     aid = account_id_of(req)
-    base_list = list((templates.obj("MyRoomItemInfo") or {}).get("TrophyInfo") or [])
     owned = repo.get_section(aid, "myroom:trophies") or {}
     seen: dict[int, dict] = {}
-    for row in base_list:
-        tid = int(row.get("Id") or 0)
-        if tid:
-            seen[tid] = copy.deepcopy(row)
     if isinstance(owned, dict):
         for row in owned.values():
             if isinstance(row, dict):
@@ -156,11 +125,10 @@ def my_room_item_info(req: Request) -> Response:
 @route("FishingItemInfo")
 def fishing_item_info(req: Request) -> Response:
     aid = account_id_of(req)
-    base = copy.deepcopy(templates.obj("FishingItemInfo") or {})
-    rods = list(base.get("RodInfo") or [])
-    rod_ids = {int(r.get("Id") or 0) for r in rods}
-    items = list(base.get("ItemInfo") or [])
-    item_by_id = {int(i.get("Id") or 0): i for i in items}
+    rods: list[dict] = []
+    rod_ids: set[int] = set()
+    items: list[dict] = []
+    item_by_id: dict[int, dict] = {}
     now_t = int(time.time() * 1000)
     for it in economy_repo.list_items(aid):
         t = int(it.get("Type") or 0)
@@ -187,18 +155,16 @@ def fishing_item_info(req: Request) -> Response:
                 items.append(row)
     if not rods:
         rods.append({"InvenIndex": 2514379, "Id": 1, "TimeValue": now_t})
-    base["RodInfo"] = rods
-    base["ItemInfo"] = items
-    base.setdefault("FishInfo", [])
-    return reply(req, "FishingItemInfo", base)
+    return reply(req, "FishingItemInfo", {
+        "RodInfo": rods,
+        "ItemInfo": items,
+        "FishInfo": [],
+    })
 
 
 @route("ContentOpen")
 def content_open(req: Request) -> Response:
-    try:
-        r = parse_request("ContentOpen", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("ContentOpen", req)
     aid = account_id_of(req)
     req_type = int(r.get("Type") or 0)
     tid = economy_dom.resolve_content_open_ticket(req_type)

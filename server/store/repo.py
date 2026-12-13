@@ -194,15 +194,14 @@ def list_quests(account_id: int, pack_id: int) -> list[dict]:
 
 def upsert_quest(account_id: int, pack_id: int, quest_id: int, value: int = 0,
                  object_ids: list[int] | None = None, is_cleared: bool | None = None) -> None:
-    conn = get_conn()
-    cur = conn.execute(
-        "SELECT object_ids,is_cleared,value FROM quest WHERE account_id=? AND pack_id=? AND quest_id=?",
-        (int(account_id), int(pack_id), int(quest_id))).fetchone()
-    oids = json.dumps(object_ids if object_ids is not None else
-                      (json.loads(cur["object_ids"]) if cur else []))
-    cleared = int(is_cleared) if is_cleared is not None else (cur["is_cleared"] if cur else 0)
-    val = int(value) if value is not None else (cur["value"] if cur else 0)
-    with conn:
+    with tx() as conn:
+        cur = conn.execute(
+            "SELECT object_ids,is_cleared,value FROM quest WHERE account_id=? AND pack_id=? AND quest_id=?",
+            (int(account_id), int(pack_id), int(quest_id))).fetchone()
+        oids = json.dumps(object_ids if object_ids is not None else
+                          (json.loads(cur["object_ids"]) if cur else []))
+        cleared = int(is_cleared) if is_cleared is not None else (cur["is_cleared"] if cur else 0)
+        val = int(value) if value is not None else (cur["value"] if cur else 0)
         conn.execute(
             "INSERT INTO quest(account_id,pack_id,quest_id,value,object_ids,is_cleared,updated_at) "
             "VALUES(?,?,?,?,?,?,?) ON CONFLICT(account_id,pack_id,quest_id) DO UPDATE SET "
@@ -234,8 +233,7 @@ def list_pack_progress(account_id: int) -> list[dict]:
 
 
 def upsert_pack_progress(account_id: int, pack_id: int, clear_quest_count: int) -> None:
-    conn = get_conn()
-    with conn:
+    with tx() as conn:
         conn.execute(
             "INSERT INTO pack_progress(account_id,pack_id,clear_quest_count,updated_at) "
             "VALUES(?,?,?,?) ON CONFLICT(account_id,pack_id) DO UPDATE SET "
@@ -255,8 +253,7 @@ def list_map_active(account_id: int, pack_id: int) -> list[dict]:
 
 def upsert_map_active(account_id: int, pack_id: int, map_id: int,
                       active_info: list[str]) -> None:
-    conn = get_conn()
-    with conn:
+    with tx() as conn:
         conn.execute(
             "INSERT INTO map_active(account_id,pack_id,map_id,active_info,updated_at) "
             "VALUES(?,?,?,?,?) ON CONFLICT(account_id,pack_id,map_id) DO UPDATE SET "
@@ -278,8 +275,7 @@ def get_battle(account_id: int) -> dict | None:
 
 
 def save_battle(account_id: int, battle_id: int, phase: int, payload: dict) -> None:
-    conn = get_conn()
-    with conn:
+    with tx() as conn:
         conn.execute(
             "INSERT INTO battle_state(account_id,battle_id,phase,payload) VALUES(?,?,?,?) "
             "ON CONFLICT(account_id,battle_id) DO UPDATE SET phase=excluded.phase,"

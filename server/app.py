@@ -17,6 +17,7 @@ import os
 import re
 import ssl
 import sys
+import threading
 import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -41,22 +42,66 @@ from store.uow import UnitOfWork  # noqa: E402
 from templates import templates  # noqa: E402
 
 BATCH_ENDPOINTS = {"Batch", "BatchRequest"}
+PUBLIC_SESSIONLESS_ENDPOINTS = {
+    "LoginUser", "JoinUser", "LogoutUser",
+    "ServerInfo", "ServerNowTime", "MaintenanceInfo", "NoticeInfo", "NoticeDetailInfo",
+    "UpdateAgeGate", "StateCheckInfoJson", "BalanceVersionCheck",
+}
 STATIC_PREFIXES = ("/cdn/", "/gamedata/", "/ServerData/", "/GameData/")
 JSON_HDR = {"Content-Type": "application/json; charset=utf-8"}
 
 
 # ------------------------------------------------------------------ 日志
+_LOG_ROTATE_LOCK = threading.Lock()
+
+
+def _append_rotating_log(path: str, line: str, max_bytes: int = 10 * 1024 * 1024) -> None:
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with _LOG_ROTATE_LOCK:
+            if os.path.isfile(path) and os.path.getsize(path) >= max_bytes:
+                bak = path + ".1"
+                try:
+                    os.replace(path, bak)
+                except OSError:
+                    pass
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(line)
+    except Exception:
+        pass
+
+
 class Recorder:
-    def __init__(self):
+    def __init__(self, max_bytes: int = 20 * 1024 * 1024):
         d = config.abs_path("logging.dir")
         os.makedirs(d, exist_ok=True)
+        self.dir = d
+        self.max_bytes = max_bytes
         self.path = os.path.join(d, f"requests-{time.strftime('%Y%m%d-%H%M%S')}.jsonl")
+        self._lock = threading.Lock()
         self.fh = open(self.path, "a", encoding="utf-8")
 
     def write(self, rec: dict) -> None:
         rec["ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-        self.fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-        self.fh.flush()
+        line = json.dumps(rec, ensure_ascii=False) + "\n"
+        with self._lock:
+            if not self.fh.closed:
+                if os.path.isfile(self.path) and os.path.getsize(self.path) >= self.max_bytes:
+                    self.fh.flush()
+                    self.fh.close()
+                    try:
+                        os.replace(self.path, self.path + ".1")
+                    except OSError:
+                        pass
+                    self.fh = open(self.path, "a", encoding="utf-8")
+                self.fh.write(line)
+                self.fh.flush()
+
+    def close(self) -> None:
+        with self._lock:
+            if not self.fh.closed:
+                self.fh.flush()
+                self.fh.close()
 
 
 REC: Recorder | None = None
@@ -130,26 +175,6 @@ class Handler(BaseHTTPRequestHandler):
 
         endpoint = self._endpoint(path)
         token = _cookie_token(self.headers)
-        user = store.user_by_session(token)
-        session_acct = None
-        if user and user.get("AccountId"):
-            session_acct = account_repo.get_account_by_id(int(user["AccountId"]))
-        acct = session_acct if session_acct is not None else slots.get_active_slot()
-        req_key = str((user or {}).get("UserKey") or acct["user_key"])
-        req_owner = int((user or {}).get("OwnerIndex") or acct["owner_index"])
-        req_ctx = context.RequestContext(
-            account_id=int(acct["id"]),
-            owner_index=req_owner,
-            user_key=req_key,
-            uow=UnitOfWork(int(acct["id"])),
-            now_ms=now_ms(),
-            endpoint=endpoint,
-            is_batch=(endpoint in BATCH_ENDPOINTS),
-        )
-        req = Request(method=method, path=path, endpoint=endpoint,
-                      headers=dict(self.headers), body=body,
-                      session_token=token, user=user, ctx=req_ctx)
-
         if REC is not None:
             rec = {"method": method, "path": path, "endpoint": endpoint,
                    "cookie": bool(token), "body_len": len(body)}
@@ -158,18 +183,56 @@ class Handler(BaseHTTPRequestHandler):
             REC.write(rec)
 
         t0 = time.time()
+        user = None
+        req = Request(method=method, path=path, endpoint=endpoint,
+                      headers=dict(self.headers), body=body,
+                      session_token=token, user=None, ctx=None)
         try:
             with player.lock:
+                user = store.user_by_session(token)
+                session_acct = None
+                if user is not None:
+                    if user.get("AccountId"):
+                        session_acct = account_repo.get_account_by_id(int(user["AccountId"]))
+                    if session_acct is None and user.get("OwnerIndex"):
+                        session_acct = account_repo.get_account(int(user["OwnerIndex"]))
+                if token and endpoint not in PUBLIC_SESSIONLESS_ENDPOINTS and (user is None or session_acct is None):
+                    if user is not None and session_acct is None:
+                        store.revoke_session(token)
+                    return self._send(Response(
+                        build_envelope(endpoint, obj={}, error_type=2, error_message="session invalid or expired"),
+                        dict(JSON_HDR),
+                    ))
+                acct = session_acct if session_acct is not None else slots.get_active_slot()
+                req_key = str((user or {}).get("UserKey") or acct["user_key"])
+                req_owner = int((user or {}).get("OwnerIndex") or acct["owner_index"])
+                readonly = (endpoint not in BATCH_ENDPOINTS) and dispatch.is_readonly_endpoint(endpoint)
+                req_uow = UnitOfWork(int(acct["id"]), readonly=readonly)
+                req_ctx = context.RequestContext(
+                    account_id=int(acct["id"]),
+                    owner_index=req_owner,
+                    user_key=req_key,
+                    uow=req_uow,
+                    now_ms=now_ms(),
+                    endpoint=endpoint,
+                    is_batch=(endpoint in BATCH_ENDPOINTS),
+                )
+                req = Request(method=method, path=path, endpoint=endpoint,
+                              headers=dict(self.headers), body=body,
+                              session_token=token, user=user, ctx=req_ctx)
                 with context.use_context(req_ctx):
                     if endpoint in BATCH_ENDPOINTS:
                         from routes.batch import batch_request
                         resp = batch_request(req)
                     else:
-                        resp = dispatch.handle(endpoint, req)
-        except Exception:
-            traceback.print_exc()
-            resp = Response(build_envelope(endpoint, obj={}, error_type=-1,
-                                           error_message="server error"), dict(JSON_HDR))
+                        with req_uow:
+                            resp = dispatch.dispatch_raw(endpoint, req)
+                            if not readonly:
+                                et = dispatch.response_error_type(resp)
+                                if et not in (0, None):
+                                    req_uow.mark_rollback()
+        except Exception as exc:
+            resp = dispatch.error_response(endpoint, req, exc)
 
         ms = (time.time() - t0) * 1000
 
@@ -238,11 +301,11 @@ class Handler(BaseHTTPRequestHandler):
         import time as _t
         _t0 = _t.time()
         def _log(status, extra=""):
-            try:
-                with open(os.path.join(HERE, "logs", "cdn.log"), "a", encoding="utf-8") as f:
-                    f.write(f"{_t.strftime('%H:%M:%S')} {status} {path} {extra} {( _t.time()-_t0)*1000:.0f}ms\n")
-            except Exception:
-                pass
+            log_dir = config.abs_path("logging.dir")
+            _append_rotating_log(
+                os.path.join(log_dir, "cdn.log"),
+                f"{_t.strftime('%H:%M:%S')} {status} {path} {extra} {(_t.time()-_t0)*1000:.0f}ms\n",
+            )
         if path.startswith("/ServerData/"):
             # 客户端 CDN URL = https://dl.bd2.pmang.cloud/ServerData/...
             root = config.abs_path("cdn.root_dir")
@@ -258,9 +321,13 @@ class Handler(BaseHTTPRequestHandler):
             root = config.abs_path("cdn.gamedata_root_dir")
             rel = path[len("/gamedata/"):]
         rel = rel.replace("/", os.sep)
-        full = os.path.normpath(os.path.join(root, rel))
-        root_norm = os.path.normpath(root)
-        if not full.startswith(root_norm) or not os.path.isfile(full):
+        root_real = os.path.realpath(root)
+        full = os.path.realpath(os.path.join(root_real, rel))
+        try:
+            in_root = os.path.commonpath([root_real, full]) == root_real
+        except ValueError:
+            in_root = False
+        if not in_root or not os.path.isfile(full):
             print(f"[GET]  {path}  (404)")
             _log(404, full[-80:])
             return self._send(Response(b"not found", {"Content-Type": "text/plain"}, 404))
@@ -420,15 +487,18 @@ def main() -> None:
         except Exception as e:
             print(f"  TCP/UDP 联机网关启动失败: {e}")
 
-    # 任何退出路径都 checkpoint 一次，避免数据只留在 WAL 里
+    # 任何退出路径都通过优雅停机 -> stop tcp_gateway -> checkpoint -> 关日志
     import atexit
     import signal
+    stop_started = threading.Event()
     atexit.register(_checkpoint_on_exit)
 
     def _on_term(signum, frame):
-        print(f"\n收到信号 {signum}，正在退出…")
-        _checkpoint_on_exit()
-        os._exit(0)
+        if stop_started.is_set():
+            return
+        stop_started.set()
+        print(f"\n收到信号 {signum}，正在优雅停机…")
+        threading.Thread(target=srv.shutdown, daemon=True).start()
 
     for sig in (signal.SIGTERM, getattr(signal, "SIGBREAK", None), getattr(signal, "SIGHUP", None)):
         if sig is not None:
@@ -442,7 +512,14 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\n已停止")
     finally:
+        try:
+            import tcp_gateway as _tg
+            _tg.stop()
+        except Exception:
+            pass
         _checkpoint_on_exit()
+        if REC is not None:
+            REC.close()
 
 
 if __name__ == "__main__":

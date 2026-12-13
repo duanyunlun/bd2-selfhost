@@ -7,7 +7,7 @@ from domain import roster as roster_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, parse_req_strict, reply
 
 
 @route("DeckInfo")
@@ -17,9 +17,6 @@ def deck_info(req: Request) -> Response:
 
 @route("DeckSave")
 def deck_save(req: Request) -> Response:
-    try:
-        r = parse_request("DeckSave", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("DeckSave", req)
     roster_dom.save_deck(account_id_of(req), r.get("DeckInfo") or [])
     return reply(req, "DeckSave", {})

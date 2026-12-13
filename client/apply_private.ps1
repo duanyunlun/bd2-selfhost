@@ -36,13 +36,16 @@ $dnlibNet45  = Join-Path $Root 'tools\bin\dnlib\lib\net45\dnlib.dll'
 
 function Get-Hash8([string]$p) {
   if (-not (Test-Path $p)) { return '' }
-  return (Get-FileHash $p -Algorithm SHA256).Hash.Substring(0, 8).ToUpper()
+  $h = Get-BD2FileSha256 -Path $p
+  if ($h.Length -ge 8) { return $h.Substring(0, 8).ToUpper() }
+  return ''
 }
 
 $curHash = Get-Hash8 $dll
 if (-not (Test-Path $orig) -and $curHash -and ($curHash -ne $expectPatch)) {
   New-Item -ItemType Directory -Force -Path (Split-Path $orig) | Out-Null
   Copy-Item $dll $orig -Force
+  Write-BD2OriginalBackupManifest -BackupDir (Split-Path -Parent $orig) -Source 'apply_private'
   Write-Host "  已自动备份原版 Assembly-CSharp.dll -> $orig"
 }
 
@@ -108,12 +111,11 @@ foreach ($n in 'winhttp.dll','doorstop_config.ini','.doorstop_version','changelo
   }
 }
 # 自建服需要 HostRewrite（官服模式下它会被移走，这里补回来）
-& $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\deploy_plugins.ps1') -Mode private -GameDir $game 2>&1 |
-  ForEach-Object { "  $_" }
+Invoke-BD2SubScript -PsExe $PsExe -ScriptPath (Join-Path $Root 'client\deploy_plugins.ps1') -ScriptArgs @('-Mode', 'private', '-GameDir', $game)
 
 if ($WithHosts) {
   Write-Host '=== 3) 额外写入 hosts（-WithHosts）==='
-  & $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'server\tools\enable_hosts.ps1') | Select-Object -Last 4 | ForEach-Object { "  $_" }
+  Invoke-BD2SubScript -PsExe $PsExe -ScriptPath (Join-Path $Root 'server\tools\enable_hosts.ps1') -TailLines 4
 } else {
   Write-Host '=== 3) hosts：不动（域名改写由 BD2HostRewrite 插件负责）==='
 }

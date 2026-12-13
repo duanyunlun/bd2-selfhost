@@ -21,6 +21,16 @@ NAMES_TSV = os.path.join(os.path.expanduser("~"), "AppData", "LocalLow", "Gamfs"
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 QUEST_TABLE_DIR = os.path.join(os.environ.get("BD2_EXPORT_DIR") or os.path.join(_REPO_ROOT, "analysis", "export"), "common")
 SENTINEL = 18446744073677151616
+_QUEST_ROWS_CACHE: dict[int, list[dict]] = {}
+_NODE_GROUP_CACHE: set[int] | None = None
+_TEMPLATE_CACHE: dict[tuple[str, str], dict] = {}
+
+
+def clear_cache() -> None:
+    _QUEST_ROWS_CACHE.clear()
+    _TEMPLATE_CACHE.clear()
+    global _NODE_GROUP_CACHE
+    _NODE_GROUP_CACHE = None
 
 # 用 ObjectId 记录进度（而不是 Value）的任务条件类型（见 Define_QuestConditionType）
 OBJECT_ID_CONDITION_TYPES = {2, 5, 6, 9, 10, 16, 17, 18}
@@ -206,15 +216,9 @@ def pack_quests(pack_id: int = 1) -> list[dict]:
 
 
 def quest_condition_type(pack_id: int, quest_id: int) -> int:
-    path = os.path.join(QUEST_TABLE_DIR, f"QuestTable{pack_id}.jsonl")
-    try:
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                d = json.loads(line)
-                if int(d.get("Id") or 0) == quest_id:
-                    return int(d.get("ConditionType") or 0)
-    except Exception:
-        pass
+    for d in _quest_rows(pack_id):
+        if int(d.get("Id") or 0) == quest_id:
+            return int(d.get("ConditionType") or 0)
     return -1
 
 
@@ -265,7 +269,11 @@ def pack_in_game_base(pack_id: int = 1, *, use_client_spawn: bool = True) -> dic
     }
 
 def _quest_rows(pack_id: int = 1) -> list[dict]:
-    path = os.path.join(QUEST_TABLE_DIR, f"QuestTable{pack_id}.jsonl")
+    pid = int(pack_id)
+    cached = _QUEST_ROWS_CACHE.get(pid)
+    if cached is not None:
+        return cached
+    path = os.path.join(QUEST_TABLE_DIR, f"QuestTable{pid}.jsonl")
     rows = []
     try:
         with open(path, encoding="utf-8") as f:
@@ -274,7 +282,8 @@ def _quest_rows(pack_id: int = 1) -> list[dict]:
                 if d.get("Id"):
                     rows.append(d)
     except Exception as e:
-        print(f"[starter] QuestTable{pack_id} 读取失败: {e}")
+        print(f"[starter] QuestTable{pid} 读取失败: {e}")
+    _QUEST_ROWS_CACHE[pid] = rows
     return rows
 
 
@@ -373,6 +382,9 @@ def quest_rewards(pack_id: int, quest_id: int) -> list[dict]:
     return []
 
 def _node_group_costumes() -> set[int]:
+    global _NODE_GROUP_CACHE
+    if _NODE_GROUP_CACHE is not None:
+        return _NODE_GROUP_CACHE
     path = os.path.join(QUEST_TABLE_DIR, "CostumeNodeGroupTable.jsonl")
     ids = set()
     try:
@@ -385,6 +397,7 @@ def _node_group_costumes() -> set[int]:
                         ids.add(int(d["Id"]))
     except Exception as e:
         print(f"[starter] 读取 CostumeNodeGroupTable 失败: {e}")
+    _NODE_GROUP_CACHE = ids
     return ids
 
 

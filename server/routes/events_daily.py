@@ -11,14 +11,11 @@ from protocol import fill_defaults, parse_request
 from routes import Request, Response, route
 from templates import templates
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, key_of, parse_req_optional, reply
 
 
 def _req(ep: str, req: Request) -> dict:
-    try:
-        return parse_request(ep, req.body, key_of(req))
-    except Exception:
-        return {}
+    return parse_req_optional(ep, req)
 
 
 @route("EventExchangeInfo")
@@ -118,14 +115,7 @@ def daily_challenge_info(req: Request) -> Response:
 
 @route("EventMissionInfo")
 def event_mission_info(req: Request) -> Response:
-    tpl = copy.deepcopy(templates.obj("EventMissionInfo") or {})
-    fr_missions = sl_dom.friendship_event_missions(account_id_of(req))
-    fr_gids = {int(m.get("GroupId") or 0) for m in fr_missions}
-    base_list = [
-        m for m in (tpl.get("MissionInfo") or [])
-        if int(m.get("GroupId") or 0) not in fr_gids
-    ]
-    return reply(req, "EventMissionInfo", {"MissionInfo": base_list + fr_missions})
+    return reply(req, "EventMissionInfo", ed_dom.event_mission_info(account_id_of(req)))
 
 
 @route("SeasonRewardInfo")

@@ -8,19 +8,20 @@ import time
 
 import gamedata
 import protocol
-from domain import economy
+from domain import clock, economy
 from domain import roster as roster_dom
 from domain import social_multiplayer as mp_dom
-from store.repos import account_repo, multiplayer_repo, roster_repo
+from store import repo
+from store.repos import account_repo, economy_repo, multiplayer_repo, roster_repo
 from store.uow import UnitOfWork
 
 
 def _now_ms() -> int:
-    return int(time.time() * 1000)
+    return clock.now_ms()
 
 
 def _today_str() -> str:
-    return time.strftime("%Y-%m-%d", time.localtime())
+    return clock.daily_key()
 
 
 def _guild_db_info(g: dict) -> dict:
@@ -255,13 +256,26 @@ def guild_join_send_cancel(account_id: int, guild_id: int) -> None:
 
 
 def guild_accept(account_id: int, target_owner_index: int) -> None:
-    g, m = multiplayer_repo.get_member_guild(account_id)
-    if g is None or m is None or int(m.get("role") or 1) < 2:
-        raise ValueError("无审批权限")
-    target = account_repo.get_account(int(target_owner_index or 0))
-    if target is None:
-        raise ValueError("申请者不存在")
-    multiplayer_repo.add_guild_member(int(g["id"]), int(target["id"]), role=1)
+    with UnitOfWork(account_id):
+        g, m = multiplayer_repo.get_member_guild(account_id)
+        if g is None or m is None or int(m.get("role") or 1) < 2:
+            raise ValueError("无审批权限")
+        gid = int(g["id"])
+        target = account_repo.get_account(int(target_owner_index or 0))
+        if target is None:
+            raise ValueError("申请者不存在")
+        tid = int(target["id"])
+        req_aids = {
+            int(r["account_id"])
+            for r in multiplayer_repo.list_guild_join_requests_by_guild(gid)
+        }
+        if tid not in req_aids:
+            raise ValueError("该玩家未向本公会提交入盟申请")
+        tg, _tm = multiplayer_repo.get_member_guild(tid)
+        if tg is not None:
+            raise ValueError("该玩家已加入其他公会")
+        multiplayer_repo.remove_guild_join_request(gid, tid)
+        multiplayer_repo.add_guild_member(gid, tid, role=1)
 
 
 def guild_join_refuse(account_id: int, target_owner_index: int) -> None:
@@ -274,47 +288,68 @@ def guild_join_refuse(account_id: int, target_owner_index: int) -> None:
 
 
 def guild_leave(account_id: int) -> None:
-    g, m = multiplayer_repo.get_member_guild(account_id)
-    if g is None or m is None:
-        return
-    gid = int(g["id"])
-    members = multiplayer_repo.list_guild_members(gid)
-    multiplayer_repo.remove_guild_member(gid, account_id)
-    remaining = [row for row in members if int(row["account_id"]) != int(account_id)]
-    if not remaining:
-        multiplayer_repo.delete_guild(gid)
-    elif int(g["leader_account_id"]) == int(account_id):
-        new_leader = int(remaining[0]["account_id"])
-        multiplayer_repo.update_guild_fields(gid, leader_account_id=new_leader)
-        multiplayer_repo.update_guild_member(gid, new_leader, role=3)
+    with UnitOfWork(account_id):
+        g, m = multiplayer_repo.get_member_guild(account_id)
+        if g is None or m is None:
+            return
+        gid = int(g["id"])
+        members = multiplayer_repo.list_guild_members(gid)
+        multiplayer_repo.remove_guild_member(gid, account_id)
+        remaining = [row for row in members if int(row["account_id"]) != int(account_id)]
+        if not remaining:
+            multiplayer_repo.delete_guild(gid)
+        elif int(g["leader_account_id"]) == int(account_id):
+            new_leader = int(remaining[0]["account_id"])
+            multiplayer_repo.update_guild_fields(gid, leader_account_id=new_leader)
+            multiplayer_repo.update_guild_member(gid, new_leader, role=3)
 
 
 def guild_member_ban(account_id: int, target_owner_index: int) -> None:
-    g, m = multiplayer_repo.get_member_guild(account_id)
-    if g is None or m is None or int(m.get("role") or 1) < 2:
-        raise ValueError("无权限踢出成员")
-    target = account_repo.get_account(int(target_owner_index or 0))
-    if target is not None and int(target["id"]) != int(account_id):
-        multiplayer_repo.remove_guild_member(int(g["id"]), int(target["id"]))
+    with UnitOfWork(account_id):
+        g, m = multiplayer_repo.get_member_guild(account_id)
+        actor_role = int((m or {}).get("role") or 1)
+        if g is None or m is None or actor_role < 2:
+            raise ValueError("无权限踢出成员")
+        gid = int(g["id"])
+        target = account_repo.get_account(int(target_owner_index or 0))
+        if target is None:
+            raise ValueError("成员不存在")
+        tid = int(target["id"])
+        if tid == int(account_id):
+            raise ValueError("不能踢出自己")
+        members = {int(row["account_id"]): row for row in multiplayer_repo.list_guild_members(gid)}
+        t_row = members.get(tid)
+        if t_row is None:
+            raise ValueError("目标不是本公会成员")
+        t_role = int(t_row.get("role") or 1)
+        if t_role >= actor_role:
+            raise ValueError("无权踢出同级或上级成员")
+        multiplayer_repo.remove_guild_member(gid, tid)
 
 
 def guild_member_role_edit(account_id: int, target_owner_index: int, role: int) -> dict:
-    g, m = multiplayer_repo.get_member_guild(account_id)
-    if g is None or m is None or int(m.get("role") or 1) < 3:
-        raise ValueError("只有会长可调整成员职位")
-    gid = int(g["id"])
-    target = account_repo.get_account(int(target_owner_index or 0))
-    if target is None:
-        raise ValueError("成员不存在")
-    tid = int(target["id"])
-    new_role = int(role or 1)
-    if new_role >= 3 and tid != int(account_id):
-        multiplayer_repo.update_guild_fields(gid, leader_account_id=tid)
-        multiplayer_repo.update_guild_member(gid, account_id, role=2)
-        multiplayer_repo.update_guild_member(gid, tid, role=3)
-    else:
-        multiplayer_repo.update_guild_member(gid, tid, role=new_role)
-    return {"MemberInfo": [_guild_member_db_info(gid, row) for row in multiplayer_repo.list_guild_members(gid)]}
+    with UnitOfWork(account_id):
+        g, m = multiplayer_repo.get_member_guild(account_id)
+        if g is None or m is None or int(m.get("role") or 1) < 3:
+            raise ValueError("只有会长可调整成员职位")
+        gid = int(g["id"])
+        target = account_repo.get_account(int(target_owner_index or 0))
+        if target is None:
+            raise ValueError("成员不存在")
+        tid = int(target["id"])
+        members = {int(row["account_id"]): row for row in multiplayer_repo.list_guild_members(gid)}
+        if tid not in members:
+            raise ValueError("目标不是本公会成员")
+        new_role = int(role or 1)
+        if tid == int(account_id) and new_role < 3:
+            raise ValueError("会长不能直接降级自己，请先将职位转让给其他成员")
+        if new_role >= 3 and tid != int(account_id):
+            multiplayer_repo.update_guild_fields(gid, leader_account_id=tid)
+            multiplayer_repo.update_guild_member(gid, account_id, role=2)
+            multiplayer_repo.update_guild_member(gid, tid, role=3)
+        elif tid != int(account_id):
+            multiplayer_repo.update_guild_member(gid, tid, role=max(1, min(2, new_role)))
+        return {"MemberInfo": [_guild_member_db_info(gid, row) for row in multiplayer_repo.list_guild_members(gid)]}
 
 
 def guild_delete_cancel(account_id: int) -> None:
@@ -623,8 +658,76 @@ def guild_raid_season_reward(account_id: int) -> dict:
     return {"RewardInfoBundle": bundle, "IsReceivedReward": True}
 
 
+SEC_RAID_PRESETS = "guild:raid_presets"
+
+
+def list_raid_presets(account_id: int) -> list[dict]:
+    prof = account_repo.get_profile(account_id)
+    slots_cnt = max(1, int(prof.get("guild_raid_preset_slot") or 5))
+    defaults = roster_dom.default_preset_slots(account_id, slots_cnt)
+    saved_doc = repo.get_section(account_id, SEC_RAID_PRESETS) or {}
+    saved_list = saved_doc.get("presets") if isinstance(saved_doc, dict) else []
+    saved = {int(p["Slot"]): dict(p) for p in (saved_list or []) if isinstance(p, dict) and int(p.get("Slot") or 0) > 0}
+    if not saved:
+        return defaults
+    out: list[dict] = []
+    seen: set[int] = set()
+    for base in defaults:
+        sl = int(base["Slot"])
+        seen.add(sl)
+        out.append(saved.get(sl, base))
+    for sl in sorted(saved):
+        if sl not in seen:
+            out.append(saved[sl])
+    return out
+
+
+def save_raid_preset(account_id: int, info: dict) -> None:
+    if not isinstance(info, dict):
+        return
+    slot = int(info.get("Slot") or 1)
+    with UnitOfWork(account_id):
+        cur = {int(p["Slot"]): dict(p) for p in list_raid_presets(account_id)}
+        entry = dict(info)
+        entry["Slot"] = slot
+        cur[slot] = entry
+        repo.save_section(account_id, SEC_RAID_PRESETS, {"presets": [cur[k] for k in sorted(cur)]})
+
+
+def delete_raid_presets(account_id: int, slots_list: list[int]) -> None:
+    del_set = {int(x) for x in (slots_list or []) if int(x)}
+    if not del_set:
+        return
+    with UnitOfWork(account_id):
+        saved_doc = repo.get_section(account_id, SEC_RAID_PRESETS) or {}
+        saved = [dict(p) for p in (saved_doc.get("presets") or []) if isinstance(p, dict) and int(p.get("Slot") or 0) not in del_set]
+        repo.save_section(account_id, SEC_RAID_PRESETS, {"presets": saved})
+
+
+def change_raid_preset_info(account_id: int, req_data: dict) -> None:
+    slot = int(req_data.get("Slot") or 0)
+    if slot <= 0:
+        return
+    with UnitOfWork(account_id):
+        cur = {int(p["Slot"]): dict(p) for p in list_raid_presets(account_id)}
+        entry = cur.get(slot) or {"PresetName": f"讨伐 {slot}", "Slot": slot, "DeckInfo": []}
+        if req_data.get("PresetName") is not None:
+            entry["PresetName"] = str(req_data["PresetName"])
+        if req_data.get("PresetResourceId") is not None:
+            entry["PresetResourceId"] = int(req_data["PresetResourceId"])
+        if req_data.get("PresetResourceColor") is not None:
+            entry["PresetResourceColor"] = int(req_data["PresetResourceColor"])
+        cur[slot] = entry
+        repo.save_section(account_id, SEC_RAID_PRESETS, {"presets": [cur[k] for k in sorted(cur)]})
+
+
 def guild_raid_preset_use(account_id: int, slot: int) -> dict:
-    deck = roster_dom.use_preset(account_id, int(slot or 1))
+    target_slot = int(slot or 1)
+    presets = {int(p["Slot"]): p for p in list_raid_presets(account_id)}
+    preset = presets.get(target_slot) or {}
+    deck = [dict(d) for d in (preset.get("DeckInfo") or [])]
+    if not deck:
+        deck = roster_repo.list_deck(account_id, "battle")
     chars = roster_repo.list_chars(account_id)
     eq_map: dict[int, list[dict]] = {}
     for e in economy_repo.list_equips(account_id):

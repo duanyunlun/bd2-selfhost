@@ -170,19 +170,23 @@ Get-ChildItem $srvSrc -File -Filter '*.py' | ForEach-Object {
 foreach ($sf in @('admin_ui.html', 'auth_ui.html', 'server_ctrl.ps1')) {
   Copy-Item (Join-Path $srvSrc $sf) (Join-Path $srvDst $sf) -Force
 }
-foreach ($sd in @('data', 'domain', 'projectors', 'routes', 'store')) {
+foreach ($sd in @('admin_assets', 'data', 'domain', 'projectors', 'routes', 'store')) {
   Copy-FilteredTree -Src (Join-Path $srvSrc $sd) -Dst (Join-Path $srvDst $sd)
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $srvDst 'gamedata') | Out-Null
-Copy-Item (Join-Path $srvSrc 'gamedata\__init__.py') (Join-Path $srvDst 'gamedata\__init__.py') -Force
+Get-ChildItem (Join-Path $srvSrc 'gamedata') -File -Filter '*.py' | ForEach-Object {
+  Copy-Item $_.FullName (Join-Path $srvDst "gamedata\$($_.Name)") -Force
+}
 New-Item -ItemType Directory -Force -Path (Join-Path $srvDst 'state') | Out-Null
 Get-ChildItem (Join-Path $srvSrc 'state') -File -Filter '*.py' | ForEach-Object {
   Copy-Item $_.FullName (Join-Path $srvDst "state\$($_.Name)") -Force
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $srvDst 'cert') | Out-Null
-foreach ($cf in @('server.pem', 'server.key')) {
-  Copy-Item (Join-Path $srvSrc "cert\$cf") (Join-Path $srvDst "cert\$cf") -Force
-}
+[System.IO.File]::WriteAllText(
+  (Join-Path $srvDst 'cert\README.txt'),
+  "本目录不随发行包分发私钥，首次初始化或运行 client\patches\make_cert.ps1 时会在本机生成 CA:FALSE 自签证书。`r`n",
+  (New-Object System.Text.UTF8Encoding($false))
+)
 New-Item -ItemType Directory -Force -Path (Join-Path $srvDst 'config') | Out-Null
 $srvCfgRaw = Get-Content (Join-Path $srvSrc 'config\server.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $srvCfgRaw.cdn.root_dir = 'cdn'
@@ -219,6 +223,7 @@ foreach ($bf in @('winhttp.dll', 'doorstop_config.ini', '.doorstop_version', 'ch
   if (Test-Path $srcBf) { Copy-Item $srcBf (Join-Path $bepDst $bf) -Force }
 }
 Copy-FilteredTree -Src (Join-Path $bepSrc 'BepInEx\core') -Dst (Join-Path $bepDst 'BepInEx\core')
+New-Item -ItemType Directory -Force -Path (Join-Path $bepDst 'BepInEx\plugins') | Out-Null
 
 # 2e) analysis\export 静态表、db-index.csv、协议清单 与 dnlib.dll
 Write-Host '  拷贝静态配表 (analysis\export)、协议清单与 dnlib.dll...'

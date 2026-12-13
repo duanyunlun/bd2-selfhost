@@ -8,11 +8,12 @@
 """
 from __future__ import annotations
 
+import copy
+
 import gamedata
 import live_ops
 from protocol import now_ms
 from routes import Request, Response, route
-from state.player import player
 from templates import templates
 
 from ._util import reply, reply_raw
@@ -92,8 +93,8 @@ def event_schedule_info(req: Request) -> Response:
                 out.append(perm)
                 seen.add(key)
         return reply(req, ep, {"EventScheduleInfo": out})
-    raw = player.raw_if_clean(ep)
-    obj = player.section(ep) or {"EventScheduleInfo": []}
+    raw = templates.raw_bytes(ep)
+    obj = copy.deepcopy(templates.obj(ep) or {"EventScheduleInfo": []})
     now = now_ms()
     changed = False
     for ev in obj.get("EventScheduleInfo") or []:
@@ -120,8 +121,8 @@ def _roll(cur: dict, now: int) -> bool:
 @route("ScheduleInfo")
 def schedule_info(req: Request) -> Response:
     ep = "ScheduleInfo"
-    raw = player.raw_if_clean(ep)
-    obj = player.section(ep) or {"ScheduleInfo": []}
+    raw = templates.raw_bytes(ep)
+    obj = copy.deepcopy(templates.obj(ep) or {"ScheduleInfo": []})
     now = now_ms()
     changed = False
     for item in obj.get("ScheduleInfo") or []:

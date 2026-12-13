@@ -7,7 +7,7 @@ from domain import roster as roster_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, parse_req_strict, reply
 
 
 @route("CostumeInfo")
@@ -17,20 +17,14 @@ def costume_info(req: Request) -> Response:
 
 @route("CostumeUse")
 def costume_use(req: Request) -> Response:
-    try:
-        r = parse_request("CostumeUse", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CostumeUse", req)
     roster_dom.use_costume(account_id_of(req), r.get("CostumeUseInfo") or [])
     return reply(req, "CostumeUse", {})
 
 
 @route("CostumeClear")
 def costume_clear(req: Request) -> Response:
-    try:
-        r = parse_request("CostumeClear", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CostumeClear", req)
     roster_dom.clear_costume(
         account_id_of(req),
         int(r.get("CharIndex") or 0),
@@ -46,10 +40,7 @@ def deck_costume_setting_info(req: Request) -> Response:
 
 @route("DeckCostumeSettingSave")
 def deck_costume_setting_save(req: Request) -> Response:
-    try:
-        r = parse_request("DeckCostumeSettingSave", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("DeckCostumeSettingSave", req)
     info = r.get("CostumeSettingInfo")
     if isinstance(info, dict):
         roster_dom.save_deck_costume_setting(account_id_of(req), info)
@@ -58,10 +49,7 @@ def deck_costume_setting_save(req: Request) -> Response:
 
 @route("CostumeNodeActivation")
 def costume_node_activation(req: Request) -> Response:
-    try:
-        r = parse_request("CostumeNodeActivation", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CostumeNodeActivation", req)
     try:
         roster_dom.costume_node_activation(
             account_id_of(req),
@@ -77,10 +65,7 @@ def costume_node_activation(req: Request) -> Response:
 
 @route("CostumeUpgrade")
 def costume_upgrade(req: Request) -> Response:
-    try:
-        r = parse_request("CostumeUpgrade", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CostumeUpgrade", req)
     try:
         roster_dom.costume_upgrade(
             account_id_of(req),
@@ -95,10 +80,7 @@ def costume_upgrade(req: Request) -> Response:
 
 @route("CostumePotentialConnect")
 def costume_potential_connect(req: Request) -> Response:
-    try:
-        r = parse_request("CostumePotentialConnect", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CostumePotentialConnect", req)
     chars = roster_dom.costume_potential_connect(
         account_id_of(req),
         list(r.get("CostumePotentialConnectInfo") or []),
@@ -108,10 +90,7 @@ def costume_potential_connect(req: Request) -> Response:
 
 @route("CostumeSkillPotentialLock")
 def costume_skill_potential_lock(req: Request) -> Response:
-    try:
-        r = parse_request("CostumeSkillPotentialLock", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CostumeSkillPotentialLock", req)
     cos = roster_dom.costume_skill_potential_lock(
         account_id_of(req),
         int(r.get("CostumeInvenIndex") or 0),

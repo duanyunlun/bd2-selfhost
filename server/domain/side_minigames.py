@@ -323,17 +323,21 @@ def action_end(account_id: int, monster_id: int, score: int) -> dict:
         return {"MyBestRecord": int(best[str(mid)]), "NewClearMissionId": [], "RewardInfoBundle": rw}
 
 
+def _acct_identity(account_id: int) -> tuple[int, str]:
+    acct = account_repo.get_account_by_id(account_id) or {}
+    return int(acct.get("owner_index") or 0), str(acct.get("user_id") or f"User_{account_id}")
+
+
 def action_user_record_info(account_id: int) -> dict:
     st = _mg_state(account_id)
-    prof = account_repo.get_profile(account_id)
-    uid = str(prof.get("user_id") or "Guest")
+    owner_idx, uid = _acct_identity(account_id)
     out = []
     for k, v in (st["action"].get("best") or {}).items():
         out.append({
             "ActionMonster": int(k),
             "Score": float(v),
             "TopPercent": 1.0,
-            "UserInfo": [{"OwnerIndex": account_id, "UserId": uid}],
+            "UserInfo": [{"OwnerIndex": owner_idx, "UserId": uid}],
         })
     return {"RecordInfo": out}
 
@@ -356,7 +360,7 @@ def defense_end(account_id: int, spawn_max_lv: int) -> dict:
         return {"RewardInfoBundle": bundle, "RewardInfo": rws}
 
 
-def _generic_mg_info(st: dict, bucket: str, sids: list[int]) -> list[dict]:
+def _generic_mg_info(st: dict, bucket: str, sids: list[int], owner_idx: int = 0, uid: str = "") -> list[dict]:
     out = []
     for sid in sids:
         cur = st[bucket].get(str(sid)) or {}
@@ -365,8 +369,8 @@ def _generic_mg_info(st: dict, bucket: str, sids: list[int]) -> list[dict]:
             "LastRewardPoint": int(cur.get("LastRewardPoint") or 0),
             "BestRecordValue": int(cur.get("BestRecordValue") or 0),
             "IsPossibleQuickReward": bool(cur.get("BestRecordValue") or 0),
-            "WorldBestRecordOwnerIndex": 0,
-            "WorldBestRecordUserId": "Guest",
+            "WorldBestRecordOwnerIndex": owner_idx,
+            "WorldBestRecordUserId": uid,
             "WorldBestRecordValue": int(cur.get("BestRecordValue") or 0),
             "WorldBestRecordPlayInfo": "",
         })
@@ -375,7 +379,8 @@ def _generic_mg_info(st: dict, bucket: str, sids: list[int]) -> list[dict]:
 
 def field_info(account_id: int, sids: list[int]) -> dict:
     st = _mg_state(account_id)
-    return {"Info": _generic_mg_info(st, "field", sids or [1])}
+    owner_idx, uid = _acct_identity(account_id)
+    return {"Info": _generic_mg_info(st, "field", sids or [1], owner_idx, uid)}
 
 
 def field_start(account_id: int, sid: int) -> dict:
@@ -577,14 +582,15 @@ def run_quick_reward(account_id: int, sid: int) -> dict:
 
 def sichuan_info(account_id: int, sids: list[int]) -> dict:
     st = _mg_state(account_id)
+    owner_idx, uid = _acct_identity(account_id)
     out = []
     for sid in (sids or [1]):
         rec = st["sichuan"].get(str(sid)) or {}
         out.append({
             "EventScheduleId": int(sid),
             "Info": [],
-            "WorldBestRecordOwnerIndex": account_id,
-            "WorldBestRecordUserId": "Guest",
+            "WorldBestRecordOwnerIndex": owner_idx,
+            "WorldBestRecordUserId": uid,
             "WorldBestRecordValue": float(rec.get("best") or 0.0),
             "BestRecordValue": float(rec.get("best") or 0.0),
             "RewardInfo": [],
@@ -603,6 +609,7 @@ def sichuan_start(account_id: int, sid: int) -> None:
 
 def sichuan_end(account_id: int, score: int) -> dict:
     sc = max(100, int(score or 100))
+    owner_idx, uid = _acct_identity(account_id)
     with UnitOfWork(account_id):
         st = _mg_state(account_id)
         sid = str(int(st["active"].get("sc_sid") or 1))
@@ -613,8 +620,8 @@ def sichuan_end(account_id: int, score: int) -> dict:
         rw = economy.grant_rewards(account_id, [{"Type": 4, "Id": 0, "Count": 400}], source=f"mg_sichuan {sid}")
         return {
             "RewardInfoBundle": rw,
-            "WorldBestRecordOwnerIndex": account_id,
-            "WorldBestRecordUserId": "Guest",
+            "WorldBestRecordOwnerIndex": owner_idx,
+            "WorldBestRecordUserId": uid,
             "WorldBestRecordValue": float(rec["best"]),
             "IsBlock": False,
         }
@@ -642,14 +649,15 @@ def _surv_state(st: dict) -> dict:
 def survival_info(account_id: int) -> dict:
     st = _mg_state(account_id)
     sv = _surv_state(st)
+    owner_idx, uid = _acct_identity(account_id)
     upgs = [{"UpgradeId": int(k), "Level": int(v)} for k, v in sorted((sv["upgrades"] or {}).items())]
     return {
         "EventScheduleId": 1,
         "ActiveCharId": [1, 2],
         "ActiveMapGroupId": [1],
         "UserRankScore": int(sv.get("top_score") or 0),
-        "TopRankOwnerIndex": account_id,
-        "TopRankUserId": "Guest",
+        "TopRankOwnerIndex": owner_idx,
+        "TopRankUserId": uid,
         "TopRankScore": int(sv.get("top_score") or 0),
         "StageClearInfo": list(sv.get("stages") or []),
         "CollectionInfo": [{"CollectionId": int(x)} for x in (sv.get("collections") or [])],

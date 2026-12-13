@@ -7,14 +7,11 @@ from domain import side_fishing_ib as fib_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, key_of, parse_req_optional, reply
 
 
 def _req(ep: str, req: Request) -> dict:
-    try:
-        return parse_request(ep, req.body, key_of(req))
-    except Exception:
-        return {}
+    return parse_req_optional(ep, req)
 
 
 # ------------------------------------------------------------------ 钓鱼系统 (23)

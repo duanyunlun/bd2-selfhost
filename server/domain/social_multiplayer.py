@@ -11,7 +11,6 @@ import protocol
 from config import config
 from domain import economy
 from domain import social_life as sl_dom
-from store import get_conn
 from store.repos import account_repo, economy_repo, multiplayer_repo, roster_repo
 from store.uow import UnitOfWork
 
@@ -120,32 +119,34 @@ def friend_search(target_owner_index: int) -> dict:
 
 
 def friend_send(account_id: int, target_owner_index: int) -> None:
-    target = account_repo.get_account(int(target_owner_index or 0))
-    if target is None or int(target["id"]) == int(account_id):
-        raise ValueError("目标玩家不存在或不能添加自己")
-    tid = int(target["id"])
-    cur = multiplayer_repo.get_friend_relation(account_id, tid)
-    if cur and cur["status"] == "accepted":
-        return
-    # 若对方已经发过申请，则直接双向成为好友
-    rev = multiplayer_repo.get_friend_relation(tid, account_id)
-    if rev and rev["status"] == "pending":
-        multiplayer_repo.upsert_friend_relation(account_id, tid, "accepted")
-        multiplayer_repo.upsert_friend_relation(tid, account_id, "accepted")
-    else:
-        multiplayer_repo.upsert_friend_relation(account_id, tid, "pending")
+    with UnitOfWork(account_id):
+        target = account_repo.get_account(int(target_owner_index or 0))
+        if target is None or int(target["id"]) == int(account_id):
+            raise ValueError("目标玩家不存在或不能添加自己")
+        tid = int(target["id"])
+        cur = multiplayer_repo.get_friend_relation(account_id, tid)
+        if cur and cur["status"] == "accepted":
+            return
+        # 若对方已经发过申请，则直接双向成为好友
+        rev = multiplayer_repo.get_friend_relation(tid, account_id)
+        if rev and rev["status"] == "pending":
+            multiplayer_repo.upsert_friend_relation(account_id, tid, "accepted")
+            multiplayer_repo.upsert_friend_relation(tid, account_id, "accepted")
+        else:
+            multiplayer_repo.upsert_friend_relation(account_id, tid, "pending")
 
 
 def friend_accept(account_id: int, target_owner_index: int) -> dict:
-    target = account_repo.get_account(int(target_owner_index or 0))
-    if target is None or int(target["id"]) == int(account_id):
-        raise ValueError("目标玩家不存在")
-    tid = int(target["id"])
-    rev = multiplayer_repo.get_friend_relation(tid, account_id)
-    if rev is None or rev["status"] != "pending":
-        raise ValueError("未找到待处理的好友申请")
-    multiplayer_repo.upsert_friend_relation(tid, account_id, "accepted")
-    multiplayer_repo.upsert_friend_relation(account_id, tid, "accepted")
+    with UnitOfWork(account_id):
+        target = account_repo.get_account(int(target_owner_index or 0))
+        if target is None or int(target["id"]) == int(account_id):
+            raise ValueError("目标玩家不存在")
+        tid = int(target["id"])
+        rev = multiplayer_repo.get_friend_relation(tid, account_id)
+        if rev is None or rev["status"] != "pending":
+            raise ValueError("未找到待处理的好友申请")
+        multiplayer_repo.upsert_friend_relation(tid, account_id, "accepted")
+        multiplayer_repo.upsert_friend_relation(account_id, tid, "accepted")
     return {"FriendInfo": build_friend_db_info(tid, _now_ms())}
 
 
@@ -167,12 +168,7 @@ def friend_remove(account_id: int, target_owner_index: int) -> None:
 def friend_send_remove(account_id: int, target_owner_index: int) -> None:
     target = account_repo.get_account(int(target_owner_index or 0))
     if target is not None:
-        conn = get_conn()
-        conn.execute(
-            "DELETE FROM friend_relation WHERE owner_account_id=? AND target_account_id=? AND status='pending'",
-            (int(account_id), int(target["id"])),
-        )
-        conn.commit()
+        multiplayer_repo.delete_pending_friend_send(int(account_id), int(target["id"]))
 
 
 # ------------------------------------------------------------------ 助战 (7)
@@ -335,6 +331,8 @@ def supporter_borrow(caller_aid: int, target_owner_index: int, slot_index: int) 
     if target is None:
         raise ValueError("助战玩家不存在")
     tid = int(target["id"])
+    if tid == int(caller_aid):
+        raise ValueError("不能借用自己的助战角色")
     slot = int(slot_index or 1)
     multiplayer_repo.increment_supporter_usage(tid, slot)
     fids = set(multiplayer_repo.list_friend_ids(caller_aid, "accepted"))

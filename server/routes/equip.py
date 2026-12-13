@@ -7,7 +7,7 @@ from domain import economy as economy_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, parse_req_strict, reply
 
 
 @route("EquipInfo")
@@ -18,10 +18,7 @@ def equip_info(req: Request) -> Response:
 @route("EquipUse", "EquipChange")
 def equip_use(req: Request) -> Response:
     ep = req.endpoint
-    try:
-        r = parse_request(ep, req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict(ep, req)
     ch = economy_dom.equip_use(
         account_id_of(req),
         int(r.get("EquipIndex") or 0),
@@ -32,10 +29,7 @@ def equip_use(req: Request) -> Response:
 
 @route("EquipClear")
 def equip_clear(req: Request) -> Response:
-    try:
-        r = parse_request("EquipClear", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipClear", req)
     ch = economy_dom.equip_clear(
         account_id_of(req),
         int(r.get("EquipIndex") or 0),
@@ -46,20 +40,14 @@ def equip_clear(req: Request) -> Response:
 
 @route("EquipBatchUse")
 def equip_batch_use(req: Request) -> Response:
-    try:
-        r = parse_request("EquipBatchUse", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipBatchUse", req)
     affected = economy_dom.equip_batch_use(account_id_of(req), r.get("EquipBatchInfo") or [])
     return reply(req, "EquipBatchUse", {"CharInfo": affected})
 
 
 @route("EquipLock")
 def equip_lock(req: Request) -> Response:
-    try:
-        r = parse_request("EquipLock", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipLock", req)
     economy_dom.equip_lock(
         account_id_of(req),
         int(r.get("InvenIndex") or 0),
@@ -70,10 +58,7 @@ def equip_lock(req: Request) -> Response:
 
 @route("EquipMaking")
 def equip_making(req: Request) -> Response:
-    try:
-        r = parse_request("EquipMaking", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipMaking", req)
     try:
         equips, add_exp = economy_dom.equip_making(
             account_id_of(req),
@@ -89,10 +74,7 @@ def equip_making(req: Request) -> Response:
 
 @route("EquipUpgrade")
 def equip_upgrade(req: Request) -> Response:
-    try:
-        r = parse_request("EquipUpgrade", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipUpgrade", req)
     try:
         res = economy_dom.equip_upgrade(account_id_of(req), int(r.get("InvenIndex") or 0), max_tries=1)
     except ValueError as e:
@@ -106,10 +88,7 @@ def equip_upgrade(req: Request) -> Response:
 
 @route("EquipSequenceUpgrade")
 def equip_sequence_upgrade(req: Request) -> Response:
-    try:
-        r = parse_request("EquipSequenceUpgrade", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipSequenceUpgrade", req)
     try:
         res = economy_dom.equip_upgrade(
             account_id_of(req),
@@ -126,10 +105,7 @@ def equip_sequence_upgrade(req: Request) -> Response:
 
 @route("EquipSmelting")
 def equip_smelting(req: Request) -> Response:
-    try:
-        r = parse_request("EquipSmelting", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipSmelting", req)
     try:
         res = economy_dom.equip_smelting(account_id_of(req), int(r.get("InvenIndex") or 0), max_tries=1)
     except ValueError as e:
@@ -149,10 +125,7 @@ def equip_smelting(req: Request) -> Response:
 
 @route("EquipSequenceSmelting")
 def equip_sequence_smelting(req: Request) -> Response:
-    try:
-        r = parse_request("EquipSequenceSmelting", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipSequenceSmelting", req)
     try:
         res = economy_dom.equip_smelting(
             account_id_of(req),
@@ -168,10 +141,7 @@ def equip_sequence_smelting(req: Request) -> Response:
 
 @route("EquipBreak")
 def equip_break(req: Request) -> Response:
-    try:
-        r = parse_request("EquipBreak", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipBreak", req)
     invens = [int(x) for x in (r.get("InvenIndex") or []) if int(x)]
     bundle = economy_dom.equip_break(account_id_of(req), invens)
     return reply(req, "EquipBreak", {"RewardInfoBundle": bundle})
@@ -179,10 +149,7 @@ def equip_break(req: Request) -> Response:
 
 @route("EquipOptionReRoll")
 def equip_option_reroll(req: Request) -> Response:
-    try:
-        r = parse_request("EquipOptionReRoll", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipOptionReRoll", req)
     try:
         new_main, new_sub = economy_dom.equip_option_reroll(
             account_id_of(req),
@@ -199,10 +166,7 @@ def equip_option_reroll(req: Request) -> Response:
 
 @route("EquipOptionReRollConfirm")
 def equip_option_reroll_confirm(req: Request) -> Response:
-    try:
-        r = parse_request("EquipOptionReRollConfirm", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipOptionReRollConfirm", req)
     eq, ch = economy_dom.equip_option_reroll_confirm(
         account_id_of(req),
         int(r.get("EquipInvenIndex") or 0),
@@ -218,10 +182,7 @@ def equip_option_reroll_confirm(req: Request) -> Response:
 
 @route("EquipMarkSet")
 def equip_mark_set(req: Request) -> Response:
-    try:
-        r = parse_request("EquipMarkSet", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipMarkSet", req)
     economy_dom.equip_mark_set(
         account_id_of(req),
         int(r.get("EquipInvenIndex") or 0),
@@ -232,20 +193,14 @@ def equip_mark_set(req: Request) -> Response:
 
 @route("EquipMarkDelete")
 def equip_mark_delete(req: Request) -> Response:
-    try:
-        r = parse_request("EquipMarkDelete", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipMarkDelete", req)
     economy_dom.equip_mark_delete(account_id_of(req), int(r.get("EquipInvenIndex") or 0))
     return reply(req, "EquipMarkDelete", {})
 
 
 @route("EquipAddSlot")
 def equip_add_slot(req: Request) -> Response:
-    try:
-        r = parse_request("EquipAddSlot", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipAddSlot", req)
     economy_dom.expand_user_slot(account_id_of(req), "EquipSlot", int(r.get("AddSlot") or 0), default_base=100)
     return reply(req, "EquipAddSlot", {})
 
@@ -257,10 +212,7 @@ def equip_storage_info(req: Request) -> Response:
 
 @route("EquipStoragePut")
 def equip_storage_put(req: Request) -> Response:
-    try:
-        r = parse_request("EquipStoragePut", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipStoragePut", req)
     try:
         eq = economy_dom.equip_storage_put(account_id_of(req), r.get("EquipInfo") or {})
     except ValueError as e:
@@ -271,10 +223,7 @@ def equip_storage_put(req: Request) -> Response:
 
 @route("EquipStorageOut")
 def equip_storage_out(req: Request) -> Response:
-    try:
-        r = parse_request("EquipStorageOut", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipStorageOut", req)
     try:
         eq = economy_dom.equip_storage_out(account_id_of(req), r.get("EquipInfo") or {})
     except ValueError as e:
@@ -285,9 +234,6 @@ def equip_storage_out(req: Request) -> Response:
 
 @route("EquipStorageAddSlot")
 def equip_storage_add_slot(req: Request) -> Response:
-    try:
-        r = parse_request("EquipStorageAddSlot", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("EquipStorageAddSlot", req)
     economy_dom.expand_user_slot(account_id_of(req), "EquipStorageSlot", int(r.get("AddSlot") or 0), default_base=100)
     return reply(req, "EquipStorageAddSlot", {})

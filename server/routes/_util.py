@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""路由共用小工具。"""
+"""路由共用小工具（上下文解析、严格协议解析、信封响应）。"""
 from __future__ import annotations
 
 import context
 from domain import slots
-from protocol import build_envelope
+from errors import ProtocolError
+from protocol import build_envelope, parse_request_strict
 from routes import Request, Response
 from state.player import player
 
@@ -23,6 +24,26 @@ def account_id_of(req: Request | None = None) -> int:
     if ctx is not None and getattr(ctx, "account_id", 0):
         return int(ctx.account_id)
     return int(slots.get_active_slot()["id"])
+
+
+def parse_req_strict(endpoint: str, req: Request, *, allow_empty: bool = False) -> dict:
+    """严格解析客户端请求：非空请求体解析失败一律抛出 ProtocolError 阻断写库。"""
+    if not req.body:
+        if allow_empty:
+            return {}
+        raise ProtocolError(f"{endpoint}: empty request body")
+    try:
+        parsed = parse_request_strict(endpoint, req.body, key_of(req))
+    except Exception as e:
+        raise ProtocolError(f"{endpoint}: invalid request payload ({e})") from e
+    if not isinstance(parsed, dict):
+        raise ProtocolError(f"{endpoint}: decoded payload is not an object")
+    return parsed
+
+
+def parse_req_optional(endpoint: str, req: Request) -> dict:
+    """允许合法空体的接口使用；但若带有非空请求体且解密/解码失败，同样抛出 ProtocolError。"""
+    return parse_req_strict(endpoint, req, allow_empty=True)
 
 
 def reply(req: Request, endpoint: str, obj: dict, *, error_type: int = 0) -> Response:

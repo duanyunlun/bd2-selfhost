@@ -17,7 +17,7 @@ from store import repo
 from store.repos import economy_repo, world_repo
 from store.uow import UnitOfWork
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, key_of, parse_req_optional, reply
 
 # 只放已核对好 Req/Resp 字段契约、无经济发奖/复杂状态机副作用的外围持久化接口
 SCOPED_SET_SPECS: list[dict] = []
@@ -170,10 +170,7 @@ SLOT_MAP_SPECS: list[dict] = [
 
 
 def _safe_req(ep: str, req: Request) -> dict:
-    try:
-        return parse_request(ep, req.body, key_of(req))
-    except Exception:
-        return {}
+    return parse_req_optional(ep, req)
 
 
 def _load_dict(aid: int, section: str) -> dict:

@@ -458,10 +458,11 @@ def cafeteria_regular_note_reward(account_id: int, costume_id: int | None = None
         entries: list[dict] = []
         done: list[int] = []
         for cid in targets:
-            note = dict(notes.get(str(cid)) or {"CostumeId": cid, "ServeCount": cond_val, "IsReceivedReward": False})
-            if not note.get("IsReceivedReward"):
-                if costume_id is None and int(note.get("ServeCount") or 0) < cond_val:
-                    continue
+            note = st.get("regular_notes", {}).get(str(cid))
+            if not note:
+                continue
+            note = dict(note)
+            if not note.get("IsReceivedReward") and int(note.get("ServeCount") or 0) >= cond_val:
                 note["IsReceivedReward"] = True
                 notes[str(cid)] = note
                 entries.append({"Type": n_rt, "Id": n_ri, "Count": n_rc})
@@ -854,6 +855,7 @@ def char_partner_list(account_id: int) -> list[dict]:
 
 def char_partner_reward(account_id: int, char_inven: int, reward_step: int,
                         partner_inven: int = 0) -> dict:
+    step = max(1, int(reward_step or 1))
     with UnitOfWork(account_id):
         doc = _load_dict(account_id, SEC_PARTNER)
         rows = list(doc.get("partners") or [])
@@ -861,12 +863,14 @@ def char_partner_reward(account_id: int, char_inven: int, reward_step: int,
         pch = roster_repo.get_char(account_id, int(partner_inven or 0)) if partner_inven else None
         main_uid = gamedata.unique_char_id(int((ch or {}).get("Id") or 0)) or int(char_inven or 1)
         sub_uid = gamedata.unique_char_id(int((pch or {}).get("Id") or 0)) or int(partner_inven or 1)
+        if not economy_repo.grant_once(account_id, f"char_partner:{main_uid}", step):
+            raise ValueError(f"Companion reward already claimed: main={main_uid} step={step}")
         found = next((x for x in rows if int(x.get("MainUniqueId") or 0) == main_uid), None)
         if found is None:
-            found = {"MainUniqueId": main_uid, "SubUniqueId": sub_uid, "Point": 1, "Reward": int(reward_step or 1)}
+            found = {"MainUniqueId": main_uid, "SubUniqueId": sub_uid, "Point": 1, "Reward": step}
             rows.append(found)
         else:
-            found["Reward"] = max(int(found.get("Reward") or 0), int(reward_step or 1))
+            found["Reward"] = max(int(found.get("Reward") or 0), step)
         doc["partners"] = rows
         repo.save_section(account_id, SEC_PARTNER, doc)
         trows = gamedata.likability_partner_rows()
@@ -1146,27 +1150,27 @@ def myroom_expand(account_id: int, room_id: int, use_item: dict | None = None) -
         st = _mr_state(account_id)
         rooms = list(st.get("rooms") or [])
         target_id = int(room_id or 0) or (max([int(r.get("Id") or 0) for r in rooms] or [1]) + 1)
+        existing_room = next((r for r in rooms if int(r.get("Id") or 0) == target_id), None)
+        if existing_room is not None:
+            raise ValueError(f"MyRoom {target_id} already expanded")
         row = gamedata.myroom_expand_row(target_id) or {}
         _consume_choice_or_default(account_id, use_item, row.get("PriceType"), 0, row.get("PriceCount"), 1)
-        new_room = next((r for r in rooms if int(r.get("Id") or 0) == target_id), None)
-        bundle = economy.empty_bundle()
-        if new_room is None:
-            floor_id, wall_id = _default_skin_ids()
-            bundle = economy.grant_rewards(
-                account_id,
-                [
-                    {"Type": 27, "Id": floor_id, "Count": 1},
-                    {"Type": 27, "Id": wall_id, "Count": 2},
-                ],
-                source=f"myroom_expand room={target_id}",
-            )
-            inv_to_id, floor_inven, wall_inven, _, _ = _myroom_item_maps(account_id)
-            new_room = {"Id": target_id, "Name": f"MyRoom {target_id}", "MyRoomPositionInfo": [], "IsHidden": False}
-            new_room, _ = _ensure_room_board_skins(new_room, inv_to_id, floor_inven, wall_inven)
-            rooms.append(new_room)
-            st["rooms"] = sorted(rooms, key=lambda x: int(x.get("Id") or 0))
-            repo.save_section(account_id, SEC_MYROOM, st)
-            economy.expand_user_slot(account_id, "MyRoomSlot", 1, default_base=9)
+        floor_id, wall_id = _default_skin_ids()
+        bundle = economy.grant_rewards(
+            account_id,
+            [
+                {"Type": 27, "Id": floor_id, "Count": 1},
+                {"Type": 27, "Id": wall_id, "Count": 2},
+            ],
+            source=f"myroom_expand room={target_id}",
+        )
+        inv_to_id, floor_inven, wall_inven, _, _ = _myroom_item_maps(account_id)
+        new_room = {"Id": target_id, "Name": f"MyRoom {target_id}", "MyRoomPositionInfo": [], "IsHidden": False}
+        new_room, _ = _ensure_room_board_skins(new_room, inv_to_id, floor_inven, wall_inven)
+        rooms.append(new_room)
+        st["rooms"] = sorted(rooms, key=lambda x: int(x.get("Id") or 0))
+        repo.save_section(account_id, SEC_MYROOM, st)
+        economy.expand_user_slot(account_id, "MyRoomSlot", 1, default_base=9)
         return {"RewardInfoBundle": bundle, "MyRoom": dict(new_room)}
 
 

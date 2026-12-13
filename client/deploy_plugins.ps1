@@ -35,7 +35,12 @@ $sets = @{
 $want = $sets[$Mode]
 
 if (-not (Test-Path $dst)) {
-  throw "BepInEx 插件目录不存在: $dst（先用 client\apply_private.ps1 安装 BepInEx）"
+  $bepRoot = Split-Path -Parent $dst
+  if (Test-Path $bepRoot) {
+    New-Item -ItemType Directory -Force -Path $dst | Out-Null
+  } else {
+    throw "BepInEx 插件目录不存在: $dst（先用 client\apply_private.ps1 安装 BepInEx）"
+  }
 }
 if (-not (Test-Path $src)) { throw "插件源目录不存在: $src" }
 
@@ -75,7 +80,7 @@ foreach ($n in $want) {
   $dllSrc = Join-Path $src "$n.dll"
   if (-not (Test-Path $dllSrc)) { Write-Host ("  [!] 缺少源文件 {0}" -f $dllSrc); continue }
   $dllDst = Join-Path $dst "$n\$n.dll"
-  $same = (Test-Path $dllDst) -and ((Get-FileHash $dllDst).Hash -eq (Get-FileHash $dllSrc).Hash)
+  $same = (Test-Path $dllDst) -and ((Get-BD2FileSha256 -Path $dllDst) -eq (Get-BD2FileSha256 -Path $dllSrc))
   if ($same) {
     Write-Host ("  = {0}" -f $n)
   } else {

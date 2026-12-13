@@ -10,7 +10,7 @@ from domain import world_quest as world_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, parse_req_optional, parse_req_strict, reply
 
 PACK_SCOPED = ("WaypointInfo", "HuntingGroundInfoList",
                "FieldObjectReward", "FieldObjectRewardList", "FieldMonsterEvent", "PackPreviewInfo")
@@ -36,10 +36,7 @@ def monster_info(req: Request) -> Response:
 
 @route("ActiveMap")
 def active_map(req: Request) -> Response:
-    try:
-        r = parse_request("ActiveMap", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("ActiveMap", req)
     pack = int(r.get("PackId") or 0) or packdata.current_pack()
     map_id = int(r.get("MapId") or 0)
     info = [str(x) for x in (r.get("ActiveInfo") or [])]
@@ -49,10 +46,7 @@ def active_map(req: Request) -> Response:
 
 @route("WaypointInfo")
 def waypoint_info(req: Request) -> Response:
-    try:
-        r = parse_request("WaypointInfo", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_optional("WaypointInfo", req)
     pack = int(r.get("PackId") or 0) or packdata.current_pack()
     ids = world_dom.waypoint_ids(account_id_of(req), pack)
     return reply(req, "WaypointInfo", {"WaypointId": ids})
@@ -60,10 +54,7 @@ def waypoint_info(req: Request) -> Response:
 
 @route("WaypointSave")
 def waypoint_save(req: Request) -> Response:
-    try:
-        r = parse_request("WaypointSave", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("WaypointSave", req)
     pack = int(r.get("PackId") or 0) or packdata.current_pack()
     world_dom.waypoint_save(account_id_of(req), pack, int(r.get("WaypointId") or 0))
     return reply(req, "WaypointSave", {})
@@ -71,10 +62,7 @@ def waypoint_save(req: Request) -> Response:
 
 @route("WaypointUse")
 def waypoint_use(req: Request) -> Response:
-    try:
-        r = parse_request("WaypointUse", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("WaypointUse", req)
     pack = int(r.get("PackId") or 0) or packdata.current_pack()
     world_dom.waypoint_use(
         account_id_of(req),
@@ -87,10 +75,7 @@ def waypoint_use(req: Request) -> Response:
 
 @route("HuntingGroundInfo")
 def hunting_ground_info(req: Request) -> Response:
-    try:
-        r = parse_request("HuntingGroundInfo", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_optional("HuntingGroundInfo", req)
     pack = int(r.get("PackId") or 0) or packdata.current_pack()
     aid = account_id_of(req)
     obj = world_dom.get_hunting_ground_state(aid, pack) or {
@@ -102,10 +87,7 @@ def hunting_ground_info(req: Request) -> Response:
 
 @route("HuntingGroundInfoList")
 def hunting_ground_info_list(req: Request) -> Response:
-    try:
-        r = parse_request("HuntingGroundInfoList", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_optional("HuntingGroundInfoList", req)
     packs = [int(x) for x in (r.get("PackId") or []) if int(x)]
     if not packs:
         packs = [packdata.current_pack()]
@@ -121,10 +103,7 @@ def hunting_ground_info_list(req: Request) -> Response:
 
 @route("HuntingGroundEnter")
 def hunting_ground_enter(req: Request) -> Response:
-    try:
-        r = parse_request("HuntingGroundEnter", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("HuntingGroundEnter", req)
     pack = int(r.get("PackId") or 0) or packdata.current_pack()
     monsters = world_dom.enter_hunting_ground(
         account_id_of(req),
@@ -137,10 +116,7 @@ def hunting_ground_enter(req: Request) -> Response:
 
 @route("Overwhelm")
 def overwhelm(req: Request) -> Response:
-    try:
-        r = parse_request("Overwhelm", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("Overwhelm", req)
     res = world_dom.overwhelm(
         account_id_of(req),
         list(r.get("MonsterInfo") or []),
@@ -152,30 +128,21 @@ def overwhelm(req: Request) -> Response:
 
 @route("FieldObjectInfo")
 def field_object_info(req: Request) -> Response:
-    try:
-        r = parse_request("FieldObjectInfo", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_optional("FieldObjectInfo", req)
     pack = int(r.get("PackId") or 0) or packdata.current_pack()
     return reply(req, "FieldObjectInfo", world_dom.field_object_info(account_id_of(req), pack))
 
 
 @route("PackDetailInfo")
 def pack_detail_info(req: Request) -> Response:
-    try:
-        r = parse_request("PackDetailInfo", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_optional("PackDetailInfo", req)
     pack = int(r.get("PackId") or 0) or packdata.current_pack()
     return reply(req, "PackDetailInfo", world_dom.pack_detail_info(account_id_of(req), pack))
 
 
 @route("PackSubQuestClearInfo")
 def pack_sub_quest_clear_info(req: Request) -> Response:
-    try:
-        r = parse_request("PackSubQuestClearInfo", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_optional("PackSubQuestClearInfo", req)
     raw_packs = r.get("PackId")
     if isinstance(raw_packs, list):
         packs = [int(x) for x in raw_packs if int(x)]
@@ -211,10 +178,7 @@ def reputation_info(req: Request) -> Response:
 
 @route("ShopReputationInfo")
 def shop_reputation_info(req: Request) -> Response:
-    try:
-        r = parse_request("ShopReputationInfo", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_optional("ShopReputationInfo", req)
     pack = int(r.get("PackId") or 0) or packdata.current_pack()
     return reply(req, "ShopReputationInfo", {
         "ReputationState": world_dom.pack_reputation_state(account_id_of(req), pack),
@@ -223,10 +187,7 @@ def shop_reputation_info(req: Request) -> Response:
 
 @route("FieldObjectReward")
 def field_object_reward(req: Request) -> Response:
-    try:
-        r = parse_request("FieldObjectReward", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("FieldObjectReward", req)
     pack = int(r.get("PackId") or 0) or packdata.current_pack()
     obj_id = int(r.get("FieldObjectId") or 0)
     group_id = int(r.get("FieldObjectGroupId") or 0)
@@ -236,10 +197,7 @@ def field_object_reward(req: Request) -> Response:
 
 @route("FieldObjectResearch")
 def field_object_research(req: Request) -> Response:
-    try:
-        r = parse_request("FieldObjectResearch", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("FieldObjectResearch", req)
     pack = int(r.get("PackId") or 0) or packdata.current_pack()
     obj_id = int(r.get("ObjectId") or 0)
     seq = int(r.get("Seq") or 0)
@@ -249,10 +207,7 @@ def field_object_research(req: Request) -> Response:
 
 @route("FieldObjectRewardList")
 def field_object_reward_list(req: Request) -> Response:
-    try:
-        r = parse_request("FieldObjectRewardList", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("FieldObjectRewardList", req)
     pack = int(r.get("PackId") or 0) or packdata.current_pack()
     objs = list(r.get("FieldObjectInfo") or [])
     bundle = world_dom.record_field_object_reward_list(account_id_of(req), pack, objs)
@@ -267,10 +222,7 @@ def field_monster_reward(req: Request) -> Response:
 
 @route("FieldMonsterEvent")
 def field_monster_event(req: Request) -> Response:
-    try:
-        r = parse_request("FieldMonsterEvent", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("FieldMonsterEvent", req)
     monster_id = int(r.get("MonsterId") or 0)
     is_dash = bool(r.get("IsDash"))
     items = world_dom.field_monster_reward(account_id_of(req), packdata.current_pack(), monster_id) if (is_dash and monster_id) else []
@@ -279,10 +231,7 @@ def field_monster_event(req: Request) -> Response:
 
 @route("NpcQuizClear")
 def npc_quiz_clear(req: Request) -> Response:
-    try:
-        r = parse_request("NpcQuizClear", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("NpcQuizClear", req)
     bundle, clear_info = world_dom.clear_npc_quiz(
         account_id_of(req),
         int(r.get("EventUid") or 0),
@@ -294,10 +243,7 @@ def npc_quiz_clear(req: Request) -> Response:
 
 @route("PackPreviewInfo")
 def pack_preview_info(req: Request) -> Response:
-    try:
-        r = parse_request("PackPreviewInfo", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_optional("PackPreviewInfo", req)
     pack_id = int(r.get("PackId") or 0) or 1
     return reply(req, "PackPreviewInfo", projectors.project_pack_preview_info(account_id_of(req), pack_id))
 
@@ -305,10 +251,7 @@ def pack_preview_info(req: Request) -> Response:
 @route("HuntDispatch", "HuntDispatchEnd")
 def hunt_dispatch(req: Request) -> Response:
     ep = req.endpoint
-    try:
-        r = parse_request(ep, req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict(ep, req)
     bundle = mb_dom.hunt_dispatch(account_id_of(req), [{
         "HuntDispatchGroupId": int(r.get("HuntDispatchGroupId") or 0),
         "HuntDispatchId": int(r.get("HuntDispatchId") or 0),
@@ -319,19 +262,13 @@ def hunt_dispatch(req: Request) -> Response:
 
 @route("HuntDispatchMulti")
 def hunt_dispatch_multi(req: Request) -> Response:
-    try:
-        r = parse_request("HuntDispatchMulti", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("HuntDispatchMulti", req)
     bundle = mb_dom.hunt_dispatch(account_id_of(req), list(r.get("DispatchInfo") or []))
     return reply(req, "HuntDispatchMulti", {"RewardInfoBundle": bundle})
 
 
 @route("DispatchReward")
 def dispatch_reward(req: Request) -> Response:
-    try:
-        r = parse_request("DispatchReward", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("DispatchReward", req)
     items = mb_dom.claim_dispatch_rewards(account_id_of(req), [int(x) for x in (r.get("DispatchId") or []) if int(x)])
     return reply(req, "DispatchReward", {"ItemInfo": items})

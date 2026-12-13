@@ -345,6 +345,8 @@ namespace BD2SelfHostPackStub
             if (relNorm.StartsWith("server/state/", StringComparison.OrdinalIgnoreCase) &&
                 !relNorm.EndsWith(".py", StringComparison.OrdinalIgnoreCase)) return true;
             if (string.Equals(relNorm, "server/config/live_ops.json", StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(relNorm, "server/config/server.json", StringComparison.OrdinalIgnoreCase)) return true;
+            if (relNorm.StartsWith("server/cert/", StringComparison.OrdinalIgnoreCase)) return true;
             if (relNorm.StartsWith("client/state/", StringComparison.OrdinalIgnoreCase)) return true;
             if (relNorm.StartsWith("client/profiles/", StringComparison.OrdinalIgnoreCase)) return true;
             if (relNorm.StartsWith("backups/", StringComparison.OrdinalIgnoreCase)) return true;

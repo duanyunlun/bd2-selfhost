@@ -13,20 +13,29 @@ import sqlite3
 import sys
 import tempfile
 
-SERVER = r"D:\BD2SelfHost\server"
+SERVER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIVE_DB = os.path.join(SERVER, "state", "bd2.sqlite3")
 
 tmpdir = tempfile.mkdtemp(prefix="bd2-arch-")
 tmpdb = os.path.join(tmpdir, "bd2.sqlite3")
 tmp_users = os.path.join(tmpdir, "users.json")
-shutil.copy2(LIVE_DB, tmpdb)
-for suffix in ("-wal", "-shm"):
-    src = LIVE_DB + suffix
-    if os.path.exists(src):
-        shutil.copy2(src, tmpdb + suffix)
+tmp_ops = os.path.join(tmpdir, "live_ops.json")
+tmp_cov = os.path.join(tmpdir, "coverage.json")
+tmp_srv = os.path.join(tmpdir, "server.json")
+tmp_logs = os.path.join(tmpdir, "logs")
+tmp_bk = os.path.join(tmpdir, "backups")
 
 os.environ["BD2_STATE_DB"] = tmpdb
+os.environ["BD2_USERS_JSON"] = tmp_users
+os.environ["BD2_LIVE_OPS_PATH"] = tmp_ops
+os.environ["BD2_COVERAGE_PATH"] = tmp_cov
+os.environ["BD2_SERVER_CONFIG"] = tmp_srv
+os.environ["BD2_LOGS_DIR"] = tmp_logs
+os.environ["BD2_BACKUPS_DIR"] = tmp_bk
 sys.path.insert(0, SERVER)
+
+from tests.fixtures.sandbox import snapshot_live_db_readonly  # noqa: E402
+snapshot_live_db_readonly(tmpdb, LIVE_DB)
 
 import store  # noqa: E402
 store.DB_PATH = tmpdb
@@ -638,10 +647,10 @@ check(lv_after > lv_before and id_after == 21
 print("\n[8] Batch 3 任务 / 成就 / 通行证 / 等级奖励 / 派遣领奖")
 gm0 = economy_repo.item_count(s2_id, 4, 0)
 mc_resp = dec("MissionClear", k2, ROUTES["MissionClear"](make_req(
-    "MissionClear", k2, {"GroupType": 1, "GroupId": 1, "Id": 101}
+    "MissionClear", k2, {"GroupType": 0, "GroupId": 1, "Id": 101}
 )))
 mc_rep = dec("MissionClear", k2, ROUTES["MissionClear"](make_req(
-    "MissionClear", k2, {"GroupType": 1, "GroupId": 1, "Id": 101}
+    "MissionClear", k2, {"GroupType": 0, "GroupId": 1, "Id": 101}
 )))
 gm1 = economy_repo.item_count(s2_id, 4, 0)
 check(gm1 == gm0 + 4000 and _is_empty_present_bundle(mc_rep),
@@ -649,7 +658,7 @@ check(gm1 == gm0 + 4000 and _is_empty_present_bundle(mc_rep),
 
 cat_ms0 = int(account_repo.get_profile(s2_id).get("catalyst") or 0)
 msr_resp = dec("MissionSectionReward", k2, ROUTES["MissionSectionReward"](make_req(
-    "MissionSectionReward", k2, {"GroupType": 1, "Id": 101}
+    "MissionSectionReward", k2, {"GroupType": 0, "Id": 101}
 )))
 cat_ms1 = int(account_repo.get_profile(s2_id).get("catalyst") or 0)
 check(cat_ms1 == cat_ms0 + 70, f"MissionSectionReward(101) 发放 Catalyst(+70): {cat_ms0}->{cat_ms1}")

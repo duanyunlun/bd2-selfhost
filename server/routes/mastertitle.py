@@ -7,7 +7,7 @@ from domain import account as account_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, parse_req_strict, reply
 
 
 @route("MasterTitleInfo")
@@ -17,10 +17,7 @@ def master_title_info(req: Request) -> Response:
 
 @route("MasterTitleInfoUpdate")
 def master_title_info_update(req: Request) -> Response:
-    try:
-        r = parse_request("MasterTitleInfoUpdate", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("MasterTitleInfoUpdate", req)
     account_dom.update_master_title(
         account_id_of(req),
         str(r.get("Name") or ""),

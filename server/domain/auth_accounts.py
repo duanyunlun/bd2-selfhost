@@ -12,6 +12,7 @@ import store
 from config import config
 from domain import slots
 from store.repos import account_repo, auth_repo, economy_repo, mail_mission_repo, multiplayer_repo, roster_repo
+from store.uow import UnitOfWork, tx
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
 STATE_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
@@ -75,27 +76,26 @@ def ensure_default_admin() -> dict:
     if auth_repo.count_admins() > 0:
         admins = [u for u in auth_repo.list_users() if u.get("role") == "admin"]
         adm = admins[0]
-        conn = store.get_conn()
-        conn.execute("UPDATE account SET auth_user_id=? WHERE id=? AND auth_user_id=0", (int(adm["id"]), int(adm["account_id"])))
-        conn.execute("UPDATE account SET auth_user_id=? WHERE auth_user_id=0 AND slot_tag!='peer'", (int(adm["id"]),))
-        conn.commit()
+        with tx() as conn:
+            conn.execute("UPDATE account SET auth_user_id=? WHERE id=? AND auth_user_id=0", (int(adm["id"]), int(adm["account_id"])))
+            conn.execute("UPDATE account SET auth_user_id=? WHERE auth_user_id=0 AND slot_tag!='peer'", (int(adm["id"]),))
         return public_user_view(adm) or {}
     active = slots.get_active_slot()
     default_pw = str(config.get("auth.default_admin_password", "admin123") or "admin123")
     tok = "bd2u_" + secrets.token_hex(20)
-    u = auth_repo.create_user(
-        username="admin",
-        password_hash=hash_password(default_pw),
-        role="admin",
-        account_id=int(active["id"]),
-        game_token=tok,
-        display_name="管理员",
-    )
-    account_repo.set_account_owner(int(active["id"]), int(u["id"]))
-    conn = store.get_conn()
-    conn.execute("UPDATE account SET auth_user_id=? WHERE auth_user_id=0 AND slot_tag!='peer'", (int(u["id"]),))
-    conn.commit()
-    multiplayer_repo.bind_account_token(tok, int(active["id"]))
+    with UnitOfWork(int(active["id"])):
+        u = auth_repo.create_user(
+            username="admin",
+            password_hash=hash_password(default_pw),
+            role="admin",
+            account_id=int(active["id"]),
+            game_token=tok,
+            display_name="管理员",
+        )
+        account_repo.set_account_owner(int(active["id"]), int(u["id"]))
+        with tx() as conn:
+            conn.execute("UPDATE account SET auth_user_id=? WHERE auth_user_id=0 AND slot_tag!='peer'", (int(u["id"]),))
+        multiplayer_repo.bind_account_token(tok, int(active["id"]))
     return public_user_view(u) or {}
 
 
@@ -236,6 +236,7 @@ def change_password(user_id: int, old_password: str, new_password: str, *, bypas
     if not bypass_old and not verify_password(old_password, u["password_hash"]):
         raise ValueError("原密码错误")
     auth_repo.update_password(int(user_id), hash_password(new_password))
+    auth_repo.delete_user_sessions(int(user_id))
 
 
 def list_users_with_progress() -> list[dict]:
@@ -302,6 +303,8 @@ def admin_set_role(target_user_id: int, role: str) -> dict:
 
 
 def admin_delete_user(target_user_id: int, *, actor_user_id: int = 0, delete_save: bool = True) -> dict:
+    from domain import guild as guild_dom
+    from state.store import store as user_store
     ensure_default_admin()
     u = auth_repo.get_by_id(int(target_user_id))
     if u is None:
@@ -313,20 +316,21 @@ def admin_delete_user(target_user_id: int, *, actor_user_id: int = 0, delete_sav
     uid_int = int(u["id"])
     aid = int(u["account_id"])
     tok = str(u["game_token"])
-    auth_repo.delete_user(uid_int)
-    conn = store.get_conn()
-    conn.execute("DELETE FROM account_token_map WHERE access_token=?", (tok,))
-    conn.commit()
-    if delete_save:
-        owned = account_repo.list_accounts_for_user(uid_int)
-        owned_ids = [int(a["id"]) for a in owned] or [aid]
-        for target_aid in owned_ids:
-            if target_aid == account_repo.current_account_id():
-                continue
-            acct = account_repo.get_account_by_id(target_aid)
-            if acct is not None and int(acct.get("is_protected") or 0) == 0:
-                try:
+    owners_to_clear: list[int] = []
+    with UnitOfWork(aid):
+        auth_repo.delete_user(uid_int)
+        multiplayer_repo.delete_account_token(tok)
+        if delete_save:
+            owned = account_repo.list_accounts_for_user(uid_int)
+            owned_ids = [int(a["id"]) for a in owned] or [aid]
+            for target_aid in owned_ids:
+                if target_aid == account_repo.current_account_id():
+                    continue
+                acct = account_repo.get_account_by_id(target_aid)
+                if acct is not None and int(acct.get("is_protected") or 0) == 0:
+                    owners_to_clear.append(int(acct["owner_index"]))
+                    guild_dom.guild_leave(target_aid)
                     account_repo.delete_account(target_aid)
-                except Exception:
-                    pass
+    if owners_to_clear:
+        user_store.clear_sessions_for_owners(owners_to_clear)
     return {"deleted": True, "id": uid_int, "username": str(u["username"])}

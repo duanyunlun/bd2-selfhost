@@ -7,14 +7,13 @@ from domain import gacha as gacha_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from store.uow import UnitOfWork
+
+from ._util import account_id_of, key_of, parse_req_optional, reply
 
 
 def _req(ep: str, req: Request) -> dict:
-    try:
-        return parse_request(ep, req.body, key_of(req))
-    except Exception:
-        return {}
+    return parse_req_optional(ep, req)
 
 
 @route("GachaInfo")
@@ -45,12 +44,13 @@ def gacha_multi_buy(req: Request) -> Response:
     aid = account_id_of(req)
     gids = [int(x) for x in (r.get("Id") or []) if int(x)]
     results = []
-    for gid in gids:
-        try:
-            results.append(gacha_dom.buy_gacha(aid, gid, 1))
-        except ValueError as e:
-            print(f"[GachaMultiBuy] 失败 id={gid}: {e}")
-            break
+    try:
+        with UnitOfWork(aid):
+            for gid in gids:
+                results.append(gacha_dom.buy_gacha(aid, gid, 1))
+    except ValueError as e:
+        print(f"[GachaMultiBuy] 失败: {e}")
+        return reply(req, "GachaMultiBuy", {"Results": []}, error_type=1)
     return reply(req, "GachaMultiBuy", {"Results": results})
 
 

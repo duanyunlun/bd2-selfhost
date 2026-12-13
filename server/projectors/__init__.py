@@ -22,12 +22,11 @@ from templates import templates
 
 
 def _next_reset(now_ms_val: int, period_days: int) -> int:
-    sec = now_ms_val // 1000
-    day = sec // 86400
-    target = day * 86400 + 20 * 3600
-    while target <= sec:
-        target += 86400 * period_days
-    return target * 1000
+    from domain import clock as clock_dom
+    if period_days == 1:
+        return clock_dom.next_daily_ms(now_ms_val)
+    t = clock_dom.next_daily_ms(now_ms_val)
+    return t + max(0, int(period_days) - 1) * clock_dom.DAY_MS
 
 
 def _user_db_info(account_id: int, acct: dict | None = None, profile: dict | None = None, *,
@@ -164,17 +163,14 @@ def project_char_info(account_id: int) -> dict:
 
 
 def project_costume_info(account_id: int) -> dict:
-    from domain import singleplayer_qol as qol_dom
-
-    qol_dom.sync_costume_prestige_designs(account_id)
+    """只读投影玩家服装列表（禁止在查询中写库）。"""
     return {"CostumeInfo": roster_repo.list_costumes(account_id)}
 
 
 def project_item_info(account_id: int) -> dict:
+    """只读投影背包物品（禁止在查询中写库）。"""
     import live_ops
-    from domain import economy as economy_dom
 
-    economy_dom.sync_prestige_skin_lobby_items(account_id)
     items = economy_repo.list_items(account_id)
     # FreeJewelry(3), Gold(4), Jewelry(2), Catalyst(12), Mileage(20), CafeteriaCoin(40)
     # live solely in UserDBInfo; emitting them in ItemInfo causes double-counting at login.
@@ -235,8 +231,6 @@ def project_deck_info(account_id: int) -> dict:
     if not rows and not starter.EMPTY_DECK:
         rows = starter.starter_deck()
         rebuilt = True
-        if rows:
-            roster_repo.replace_deck(account_id, "battle", rows)
     print(f"[DeckInfo] slots={len(rows)} rebuilt={rebuilt} invens={[r.get('CharInvenIndex') for r in rows]}")
     return {
         "DeckInfo": rows,
@@ -299,9 +293,8 @@ def project_preset_info(account_id: int) -> dict:
 
 
 def project_guild_raid_preset_info(account_id: int) -> dict:
-    prof = account_repo.get_profile(account_id)
-    slots = max(1, int(prof.get("guild_raid_preset_slot") or 5))
-    return {"PresetInfo": roster_dom.default_preset_slots(account_id, slots)}
+    from domain import guild as guild_dom
+    return {"PresetInfo": guild_dom.list_raid_presets(account_id)}
 
 
 def project_pack_info(account_id: int) -> dict:
@@ -309,11 +302,11 @@ def project_pack_info(account_id: int) -> dict:
     by_pid = {int(p["pack_id"]): p for p in rows}
     for need in world_dom.REQUIRED_PACKS:
         if need not in by_pid:
-            by_pid[need] = world_repo.upsert_pack(account_id, need, {"is_buy": True, "clear_quest_count": 0})
+            by_pid[need] = {"pack_id": need, "is_buy": True, "clear_quest_count": 0}
         elif not by_pid[need].get("is_buy"):
             p_upd = dict(by_pid[need])
             p_upd["is_buy"] = True
-            by_pid[need] = world_repo.upsert_pack(account_id, need, p_upd)
+            by_pid[need] = p_upd
     unlock_all = world_dom.unlock_all_enabled()
     out: list[dict] = []
     for pid in sorted(by_pid):
@@ -419,18 +412,16 @@ def project_mail_history_info(account_id: int, start_inven: int = 0, select_coun
 
 
 def project_mission_info(account_id: int) -> dict:
-    now = int(time.time() * 1000)
-    nxt_weekly = _next_reset(now, 1)
-    while (nxt_weekly // 86400000 + 4) % 7 != 0:
-        nxt_weekly += 86400000
+    from domain import clock as clock_dom
+    now = clock_dom.now_ms()
     missions = [
         m for m in mail_mission_repo.list_missions(account_id)
         if int(m.get("GroupType") or 0) != 2
     ]
     return {
         "MissionInfo": missions,
-        "DailyMissionResetTime": _next_reset(now, 1),
-        "WeeklyMissionResetTime": nxt_weekly,
+        "DailyMissionResetTime": clock_dom.next_daily_ms(now),
+        "WeeklyMissionResetTime": clock_dom.next_weekly_ms(now),
     }
 
 
@@ -442,12 +433,15 @@ def project_recipe_info(account_id: int, seq: int = 0) -> dict:
 
 
 def project_shop_info(account_id: int) -> dict:
+    from domain import clock as clock_dom
     from domain import economy as economy_dom
     shops_out: list[dict] = []
     for s in gamedata.list_shops():
         sid = int(s["Id"])
+        pkey = clock_dom.period_key(int(s.get("ResetTermType") or 1))
+        bought = economy_repo.get_shop_buy_counts(account_id, "shop", sid, pkey)
         prods = [
-            {"Id": int(p["Id"]), "BuyCount": 0}
+            {"Id": int(p["Id"]), "BuyCount": int(bought.get(int(p["Id"]), 0))}
             for p in gamedata.shop_products(sid)
         ]
         shops_out.append({

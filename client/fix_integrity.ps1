@@ -36,9 +36,7 @@ $stateRoot = Join-Path $Root 'client\state'
 $want      = if ($Revert) { 'Low' } else { 'Medium' }
 
 function Get-IntegrityLabel([string]$path) {
-  $out = (icacls $path 2>&1 | Out-String)
-  if ($out -match 'Mandatory Label\\(\w+) Mandatory Level') { return $Matches[1] }
-  return 'Unknown'
+  return (Get-BD2IntegrityLabel -Path $path)
 }
 
 $cur = if (Test-Path $gameRoot) { Get-IntegrityLabel $gameRoot } else { 'Missing' }

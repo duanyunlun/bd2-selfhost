@@ -17,6 +17,15 @@ import os
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPORT = os.environ.get("BD2_EXPORT_DIR") or os.path.join(_REPO_ROOT, "analysis", "export")
+_TABLE_CACHE: dict[tuple[int, str], list[dict]] = {}
+_VALID_ID_CACHE: dict[tuple[int, str, str], set[int]] = {}
+_MAP_ID_CACHE: dict[int, set[int]] = {}
+
+
+def clear_cache() -> None:
+    _TABLE_CACHE.clear()
+    _VALID_ID_CACHE.clear()
+    _MAP_ID_CACHE.clear()
 
 
 def current_pack() -> int:
@@ -40,6 +49,10 @@ def table_path(pack: int, table: str) -> str:
 
 
 def table_rows(pack: int, table: str) -> list[dict]:
+    key = (int(pack), str(table))
+    cached = _TABLE_CACHE.get(key)
+    if cached is not None:
+        return cached
     path = table_path(pack, table)
     rows = []
     try:
@@ -49,13 +62,19 @@ def table_rows(pack: int, table: str) -> list[dict]:
                 if line:
                     rows.append(json.loads(line))
     except FileNotFoundError:
+        _TABLE_CACHE[key] = []
         return []
     except Exception as e:
         print(f"[packdata] 读取 {table} (pack{pack}) 失败: {e}")
+    _TABLE_CACHE[key] = rows
     return rows
 
 
 def valid_ids(pack: int, table: str, key: str = "Id") -> set[int]:
+    ckey = (int(pack), str(table), str(key))
+    cached = _VALID_ID_CACHE.get(ckey)
+    if cached is not None:
+        return cached
     out = set()
     for r in table_rows(pack, table):
         v = r.get(key)
@@ -66,6 +85,7 @@ def valid_ids(pack: int, table: str, key: str = "Id") -> set[int]:
                 out.add(int(v))
             except Exception:
                 pass
+    _VALID_ID_CACHE[ckey] = out
     return out
 
 
@@ -88,8 +108,12 @@ def filter_by_ids(rows: list[dict], ids: set[int], key: str, endpoint: str = "")
 
 def valid_map_ids(pack: int) -> set[int]:
     """当前包合法地图 id（取自 QuestTable<pack> 的 MapId）。"""
+    p = int(pack)
+    cached = _MAP_ID_CACHE.get(p)
+    if cached is not None:
+        return cached
     out = set()
-    path = os.path.join(EXPORT, "common", f"QuestTable{pack}.jsonl")
+    path = os.path.join(EXPORT, "common", f"QuestTable{p}.jsonl")
     try:
         with open(path, encoding="utf-8") as f:
             for line in f:
@@ -101,6 +125,7 @@ def valid_map_ids(pack: int) -> set[int]:
                     out.add(int(d["MapId"]))
     except Exception:
         pass
+    _MAP_ID_CACHE[p] = out
     return out
 
 

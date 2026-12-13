@@ -34,6 +34,12 @@ function Test-ShouldPreserve {
   if ($RelNorm.Equals('server/config/live_ops.json', [System.StringComparison]::OrdinalIgnoreCase)) {
     return $true
   }
+  if ($RelNorm.Equals('server/config/server.json', [System.StringComparison]::OrdinalIgnoreCase)) {
+    return $true
+  }
+  if ($RelNorm.StartsWith('server/cert/', [System.StringComparison]::OrdinalIgnoreCase)) {
+    return $true
+  }
   if ($RelNorm.StartsWith('client/state/', [System.StringComparison]::OrdinalIgnoreCase)) {
     return $true
   }
@@ -95,43 +101,101 @@ try {
     New-Item -ItemType Directory -Force -Path $targetFull | Out-Null
   }
 
-  # 3) 原子复制补丁文件（严格跳过存档/配置/.payload_sha256）
-  $copied = 0
-  $skipped = 0
-  $srcFiles = @(Get-ChildItem -LiteralPath $stageFull -Recurse -File)
-  foreach ($f in $srcFiles) {
+  # 3) 校验磁盘空间并构建事务型写入列表（VERSION / .payload_sha256 严格放在最后写入）
+  $allFiles = @(Get-ChildItem -LiteralPath $stageFull -Recurse -File)
+  $totalNeed = [int64]0
+  foreach ($sf in $allFiles) { $totalNeed += [int64]$sf.Length }
+  try {
+    $rootDrive = [System.IO.Path]::GetPathRoot($targetFull)
+    if ($rootDrive) {
+      $di = New-Object System.IO.DriveInfo($rootDrive)
+      if ($di.IsReady -and ($di.AvailableFreeSpace -lt ($totalNeed + 16MB))) {
+        throw ("磁盘空间不足: 需要至少 {0:N1} MB，可用 {1:N1} MB" -f (($totalNeed + 16MB) / 1MB), ($di.AvailableFreeSpace / 1MB))
+      }
+    }
+  } catch {
+    if ($_.Exception.Message -like '磁盘空间不足*') { throw }
+  }
+
+  $normalFiles = New-Object System.Collections.Generic.List[object]
+  $finalFiles  = New-Object System.Collections.Generic.List[object]
+  foreach ($f in $allFiles) {
     $rel = $f.FullName.Substring($stageFull.Length + 1)
     $relNorm = $rel.Replace('\', '/').TrimStart('/')
     if ([string]::IsNullOrEmpty($relNorm)) { continue }
-
-    $dstPath = Join-Path $targetFull $rel
-    if ((Test-ShouldPreserve -RelNorm $relNorm) -and (Test-Path -LiteralPath $dstPath)) {
-      $skipped++
-      continue
+    if ($relNorm.Equals('VERSION', [System.StringComparison]::OrdinalIgnoreCase) -or
+        $relNorm.Equals('.payload_sha256', [System.StringComparison]::OrdinalIgnoreCase)) {
+      $finalFiles.Add(@($f, $rel, $relNorm))
+    } else {
+      $normalFiles.Add(@($f, $rel, $relNorm))
     }
-
-    $dstParent = Split-Path -Parent $dstPath
-    if ($dstParent -and (-not (Test-Path -LiteralPath $dstParent))) {
-      New-Item -ItemType Directory -Force -Path $dstParent | Out-Null
-    }
-
-    $done = $false
-    $lastErr = $null
-    for ($try = 0; $try -lt 15; $try++) {
-      try {
-        Copy-Item -LiteralPath $f.FullName -Destination $dstPath -Force -ErrorAction Stop
-        $done = $true
-        break
-      } catch {
-        $lastErr = $_
-        Start-Sleep -Milliseconds 300
-      }
-    }
-    if (-not $done) {
-      throw ("覆盖文件失败 {0}: {1}" -f $relNorm, $lastErr.Exception.Message)
-    }
-    $copied++
   }
+
+  $rollbackDir = Join-Path $env:TEMP ('bd2-upd-rollback-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
+  New-Item -ItemType Directory -Force -Path $rollbackDir | Out-Null
+  $backedUp = New-Object System.Collections.Generic.List[object]
+  $createdNew = New-Object System.Collections.Generic.List[string]
+  $copied = 0
+  $skipped = 0
+
+  $ordered = @($normalFiles.ToArray()) + @($finalFiles.ToArray())
+  try {
+    foreach ($entry in $ordered) {
+      $f = $entry[0]
+      $rel = [string]$entry[1]
+      $relNorm = [string]$entry[2]
+      $dstPath = Join-Path $targetFull $rel
+      if ((Test-ShouldPreserve -RelNorm $relNorm) -and (Test-Path -LiteralPath $dstPath)) {
+        $skipped++
+        continue
+      }
+
+      $dstParent = Split-Path -Parent $dstPath
+      if ($dstParent -and (-not (Test-Path -LiteralPath $dstParent))) {
+        New-Item -ItemType Directory -Force -Path $dstParent | Out-Null
+      }
+
+      if (Test-Path -LiteralPath $dstPath) {
+        $bakPath = Join-Path $rollbackDir $rel
+        $bakParent = Split-Path -Parent $bakPath
+        if ($bakParent -and (-not (Test-Path -LiteralPath $bakParent))) {
+          New-Item -ItemType Directory -Force -Path $bakParent | Out-Null
+        }
+        Copy-Item -LiteralPath $dstPath -Destination $bakPath -Force
+        $backedUp.Add(@($bakPath, $dstPath))
+      } else {
+        $createdNew.Add($dstPath)
+      }
+
+      $done = $false
+      $lastErr = $null
+      for ($try = 0; $try -lt 6; $try++) {
+        try {
+          Copy-Item -LiteralPath $f.FullName -Destination $dstPath -Force -ErrorAction Stop
+          $done = $true
+          break
+        } catch {
+          $lastErr = $_
+          Start-Sleep -Milliseconds 150
+        }
+      }
+      if (-not $done) {
+        throw ("覆盖文件失败 {0}: {1}" -f $relNorm, $lastErr.Exception.Message)
+      }
+      $copied++
+    }
+  } catch {
+    Write-UpdateLog ("写入失败，正在回滚已变更的 {0} 个旧文件: {1}" -f $backedUp.Count, $_.Exception.Message)
+    foreach ($pair in $backedUp) {
+      try { Copy-Item -LiteralPath $pair[0] -Destination $pair[1] -Force -ErrorAction SilentlyContinue } catch { }
+    }
+    foreach ($nf in $createdNew) {
+      try { if (Test-Path -LiteralPath $nf) { Remove-Item -LiteralPath $nf -Force -ErrorAction SilentlyContinue } } catch { }
+    }
+    Remove-Item -LiteralPath $rollbackDir -Recurse -Force -ErrorAction SilentlyContinue
+    throw
+  }
+  Remove-Item -LiteralPath $rollbackDir -Recurse -Force -ErrorAction SilentlyContinue
 
   $newVer = ''
   $verFile = Join-Path $targetFull 'VERSION'

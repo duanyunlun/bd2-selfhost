@@ -21,30 +21,52 @@ def _now_ms() -> int:
 
 
 class UserStore:
+    DEFAULT_SESSION_TTL_MS = 30 * 24 * 3600 * 1000
+
     def __init__(self, path: str | None = None):
-        self.path = path or os.path.join(STATE_DIR, "users.json")
+        self._explicit_path = path is not None
+        self.path = path or os.environ.get("BD2_USERS_JSON") or os.path.join(STATE_DIR, "users.json")
         self.lock = threading.RLock()
         self.data = {"meta": {"version": 1}, "users": {}, "sessions": {}}
-        self.load()
+        self._loaded = False
+        if self._explicit_path or os.path.isfile(self.path):
+            self.load()
+
+    def _resolve_default_path(self) -> str:
+        return os.environ.get("BD2_USERS_JSON") or os.path.join(STATE_DIR, "users.json")
+
+    def reload(self, path: str | None = None) -> None:
+        with self.lock:
+            if path is not None:
+                self._explicit_path = True
+                self.path = path
+            elif not self._explicit_path:
+                self.path = self._resolve_default_path()
+            self.data = {"meta": {"version": 1}, "users": {}, "sessions": {}}
+            self._loaded = False
+            if os.path.isfile(self.path):
+                self.load()
 
     # ---------------------------------------------------------------- io
     def load(self) -> None:
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                doc = json.load(f)
-            if isinstance(doc, dict):
-                self.data["users"] = doc.get("users", {})
-                self.data["sessions"] = doc.get("sessions", {})
-                self.data["meta"] = doc.get("meta", self.data["meta"])
-        except FileNotFoundError:
-            pass
-        except Exception as e:
-            print(f"[state] users.json 读取失败: {e}")
+        with self.lock:
+            try:
+                with open(self.path, encoding="utf-8") as f:
+                    doc = json.load(f)
+                if isinstance(doc, dict):
+                    self.data["users"] = doc.get("users", {})
+                    self.data["sessions"] = doc.get("sessions", {})
+                    self.data["meta"] = doc.get("meta", self.data["meta"])
+            except FileNotFoundError:
+                pass
+            except Exception as e:
+                print(f"[state] users.json 读取失败: {e}")
+            self._loaded = True
 
     def save(self) -> None:
         with self.lock:
-            tmp = self.path + ".tmp"
+            os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
+            tmp = f"{self.path}.tmp.{os.getpid()}.{threading.get_ident()}"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self.data, f, ensure_ascii=False, indent=1)
             os.replace(tmp, self.path)
@@ -115,11 +137,58 @@ class UserStore:
             return user
 
     def clear_sessions(self) -> None:
-        """切换存档槽位时清理旧会话令牌，避免旧 Cookie 串档。"""
+        """全量清理游戏会话令牌（仅用于快照全库还原等全局重建场景）。"""
         with self.lock:
             if self.data.get("sessions"):
                 self.data["sessions"] = {}
                 self.save()
+
+    @staticmethod
+    def _session_owner(entry) -> int:
+        if isinstance(entry, dict):
+            return int(entry.get("owner") or 0)
+        try:
+            return int(entry or 0)
+        except Exception:
+            return 0
+
+    @staticmethod
+    def _is_expired(entry, now: int) -> bool:
+        if not isinstance(entry, dict):
+            return False
+        exp = int(entry.get("expires_at") or 0)
+        return exp > 0 and now >= exp
+
+    def _prune_expired_locked(self, now: int) -> bool:
+        sessions = self.data.get("sessions") or {}
+        dead = [tok for tok, ent in sessions.items() if self._is_expired(ent, now)]
+        for tok in dead:
+            sessions.pop(tok, None)
+        return bool(dead)
+
+    def revoke_session(self, token: str | None) -> bool:
+        if not token:
+            return False
+        with self.lock:
+            sessions = self.data.get("sessions") or {}
+            if token in sessions:
+                sessions.pop(token, None)
+                self.save()
+                return True
+        return False
+
+    def clear_sessions_for_owners(self, owners: list[int] | set[int]) -> int:
+        target = {int(o) for o in owners if int(o or 0) > 0}
+        if not target:
+            return 0
+        with self.lock:
+            sessions = self.data.get("sessions") or {}
+            dead = [tok for tok, ent in sessions.items() if self._session_owner(ent) in target]
+            for tok in dead:
+                sessions.pop(tok, None)
+            if dead:
+                self.save()
+            return len(dead)
 
     def touch_login(self, user: dict) -> dict:
         with self.lock:
@@ -128,20 +197,36 @@ class UserStore:
             return user
 
     # ---------------------------------------------------------------- sessions
-    def new_session(self, user: dict) -> str:
+    def new_session(self, user: dict, *, ttl_ms: int | None = None) -> str:
+        now = _now_ms()
+        ttl = self.DEFAULT_SESSION_TTL_MS if ttl_ms is None else int(ttl_ms)
         token = hashlib.sha256(
             f"{user['OwnerIndex']}:{time.time_ns()}".encode()).hexdigest()[:32]
         with self.lock:
-            self.data["sessions"][token] = int(user["OwnerIndex"])
+            self._prune_expired_locked(now)
+            self.data["sessions"][token] = {
+                "owner": int(user["OwnerIndex"]),
+                "account_id": int(user.get("AccountId") or 0),
+                "created_at": now,
+                "expires_at": now + ttl,
+            }
             self.save()
         return token
 
     def user_by_session(self, token: str | None) -> dict | None:
         if not token:
             return None
+        now = _now_ms()
         with self.lock:
-            owner = self.data["sessions"].get(token)
-            if owner is None:
+            entry = self.data["sessions"].get(token)
+            if entry is None:
+                return None
+            if self._is_expired(entry, now):
+                self.data["sessions"].pop(token, None)
+                self.save()
+                return None
+            owner = self._session_owner(entry)
+            if owner <= 0:
                 return None
             return self.data["users"].get(str(owner))
 

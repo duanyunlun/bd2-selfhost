@@ -10,7 +10,7 @@ from store.repos import account_repo, economy_repo, mail_mission_repo
 from store.uow import UnitOfWork
 from templates import templates
 
-from . import economy, roster, world_quest
+from . import clock, economy, roster, world_quest
 
 ACTIVE_BATTLE_SLOT = 1
 BATTLE_RESULT_BLUE_WIN = 1
@@ -25,7 +25,9 @@ def update_missions(account_id: int, updates: list[dict]) -> int:
             val = int(u.get("Value") or 0)
             if not gid and not mid:
                 continue
-            mail_mission_repo.upsert_mission(account_id, gid, mid, val)
+            row = gamedata.mission_row(gid, mid)
+            gt = int((row or {}).get("GroupType") or 0)
+            mail_mission_repo.upsert_mission(account_id, gid, mid, val, group_type=gt)
             changed += 1
     if changed:
         print(f"[MissionUpdate] account={account_id} 更新 {changed} 条任务进度")
@@ -141,15 +143,46 @@ def _merge_entries(entries: list[dict]) -> list[dict]:
     return [{"Type": t, "Id": i, "Count": c} for (t, i), c in merged.items()]
 
 
+def _mission_period_tag(group_type: int) -> str:
+    gt = int(group_type or 0)
+    if gt == 0:
+        return clock.daily_key()
+    if gt == 1:
+        return clock.weekly_key()
+    return "PERM"
+
+
+def _mission_row_group_type(gid: int, mid: int, fallback: int = 0) -> int:
+    row = gamedata.mission_row(gid, mid)
+    if row is not None:
+        return int(row.get("GroupType") or 0)
+    return int(fallback or 0)
+
+
+def _is_mission_ready(m: dict) -> bool:
+    gid = int(m.get("GroupId") or 0)
+    mid = int(m.get("Id") or 0)
+    if bool(m.get("IsComplete")):
+        return True
+    row = gamedata.mission_row(gid, mid)
+    need = int((row or {}).get("ConditionValue") or 1)
+    return int(m.get("Value") or 0) >= need
+
+
 def claim_mission(account_id: int, is_all: bool, group_type: int, group_id: int, mission_id: int) -> dict:
-    """领取每日/周常/活动任务奖励（MissionTable），按 (group_id, mission_id) 幂等。"""
+    """领取每日/周常/活动任务奖励（MissionTable），按周期幂等并校验进度。"""
     targets: list[tuple[int, int, int]] = []
     with UnitOfWork(account_id):
+        db_missions = mail_mission_repo.list_missions(account_id)
+        by_key = {(int(m["GroupId"]), int(m["Id"])): m for m in db_missions}
         if is_all:
-            for m in mail_mission_repo.list_missions(account_id):
-                if not m.get("IsComplete") and (group_type <= 0 or int(m.get("GroupType") or 0) == int(group_type)):
-                    if group_id <= 0 or int(m.get("GroupId") or 0) == int(group_id):
-                        targets.append((int(m["GroupId"]), int(m["Id"]), int(m.get("GroupType") or group_type)))
+            for m in db_missions:
+                gid_m, mid_m = int(m["GroupId"]), int(m["Id"])
+                gt_m = _mission_row_group_type(gid_m, mid_m, int(m.get("GroupType") or group_type))
+                if not m.get("IsComplete") and _is_mission_ready(m):
+                    if group_type < 0 or gt_m == int(group_type):
+                        if group_id <= 0 or gid_m == int(group_id):
+                            targets.append((gid_m, mid_m, gt_m))
             fr_gid = int(gamedata.friendship_default().get("EventMissionGroupId") or 41001)
             if group_id == fr_gid or (group_id <= 0 and group_type in (0, 2)):
                 from . import social_life as sl_dom
@@ -164,10 +197,16 @@ def claim_mission(account_id: int, is_all: bool, group_type: int, group_id: int,
                         targets.append((gid_e, mid_e, 2))
                         seen.add((gid_e, mid_e))
         elif group_id > 0 and mission_id > 0:
-            targets.append((int(group_id), int(mission_id), int(group_type or 0)))
+            gt_m = _mission_row_group_type(int(group_id), int(mission_id), int(group_type or 0))
+            rec = by_key.get((int(group_id), int(mission_id)))
+            if rec is not None and not _is_mission_ready(rec):
+                raise ValueError(f"Mission ({group_id},{mission_id}) not completed yet")
+            targets.append((int(group_id), int(mission_id), gt_m))
 
         entries: list[dict] = []
         for gid, mid, gt in targets:
+            pkey = _mission_period_tag(gt)
+            once_kind = f"mission:{gid}:{pkey}" if gt in (0, 1) else f"mission:{gid}"
             mail_mission_repo.mark_mission_complete(account_id, gid, mid, gt)
             row = gamedata.mission_row(gid, mid)
             if not row:
@@ -177,7 +216,7 @@ def claim_mission(account_id: int, is_all: bool, group_type: int, group_id: int,
             rc = int(row.get("RewardCount") or 0)
             if rt in (economy.REWARD_TYPE_CHAR, economy.REWARD_TYPE_EQUIP, economy.REWARD_TYPE_COSTUME) and rc <= 0:
                 rc = 1
-            if rt > 0 and rc > 0 and economy_repo.grant_once(account_id, f"mission:{gid}", mid):
+            if rt > 0 and rc > 0 and economy_repo.grant_once(account_id, once_kind, mid):
                 entries.append({"Type": rt, "Id": ri, "Count": rc})
         if entries:
             return economy.grant_rewards(account_id, _merge_entries(entries), source=f"mission x{len(entries)}")
@@ -185,23 +224,42 @@ def claim_mission(account_id: int, is_all: bool, group_type: int, group_id: int,
 
 
 def claim_mission_section_reward(account_id: int, group_type: int, is_all: bool, section_id: int) -> dict:
-    """领取任务活跃度阶段奖励（MissionSectionRewardTable）。"""
-    rows = gamedata.list_mission_section_rewards() if is_all else (
-        [gamedata.mission_section_reward_row(section_id)] if gamedata.mission_section_reward_row(section_id) else []
-    )
+    """领取任务活跃度阶段奖励（按 GroupType 与周期内已完成任务活跃度过滤，周期幂等）。"""
+    gt = int(group_type or 0)
+    if is_all:
+        rows = [
+            r for r in gamedata.list_mission_section_rewards()
+            if int(r.get("GroupType") or 0) == gt
+        ]
+    else:
+        one = gamedata.mission_section_reward_row(section_id)
+        rows = [one] if (one and int(one.get("GroupType") or 0) == gt) else []
+    if not rows:
+        return economy.empty_bundle()
+
+    pkey = _mission_period_tag(gt)
     entries: list[dict] = []
     with UnitOfWork(account_id):
+        missions = mail_mission_repo.list_missions(account_id)
+        activity = sum(
+            1 for m in missions
+            if _mission_row_group_type(int(m["GroupId"]), int(m["Id"]), int(m.get("GroupType") or 0)) == gt
+            and _is_mission_ready(m)
+        )
         for r in rows:
             sid = int(r.get("Id") or 0)
+            need_val = int(r.get("SectionValue") or 0)
+            if activity < need_val:
+                continue
             rt = int(r.get("RewardType") or 0)
             ri = int(r.get("RewardId") or 0)
             rc = int(r.get("RewardCount") or 0)
             if rt in (economy.REWARD_TYPE_CHAR, economy.REWARD_TYPE_EQUIP, economy.REWARD_TYPE_COSTUME) and rc <= 0:
                 rc = 1
-            if sid > 0 and rt > 0 and rc > 0 and economy_repo.grant_once(account_id, "mission_section", sid):
+            if sid > 0 and rt > 0 and rc > 0 and economy_repo.grant_once(account_id, f"mission_section:{gt}:{pkey}", sid):
                 entries.append({"Type": rt, "Id": ri, "Count": rc})
         if entries:
-            return economy.grant_rewards(account_id, _merge_entries(entries), source=f"mission_section x{len(entries)}")
+            return economy.grant_rewards(account_id, _merge_entries(entries), source=f"mission_section gt={gt} {pkey} x{len(entries)}")
     return economy.empty_bundle()
 
 
@@ -267,48 +325,8 @@ def claim_achievements(account_id: int, clear_infos: list[dict]) -> tuple[int, d
 
 
 def claim_pass_reward(account_id: int, is_all: bool, pass_id: int, level_id: int, reward_type: int) -> tuple[dict, int]:
-    """领取通行证等级奖励（PassTable -> PassLevelTable），并持久化 PassRewardInfo。"""
-    from store import repo as legacy_repo
-    prow = gamedata.pass_row(pass_id) or {}
-    lgroup = int(prow.get("PassLevelGroupId") or pass_id)
-    levels = gamedata.pass_levels(lgroup) if is_all else (
-        [gamedata.pass_level_row(lgroup, level_id)] if gamedata.pass_level_row(lgroup, level_id) else []
-    )
-    entries: list[dict] = []
-    rt_kind = int(reward_type or 0)
-    with UnitOfWork(account_id):
-        sec = dict(legacy_repo.get_section(account_id, "PassInfo") or {"PassInfo": [], "PassRewardInfo": []})
-        rw_rows = [dict(r) for r in (sec.get("PassRewardInfo") or []) if isinstance(r, dict)]
-        by_key = {(int(r.get("PassId") or 0), int(r.get("Id") or 0)): r for r in rw_rows}
-        changed_rw = False
-        for lv in levels:
-            lid = int(lv.get("Id") or 0)
-            if lid <= 0:
-                continue
-            if rt_kind == 0:
-                rt, ri, rc = int(lv.get("BasicRewardType") or 0), int(lv.get("BasicRewardId") or 0), int(lv.get("BasicRewardCount") or 0)
-            else:
-                rt, ri, rc = int(lv.get("Pass1RewardType") or 0), int(lv.get("Pass1RewardId") or 0), int(lv.get("Pass1RewardCount") or 0)
-            if rt in (economy.REWARD_TYPE_CHAR, economy.REWARD_TYPE_EQUIP, economy.REWARD_TYPE_COSTUME) and rc <= 0:
-                rc = 1
-            if rt > 0 and rc > 0 and economy_repo.grant_once(account_id, f"pass:{pass_id}:{rt_kind}", lid):
-                entries.append({"Type": rt, "Id": ri, "Count": rc})
-                rec = by_key.get((pass_id, lid))
-                if rec is None:
-                    rec = {"PassId": pass_id, "Id": lid, "Basic": False, "Premium1": False}
-                    rw_rows.append(rec)
-                    by_key[(pass_id, lid)] = rec
-                if rt_kind == 0:
-                    rec["Basic"] = True
-                else:
-                    rec["Premium1"] = True
-                changed_rw = True
-        if changed_rw:
-            sec["PassRewardInfo"] = rw_rows
-            legacy_repo.save_section(account_id, "PassInfo", sec)
-        bundle = economy.grant_rewards(account_id, _merge_entries(entries), source=f"pass {pass_id} x{len(entries)}") if entries else economy.empty_bundle()
-        step = int(account_repo.get_profile(account_id).get("newbie_pass_step") or 1)
-        return (bundle, step)
+    from . import pass_service
+    return pass_service.claim_pass_reward(account_id, is_all, pass_id, level_id, reward_type)
 
 
 def claim_user_level_rewards(account_id: int, level_ids: list[int]) -> dict:

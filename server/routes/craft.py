@@ -8,15 +8,12 @@ from domain import economy as economy_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, parse_req_optional, parse_req_strict, reply
 
 
 @route("RecipeInfo")
 def recipe_info(req: Request) -> Response:
-    try:
-        r = parse_request("RecipeInfo", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_optional("RecipeInfo", req)
     seq = int(r.get("Seq") or 0)
     _ = int(r.get("PackId") or 0)  # 保留字段校验以便 packId 审计识别
     return reply(req, "RecipeInfo", projectors.project_recipe_info(account_id_of(req), seq))
@@ -24,10 +21,7 @@ def recipe_info(req: Request) -> Response:
 
 @route("Cooking")
 def cooking(req: Request) -> Response:
-    try:
-        r = parse_request("Cooking", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("Cooking", req)
     inven = int(r.get("InvenIndex") or 0)
     recipe_id = int(r.get("RecipeId") or 0)
     count = int(r.get("CookingCount") or 1)
@@ -41,10 +35,7 @@ def cooking(req: Request) -> Response:
 
 @route("CookingResearch")
 def cooking_research(req: Request) -> Response:
-    try:
-        r = parse_request("CookingResearch", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("CookingResearch", req)
     inven = int(r.get("InvenIndex") or 0)
     recipe_id = int(r.get("RecipeId") or 0)
     try:
@@ -58,10 +49,7 @@ def cooking_research(req: Request) -> Response:
 @route("Alchemy", "AlchemyBatch")
 def alchemy(req: Request) -> Response:
     ep = req.endpoint
-    try:
-        r = parse_request(ep, req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict(ep, req)
     inven = int(r.get("InvenIndex") or 0)
     alchemy_id = int(r.get("AlchemyId") or 0)
     count = int(r.get("AlchemyCount") or 1)
@@ -75,10 +63,7 @@ def alchemy(req: Request) -> Response:
 
 @route("TalentSkillUse")
 def talent_skill_use(req: Request) -> Response:
-    try:
-        r = parse_request("TalentSkillUse", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("TalentSkillUse", req)
     inven = int(r.get("InvenIndex") or 0)
     obj_ids = [int(x) for x in (r.get("ObjectId") or []) if int(x)]
     try:
@@ -91,10 +76,7 @@ def talent_skill_use(req: Request) -> Response:
 
 @route("TalentSkillUpgrade")
 def talent_skill_upgrade(req: Request) -> Response:
-    try:
-        r = parse_request("TalentSkillUpgrade", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("TalentSkillUpgrade", req)
     inven = int(r.get("InvenIndex") or 0)
     try:
         items = economy_dom.talent_skill_upgrade(

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Admin 控制台全量 45 端点与 UI 路由契约隔离验证。
+"""Admin 控制台与 UI 路由契约隔离验证。
 
 严格隔离：使用临时 BD2_STATE_DB 与临时 BD2_LIVE_OPS_PATH，拉起随机端口的 admin.Handler，
-逐一验证 admin.py 中全部 15 个 GET 路由与 30 个 POST 路由（含正反用例、保护锁防删、
+验证 admin.py 中的 GET 和 POST 路由（含正反用例、保护锁防删、
 重置守卫、跨连接与 live_ops 重载持久化）以及 admin_ui.html 引用的路径一致性。
 """
 from __future__ import annotations
@@ -23,18 +23,32 @@ from http.server import ThreadingHTTPServer
 TMP_DIR = tempfile.mkdtemp(prefix="bd2-admin-all-")
 TMP_DB = os.path.join(TMP_DIR, "bd2.sqlite3")
 TMP_OPS = os.path.join(TMP_DIR, "live_ops.json")
+TMP_USERS = os.path.join(TMP_DIR, "users.json")
+TMP_COV = os.path.join(TMP_DIR, "coverage.json")
+TMP_SRV = os.path.join(TMP_DIR, "server.json")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER_DIR = os.path.dirname(HERE)
 if SERVER_DIR not in sys.path:
     sys.path.insert(0, SERVER_DIR)
 
-SRC_DB = os.path.join(SERVER_DIR, "state", "bd2.sqlite3")
-if os.path.exists(SRC_DB):
-    shutil.copyfile(SRC_DB, TMP_DB)
-
 os.environ["BD2_STATE_DB"] = TMP_DB
 os.environ["BD2_LIVE_OPS_PATH"] = TMP_OPS
+os.environ["BD2_USERS_JSON"] = TMP_USERS
+os.environ["BD2_COVERAGE_PATH"] = TMP_COV
+os.environ["BD2_SERVER_CONFIG"] = TMP_SRV
+os.environ["BD2_LOGS_DIR"] = os.path.join(TMP_DIR, "logs")
+os.environ["BD2_BACKUPS_DIR"] = os.path.join(TMP_DIR, "backups")
+
+real_srv = os.path.join(SERVER_DIR, "config", "server.json")
+if os.path.exists(real_srv):
+    shutil.copy2(real_srv, TMP_SRV)
+
+SRC_DB = os.path.join(SERVER_DIR, "state", "bd2.sqlite3")
+# 默认使用全新临时库；与回归入口一致，只有显式选择时才读取真实库快照。
+if os.environ.get("BD2_WITH_LIVE_SNAPSHOT") == "1" and os.path.exists(SRC_DB):
+    from tests.fixtures.sandbox import snapshot_live_db_readonly  # noqa: E402
+    snapshot_live_db_readonly(TMP_DB, SRC_DB)
 
 import admin  # noqa: E402
 import live_ops  # noqa: E402
@@ -93,15 +107,26 @@ def jpost(path: str, body: dict | None = None, headers: dict | None = None) -> t
 
 
 try:
-    # 0. 核对 admin_ui.html 中的 /admin/... 路径与 admin.py 完全吻合
-    print("\n[0] admin_ui.html 引用路径核对")
+    # 0. 核对 admin_ui.html + admin_assets/ 引用路径与 admin.py 完全吻合
+    print("\n[0] admin_ui.html 与 admin_assets 引用路径核对")
     ui_html = open(admin.UI_HTML_PATH, encoding="utf-8").read()
-    ui_paths = {p.split("?")[0] for p in re.findall(r"/admin/[a-zA-Z0-9_/?=&-]+", ui_html)}
+    js_path = os.path.join(SERVER_DIR, "admin_assets", "admin.js")
+    js_src = open(js_path, encoding="utf-8").read() if os.path.isfile(js_path) else ""
+    ui_paths = {
+        p.split("?")[0]
+        for p in re.findall(r"/admin/[a-zA-Z0-9_/?=&-]+", ui_html + "\n" + js_src)
+        if not p.startswith("/admin/assets/")
+    }
     py_txt = open(os.path.join(SERVER_DIR, "admin.py"), encoding="utf-8").read()
     py_paths = set(re.findall(r'"(/admin/[^"]+)"', py_txt))
     missing_paths = sorted(ui_paths - py_paths)
     check(len(ui_paths) >= 35 and not missing_paths,
-          f"admin_ui.html 全部 {len(ui_paths)} 条路径均在 admin.py 中定义 (missing={missing_paths})")
+          f"admin UI/JS 全部 {len(ui_paths)} 条路径均在 admin.py 中定义 (missing={missing_paths})")
+    st_css, ct_css, raw_css = http_req("GET", "/admin/assets/admin.css")
+    st_js, ct_js, raw_js = http_req("GET", "/admin/assets/admin.js")
+    check(st_css == 200 and "text/css" in ct_css and len(raw_css) > 1000
+          and st_js == 200 and "javascript" in ct_js and len(raw_js) > 5000,
+          "GET /admin/assets/admin.css & admin.js 正常返回静态资源")
 
     # 0b. 统一认证、注册票据与 RBAC 权限隔离验证
     print("\n[0b] 统一认证、注册票据轮询与 RBAC 权限隔离")
@@ -184,8 +209,8 @@ try:
         f"GET /auth/update_check 正常返回 (cur={r_uc.get('current_version')}, has_update={r_uc.get('has_update')})",
     )
 
-    # 1. GET 接口全覆盖 (15 路由)
-    print("\n[1] 全部 15 个 GET 接口")
+    # 1. 基础 GET 接口
+    print("\n[1] 基础 GET 接口")
     for p in ("/", "/admin", "/admin/"):
         st, ct, raw = http_req("GET", p)
         check(st == 200 and "text/html" in ct and b"admin" in raw.lower(), f"GET {p} 返回 HTML ({len(raw)} B)")
@@ -515,6 +540,34 @@ try:
         and cleaned and snap_id not in rem_ids,
         "基线快照保存 / 一键重置运营基线 / 全量还原(保活会话) / 删除清理全部通过",
     )
+
+    print("\n[8] 满练度工坊 (/admin/progression/*)")
+    prog_get = "/admin/progression/status"
+    prog_post = "/admin/progression/apply"
+    st_pg, pg = jget(prog_get)
+    check(st_pg == 200 and pg.get("ok") and pg["roster"]["chars"]["total"] == 88
+          and pg["pictorial"]["core"]["total"] == 1231, "管理员 GET /admin/progression/status")
+    st_pa, pa = jpost(prog_post, {"module": "pictorial", "options": {"life_collection": False},
+                                  "expected_account_id": pg.get("account_id")})
+    backup_id = (pa.get("backup") or {}).get("id")
+    try:
+        check(st_pa == 200 and pa.get("ok") and list(pa["results"]) == ["pictorial"]
+              and pa["status"]["pictorial"]["core"]["cur"] == 1231
+              and pa["summary"]["slot"]["id"] == pg["account_id"]
+              and backup_id and pa["backup"]["has_db"],
+              "管理员 POST /admin/progression/apply 单模块执行与自动快照")
+    finally:
+        if backup_id:
+            st_del, deleted = jpost("/admin/baseline/delete", {"id": backup_id})
+            check(st_del == 200 and deleted.get("deleted"), "清理工坊自动快照")
+    jpost("/auth/api/logout", {})
+    st_player, player_res = jpost("/auth/api/register", {"username": "workshop_player", "password": "pass1234"})
+    pg_denied, pg_err = jget(prog_get)
+    pa_denied, pa_err = jpost(prog_post, {"module": "items"})
+    check(st_player == 200 and player_res["user"]["role"] == "player"
+          and pg_denied == pa_denied == 403
+          and pg_err.get("error") == pa_err.get("error") == "forbidden: admin only",
+          "普通玩家访问工坊两个接口均返回 403 forbidden: admin only")
 finally:
     srv.shutdown()
     srv.server_close()
@@ -524,4 +577,4 @@ finally:
 if fails:
     print(f"\nFAIL: {len(fails)} 项失败: {fails}")
     sys.exit(1)
-print("\nPASS: Admin 后台 45 个 HTTP 端点与 UI 路径一致性全部验证通过")
+print("\nPASS: Admin 后台 HTTP 端点与 UI 路径一致性全部验证通过（含满练度工坊）")

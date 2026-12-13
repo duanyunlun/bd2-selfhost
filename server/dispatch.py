@@ -1,35 +1,28 @@
 # -*- coding: utf-8 -*-
-"""统一分发：按 `state.mode` 决定"动态生成 / 官方模板 / 空结构"。
-
-mode 语义
----------
-template : 状态没被改过就回官方 protobuf 字节（保底），改过的才按状态重编码
-hybrid   : 有 handler 的端点走动态生成；没有的回模板（默认，过渡态）
-fresh    : 同 hybrid，但**不回模板也算缺口**（记进 coverage，供覆盖率报告用）
-"""
+"""统一分发：按 `state.mode` 决定"动态生成 / 官方模板 / 空结构"，并协调事务与错误映射。"""
 from __future__ import annotations
 
+import json
 import traceback
 
 import contracts
 import protocol
 from config import config
 from coverage import coverage
-from protocol import build_envelope, fill_defaults, response_name
-from routes import ROUTES, Request, Response
+from errors import ServerError
+from protocol import build_envelope, response_name
+from routes import ROUTES, Request, Response, is_readonly_endpoint
 from state.player import player
-from state.store import store
+from store.uow import UnitOfWork
 from templates import templates
 
 JSON_HDR = {"Content-Type": "application/json; charset=utf-8"}
 
-# 这些接口的模板来自特定包，回模板前必须过滤掉别包内容
-FIELD_SCOPED = {"MonsterInfo", "HuntingGroundInfo", "HuntingGroundInfoList",
-                "FieldMonsterEvent", "PackInGameInfo", "PackPreviewInfo", "Overwhelm"}
+FIELD_SCOPED = {
+    "MonsterInfo", "HuntingGroundInfo", "HuntingGroundInfoList",
+    "FieldMonsterEvent", "PackInGameInfo", "PackPreviewInfo", "Overwhelm",
+}
 
-# 模板内容对所有玩家完全相同（公告/维护/排期/商店目录），新号也可以直接回模板。
-# 不在此表里的端点，模板都带**官方那个真实账号的进度**——新号必须清空后再回，
-# 否则会"掺进旧内容"（例如图鉴已收集、活动任务已领、狩猎派遣在跑）。
 STATIC_ENDPOINTS = {
     "MaintenanceInfo", "ServerInfo", "ServerNowTime", "BalanceVersionCheck",
     "ScheduleInfo", "EventScheduleInfo", "CashShopInfo", "NoticeInfo",
@@ -38,8 +31,8 @@ STATIC_ENDPOINTS = {
 
 
 def mode() -> str:
-    m = str(config.get("state.mode", "hybrid") or "hybrid").lower()
-    return m if m in ("template", "hybrid", "fresh") else "hybrid"
+    from config import state_mode
+    return state_mode()
 
 
 def is_fresh_account() -> bool:
@@ -55,20 +48,12 @@ def is_fresh_account() -> bool:
 
 
 def _blank_player_state(obj):
-    """把模板里的玩家进度清掉：所有顶层列表字段置空。
-
-    只用于"新号 + 该端点没有专门路由"的回退路径；静态端点不走这里。
-    """
     if not isinstance(obj, dict):
         return obj
     for k in list(obj.keys()):
         if isinstance(obj[k], list):
             obj[k] = []
     return obj
-
-
-def _dirty(endpoint: str) -> bool:
-    return endpoint in (player.data.get("meta", {}).get("dirty") or [])
 
 
 def _response_has_seq(endpoint: str) -> bool:
@@ -79,7 +64,6 @@ def _response_has_seq(endpoint: str) -> bool:
 
 
 def _request_seq(endpoint: str, req: Request | None, key: str):
-    """取请求里的 Seq（只有极少数响应消息有 Seq 字段：RecipeInfo / FieldObjectResearch）。"""
     if req is None or not req.body:
         return None
     try:
@@ -103,25 +87,20 @@ def user_key_of(req: Request | None) -> str:
     return str(slots.get_active_slot()["user_key"])
 
 
-def _seq_patch(endpoint: str, req: Request | None, key: str, raw: bytes) -> bytes:
-    """有 Seq 字段的响应按请求回填。"""
-    if not _response_has_seq(endpoint):
-        return raw
-    seq = _request_seq(endpoint, req, key)
-    if seq is None:
-        return raw
-    obj = protocol.decode(response_name(endpoint), raw)
-    obj["Seq"] = int(seq)
-    return build_envelope(endpoint, obj=obj, key=key)
+def account_id_from_req(req: Request | None) -> int:
+    import context
+    if req is not None:
+        ctx = getattr(req, "ctx", None)
+        if ctx is not None and getattr(ctx, "account_id", 0):
+            return int(ctx.account_id)
+    cur = context.current_context()
+    if cur is not None and getattr(cur, "account_id", 0):
+        return int(cur.account_id)
+    return 0
 
 
 def _raw_response(endpoint: str, req: Request | None, key: str, raw: bytes) -> bytes:
-    """官方字节 → 信封；有 Seq 字段的按请求回填（只对 RecipeInfo/FieldObjectResearch）。
-
-    新号 + 非静态端点：先清空模板里的玩家进度列表，避免旧账号内容掺进来。
-    """
     if endpoint in FIELD_SCOPED:
-        # 全局保险：模板来自别的包，先剔掉非法怪物 id / 别包 HuntingGroundInfo
         import packdata
         try:
             obj = protocol.decode(response_name(endpoint), raw)
@@ -129,7 +108,6 @@ def _raw_response(endpoint: str, req: Request | None, key: str, raw: bytes) -> b
             return build_envelope(endpoint, obj=cleaned, key=key)
         except Exception as e:
             print(f"[dispatch] {endpoint} sanitize 失败: {e}")
-    # 新号：模板里带的官方玩家进度必须清掉（静态端点除外）
     if is_fresh_account() and endpoint not in STATIC_ENDPOINTS:
         try:
             obj = protocol.decode(response_name(endpoint), raw)
@@ -156,11 +134,7 @@ def _raw_response(endpoint: str, req: Request | None, key: str, raw: bytes) -> b
 
 
 def envelope(endpoint: str, req: Request | None = None) -> bytes:
-    """产出一个接口的响应信封（bytes）。Batch 与单请求共用。
-
-    handler 永远优先（template 模式的"回官方字节"由 `_util.serve_section` 内部决定）；
-    没有 handler 的端点才回官方模板，fresh 模式把这种回退记成缺口。
-    """
+    """产出一个接口的响应信封（bytes），不捕获业务/协议异常以便外层事务回滚。"""
     m = mode()
     fn = ROUTES.get(endpoint)
     raw = templates.raw_bytes(endpoint)
@@ -186,15 +160,67 @@ def envelope(endpoint: str, req: Request | None = None) -> bytes:
     return build_envelope(endpoint, obj=contracts.build_contract_fallback(endpoint, req_data), key=key)
 
 
-def handle(endpoint: str, req: Request) -> Response:
+def dispatch_raw(endpoint: str, req: Request) -> Response:
+    """直接分发请求并向上抛出异常（供 app.py / batch.py 在事务边界内调用）。"""
+    fn = ROUTES.get(endpoint)
+    if fn is not None:
+        coverage.hit(endpoint, "dynamic")
+        return fn(req)
+    return Response(envelope(endpoint, req), dict(JSON_HDR))
+
+
+def error_response(endpoint: str, req: Request, exc: Exception) -> Response:
+    """将异常安全映射为客户端兼容信封（绝不在错误处理中二次抛错）。"""
+    aid = account_id_from_req(req)
+    key = ""
     try:
-        fn = ROUTES.get(endpoint)
-        if fn is not None:
-            return fn(req)
-        return Response(envelope(endpoint, req), dict(JSON_HDR))
+        key = user_key_of(req)
     except Exception:
+        key = ""
+
+    if isinstance(exc, ServerError):
+        err_type = int(exc.error_type)
+        err_msg = str(exc) or exc.default_message
+        print(f"[dispatch] {endpoint} aid={aid} errType={err_type} err={err_msg}")
+    elif isinstance(exc, ValueError):
+        err_type = 1
+        err_msg = str(exc) or "invalid request"
+        print(f"[dispatch] {endpoint} aid={aid} validation={err_msg}")
+    else:
+        err_type = -1
+        err_msg = "server error"
+        print(f"[dispatch] {endpoint} aid={aid} unexpected={type(exc).__name__}: {exc}")
         traceback.print_exc()
-        coverage.hit(endpoint, "error")
-        return Response(build_envelope(endpoint, obj={}, key=user_key_of(req),
-                                       error_type=-1, error_message="server error"),
-                        dict(JSON_HDR))
+
+    coverage.hit(endpoint, "error")
+    return Response(
+        build_envelope(endpoint, obj={}, key=key, error_type=err_type, error_message=err_msg),
+        dict(JSON_HDR),
+    )
+
+
+def response_error_type(resp: Response) -> int | None:
+    try:
+        payload = json.loads(resp.body)
+        if isinstance(payload, dict):
+            et = payload.get("errorType")
+            return None if et is None else int(et)
+    except Exception:
+        pass
+    return None
+
+
+def handle(endpoint: str, req: Request) -> Response:
+    """带统一请求级事务保护与错误映射的单请求执行入口。"""
+    aid = account_id_from_req(req)
+    readonly = is_readonly_endpoint(endpoint)
+    try:
+        with UnitOfWork(aid, readonly=readonly) as uow:
+            resp = dispatch_raw(endpoint, req)
+            if not readonly:
+                et = response_error_type(resp)
+                if et not in (0, None):
+                    uow.mark_rollback()
+            return resp
+    except Exception as exc:
+        return error_response(endpoint, req, exc)

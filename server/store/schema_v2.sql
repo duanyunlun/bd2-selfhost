@@ -295,6 +295,18 @@ CREATE TABLE IF NOT EXISTS battle_state (
     FOREIGN KEY (account_id) REFERENCES account(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS player_shop_purchase (
+    account_id INTEGER NOT NULL,
+    shop_kind  TEXT    NOT NULL, -- 'shop' | 'cash'
+    shop_id    INTEGER NOT NULL,
+    product_id INTEGER NOT NULL,
+    period_key TEXT    NOT NULL,
+    buy_count  INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (account_id, shop_kind, shop_id, product_id, period_key),
+    FOREIGN KEY (account_id) REFERENCES account(id) ON DELETE CASCADE
+);
+
 -- 过渡/边缘静态分节兜底（不再存核心实体）
 CREATE TABLE IF NOT EXISTS section (
     account_id INTEGER NOT NULL,
@@ -304,3 +316,19 @@ CREATE TABLE IF NOT EXISTS section (
     PRIMARY KEY (account_id, name),
     FOREIGN KEY (account_id) REFERENCES account(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS schema_meta (
+    key        TEXT    PRIMARY KEY,
+    value      TEXT    NOT NULL,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_char_acct_cid        ON player_char(account_id, char_id);
+CREATE INDEX IF NOT EXISTS idx_costume_acct_cid     ON player_costume(account_id, costume_id);
+CREATE INDEX IF NOT EXISTS idx_item_acct_type_id    ON player_item(account_id, item_type, item_id);
+CREATE INDEX IF NOT EXISTS idx_equip_acct_use       ON player_equip(account_id, use_char_inven);
+CREATE INDEX IF NOT EXISTS idx_mail_acct_open       ON player_mail(account_id, is_open);
+CREATE INDEX IF NOT EXISTS idx_mission_acct_gt      ON player_mission(account_id, group_type);
+CREATE INDEX IF NOT EXISTS idx_quest_acct_pack      ON quest(account_id, pack_id);
+CREATE INDEX IF NOT EXISTS idx_field_obj_acct_pack  ON pack_field_object(account_id, pack_id);
+CREATE INDEX IF NOT EXISTS idx_reward_log_acct_kind ON reward_log(account_id, kind);

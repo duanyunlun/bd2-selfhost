@@ -216,8 +216,44 @@ _ACCOUNT_CHILD_TABLES = (
     "player_item", "player_equip", "player_char", "player_costume",
     "player_deck", "player_deck_costume_setting", "player_preset",
     "pack_state", "quest", "pack_field_object", "map_active", "pack_progress",
-    "player_mail", "player_mission", "battle_state", "section",
+    "player_mail", "player_mission", "player_shop_purchase", "battle_state", "section",
 )
+
+_MULTIPLAYER_ACCOUNT_TABLES = (
+    "supporter_slot",
+    "guild_member",
+    "guild_join_request",
+    "guild_supporter",
+    "guild_raid_play_log",
+    "pvp_user",
+    "pvp_history",
+    "colosseum_user",
+    "colosseum_history",
+    "char_vote",
+    "chat_state",
+)
+
+
+def _existing_tables(conn) -> set[str]:
+    return {
+        str(r[0])
+        for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    }
+
+
+def clear_multiplayer_data_in_conn(conn, account_id: int, *, include_token_map: bool = False) -> None:
+    aid = int(account_id)
+    tbls = _existing_tables(conn)
+    if "friend_relation" in tbls:
+        conn.execute(
+            "DELETE FROM friend_relation WHERE owner_account_id=? OR target_account_id=?",
+            (aid, aid),
+        )
+    if include_token_map and "account_token_map" in tbls:
+        conn.execute("DELETE FROM account_token_map WHERE account_id=?", (aid,))
+    for tbl in _MULTIPLAYER_ACCOUNT_TABLES:
+        if tbl in tbls:
+            conn.execute(f"DELETE FROM {tbl} WHERE account_id=?", (aid,))
 
 
 def clear_account_data_in_conn(conn, account_id: int) -> None:
@@ -234,6 +270,14 @@ def clear_account_data(account_id: int) -> None:
 def delete_account(account_id: int) -> None:
     aid = int(account_id)
     with tx() as conn:
+        tbls = _existing_tables(conn)
+        if "auth_user" in tbls:
+            bound = conn.execute(
+                "SELECT username FROM auth_user WHERE account_id=?", (aid,)
+            ).fetchone()
+            if bound is not None:
+                raise ValueError(f"存档 {aid} 正被注册用户 {bound['username']} 绑定使用，禁止直接删除")
+        clear_multiplayer_data_in_conn(conn, aid, include_token_map=True)
         clear_account_data_in_conn(conn, aid)
         conn.execute("DELETE FROM account WHERE id=?", (aid,))
 
@@ -274,7 +318,13 @@ def clone_account_data(src_account_id: int, dst_account_id: int, *,
             for r in rows:
                 d = dict(r)
                 d["account_id"] = dst
-                if tbl == "section" and d.get("name") == "UserContentsInfo":
+                if tbl == "account_profile":
+                    ec = _loads(d.get("extra_contents_json"), {})
+                    if isinstance(ec, dict) and isinstance(ec.get("RoomInfo"), dict):
+                        ec["RoomInfo"]["OwnerIndex"] = int(dst_owner_index)
+                        ec["RoomInfo"]["UserId"] = str(dst_user_id)
+                        d["extra_contents_json"] = json.dumps(ec, ensure_ascii=False)
+                elif tbl == "section" and d.get("name") == "UserContentsInfo":
                     try:
                         uci = json.loads(d["payload"])
                         uci["OwnerIndex"] = int(dst_owner_index)

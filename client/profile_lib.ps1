@@ -41,17 +41,51 @@ function Stop-Game {
   }
 }
 
-# 当前实际是哪个模式：优先看 DLL 哈希（不会被陈旧的 mode.txt 骗），哈希不认识再退回 mode.txt
+# 当前实际是哪个模式：优先看 DLL 哈希（不会被陈旧的 mode.txt 骗），哈希不认识再退回 switch_state/mode.txt
 function Get-CurrentMode {
   $dll = Join-Path $GameDir 'BrownDust II_Data\Managed\Assembly-CSharp.dll'
   if (Test-Path $dll) {
-    $h = (Get-FileHash $dll -Algorithm SHA256).Hash.Substring(0, 8).ToUpper()
+    $fullHash = Get-BD2FileSha256 -Path $dll
+    $h = if ($fullHash.Length -ge 8) { $fullHash.Substring(0, 8).ToUpper() } else { '' }
     if ($h -eq $OfficialHash) { return 'official' }
     if ($h -eq $PatchedHash) { return 'private' }
+  }
+  $stFile = Join-Path $Profiles 'switch_state.json'
+  if (Test-Path $stFile) {
+    try {
+      $st = Get-Content $stFile -Raw -Encoding UTF8 | ConvertFrom-Json
+      if ($st -and $st.in_progress -and $st.from_mode) { return [string]$st.from_mode }
+    } catch { }
   }
   $m = Join-Path $Profiles 'mode.txt'
   if (Test-Path $m) { $s = (Get-Content $m -Raw).Trim(); if ($s) { return $s } }
   return 'unknown'
+}
+
+function Begin-ModeSwitch([string]$FromMode, [string]$ToMode) {
+  New-Item -ItemType Directory -Force -Path $Profiles | Out-Null
+  $state = [ordered]@{
+    in_progress  = $true
+    from_mode    = $FromMode
+    target_mode  = $ToMode
+    started_at   = (Get-Date).ToString('o')
+    completed_at = ''
+  }
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText((Join-Path $Profiles 'switch_state.json'), ($state | ConvertTo-Json -Depth 4), $utf8NoBom)
+}
+
+function Complete-ModeSwitch([string]$FromMode, [string]$ToMode) {
+  New-Item -ItemType Directory -Force -Path $Profiles | Out-Null
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText((Join-Path $Profiles 'mode.txt'), $ToMode, $utf8NoBom)
+  $state = [ordered]@{
+    in_progress  = $false
+    from_mode    = $FromMode
+    target_mode  = $ToMode
+    completed_at = (Get-Date).ToString('o')
+  }
+  [System.IO.File]::WriteAllText((Join-Path $Profiles 'switch_state.json'), ($state | ConvertTo-Json -Depth 4), $utf8NoBom)
 }
 
 function Get-StateTarget([string]$mode) { Join-Path $StateRoot $mode }
@@ -75,6 +109,9 @@ function Set-StateDir([string]$mode) {
     }
     Write-Host ("  数据目录: {0} -> {1}" -f $cur, $target)
     & cmd.exe /c rmdir "$LlGame" | Out-Null
+    if ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath $LlGame)) {
+      throw ("卸载旧数据目录映射失败: {0}" -f $LlGame)
+    }
   }
   New-Item -ItemType Junction -Path $LlGame -Target $target | Out-Null
   Write-Host ("  数据目录已切换到 {0}" -f $mode)
@@ -83,12 +120,20 @@ function Set-StateDir([string]$mode) {
 function Save-Profile([string]$mode) {
   $dir = Join-Path $Profiles $mode
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  if ($env:BD2_SKIP_REG_PROFILE -eq '1') {
+    Write-Host ("  [沙箱] 跳过注册表导出 PlayerPrefs: {0}" -f $mode)
+    return
+  }
   & reg.exe export $RegPath (Join-Path $dir 'playerprefs.reg') /y 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "导出 PlayerPrefs 失败: $mode" }
   Write-Host ("  已保存 {0} 的 PlayerPrefs -> {1}" -f $mode, $dir)
 }
 
 function Restore-Profile([string]$mode) {
+  if ($env:BD2_SKIP_REG_PROFILE -eq '1') {
+    Write-Host ("  [沙箱] 跳过注册表导入 PlayerPrefs: {0}" -f $mode)
+    return
+  }
   $reg = Join-Path (Join-Path $Profiles $mode) 'playerprefs.reg'
   if (-not (Test-Path $reg)) {
     Write-Host ("  [!] {0} 没有 PlayerPrefs 快照，保持当前设置" -f $mode)

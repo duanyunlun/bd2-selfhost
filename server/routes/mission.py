@@ -7,7 +7,7 @@ from domain import mission_battle as mb_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, key_of, parse_req_strict, reply
 
 
 @route("MissionInfo")
@@ -17,20 +17,14 @@ def mission_info(req: Request) -> Response:
 
 @route("MissionUpdate")
 def mission_update(req: Request) -> Response:
-    try:
-        r = parse_request("MissionUpdate", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("MissionUpdate", req)
     mb_dom.update_missions(account_id_of(req), r.get("UpdateInfo") or [])
     return reply(req, "MissionUpdate", {})
 
 
 @route("MissionClear")
 def mission_clear(req: Request) -> Response:
-    try:
-        r = parse_request("MissionClear", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("MissionClear", req)
     bundle = mb_dom.claim_mission(
         account_id_of(req),
         bool(r.get("IsAll")),
@@ -43,10 +37,7 @@ def mission_clear(req: Request) -> Response:
 
 @route("MissionSectionReward")
 def mission_section_reward(req: Request) -> Response:
-    try:
-        r = parse_request("MissionSectionReward", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("MissionSectionReward", req)
     bundle = mb_dom.claim_mission_section_reward(
         account_id_of(req),
         int(r.get("GroupType") or 0),

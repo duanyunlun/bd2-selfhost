@@ -7,14 +7,11 @@ from domain import mission_battle as mb_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, key_of, parse_req_optional, reply
 
 
 def _req(endpoint: str, req: Request) -> dict:
-    try:
-        return parse_request(endpoint, req.body, key_of(req))
-    except Exception:
-        return {}
+    return parse_req_optional(endpoint, req)
 
 
 @route("BattleEnter")

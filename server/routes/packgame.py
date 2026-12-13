@@ -8,15 +8,12 @@ from domain import world_quest as world_dom
 from protocol import parse_request
 from routes import Request, Response, route
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, parse_req_optional, parse_req_strict, reply
 
 
 @route("PackInGameInfo")
 def pack_in_game_info(req: Request) -> Response:
-    try:
-        r = parse_request("PackInGameInfo", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_optional("PackInGameInfo", req)
     aid = account_id_of(req)
     pack_id = int(r.get("PackId") or 0) or None
     entry_pack, reward_bundle, active_temps = world_dom.enter_pack(aid, pack_id)
@@ -26,10 +23,7 @@ def pack_in_game_info(req: Request) -> Response:
 
 @route("SaveUserPosition")
 def save_user_position(req: Request) -> Response:
-    try:
-        r = parse_request("SaveUserPosition", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("SaveUserPosition", req)
     pack_id = int(r.get("PackId") or 0)
     position = str(r.get("PackPosition") or "")
     world_dom.save_position(account_id_of(req), pack_id, position)
@@ -38,10 +32,7 @@ def save_user_position(req: Request) -> Response:
 
 @route("QuestUpdate")
 def quest_update(req: Request) -> Response:
-    try:
-        r = parse_request("QuestUpdate", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("QuestUpdate", req)
     pack_id = int(r.get("PackId") or 0)
     quest_id = int(r.get("QuestId") or 0)
     values = [int(v) for v in (r.get("QuestValue") or [])]
@@ -54,10 +45,7 @@ def quest_update(req: Request) -> Response:
 
 @route("QuestClear")
 def quest_clear(req: Request) -> Response:
-    try:
-        r = parse_request("QuestClear", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("QuestClear", req)
     aid = account_id_of(req)
     quest_id = int(r.get("QuestId") or 0)
     pack_id = int(r.get("PackId") or 0)
@@ -79,10 +67,7 @@ def quest_clear(req: Request) -> Response:
 
 @route("QuestAccept")
 def quest_accept(req: Request) -> Response:
-    try:
-        r = parse_request("QuestAccept", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("QuestAccept", req)
     aid = account_id_of(req)
     pack_id = int(r.get("PackId") or 0)
     quest_id = int(r.get("QuestId") or 0)
@@ -105,10 +90,7 @@ def quest_accept(req: Request) -> Response:
 
 @route("QuestGiveUp")
 def quest_give_up(req: Request) -> Response:
-    try:
-        r = parse_request("QuestGiveUp", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("QuestGiveUp", req)
     aid = account_id_of(req)
     qid, deck_rows, deleted_temps = world_dom.give_up_quest(
         aid,
@@ -127,10 +109,7 @@ def quest_give_up(req: Request) -> Response:
 
 @route("QuestRetryBattleSkipSave")
 def quest_retry_battle_skip_save(req: Request) -> Response:
-    try:
-        r = parse_request("QuestRetryBattleSkipSave", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_strict("QuestRetryBattleSkipSave", req)
     saved = world_dom.save_retry_battle_skip(
         account_id_of(req),
         int(r.get("PackId") or 0),

@@ -9,14 +9,11 @@ from protocol import parse_request
 from routes import Request, Response, route
 from store.repos import account_repo
 
-from ._util import account_id_of, key_of, reply
+from ._util import account_id_of, key_of, parse_req_optional, reply
 
 
 def _req(ep: str, req: Request) -> dict:
-    try:
-        return parse_request(ep, req.body, key_of(req))
-    except Exception:
-        return {}
+    return parse_req_optional(ep, req)
 
 
 # ------------------------------------------------------------------ 好友 (10)

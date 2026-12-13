@@ -14,6 +14,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ServerDir = $PSScriptRoot
+$RootDir = [System.IO.Path]::GetFullPath((Split-Path -Parent $ServerDir)).TrimEnd('\', '/')
 $LogDir = Join-Path $ServerDir 'logs'
 $StdOut = Join-Path $LogDir 'stdout443.log'
 $StdErr = Join-Path $LogDir 'stderr443.log'
@@ -32,9 +33,41 @@ function Get-PythonPath {
   return 'python'
 }
 
+function Test-IsWorkspaceServerProc {
+  param(
+    $Proc,
+    [int[]]$ListenPids = @()
+  )
+  if (-not $Proc) { return $false }
+  $cmd = [string]$Proc.CommandLine
+  if (-not ($cmd -like '*app.py*')) { return $false }
+  $exe = [string]$Proc.ExecutablePath
+  if ($exe -and $exe.StartsWith($RootDir, [System.StringComparison]::OrdinalIgnoreCase)) {
+    return $true
+  }
+  if ($cmd.IndexOf($ServerDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+      $cmd.IndexOf($RootDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+    return $true
+  }
+  if ($cmd -match '(?i)([A-Za-z]:\\[^\s"]*app\.py)') {
+    $otherPath = [System.IO.Path]::GetFullPath($Matches[1])
+    return $otherPath.StartsWith($RootDir, [System.StringComparison]::OrdinalIgnoreCase)
+  }
+  if ($ListenPids -contains ([int]$Proc.ProcessId)) {
+    return $true
+  }
+  return $false
+}
+
 function Get-ServerProcs {
+  $listenPids = @()
+  foreach ($port in @(443, 8899)) {
+    foreach ($c in @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)) {
+      if ([int]$c.OwningProcess -gt 0) { $listenPids += [int]$c.OwningProcess }
+    }
+  }
   @(Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -like '*app.py*' })
+    Where-Object { Test-IsWorkspaceServerProc -Proc $_ -ListenPids $listenPids })
 }
 
 function Stop-Bd2Server {
@@ -47,9 +80,11 @@ function Stop-Bd2Server {
     foreach ($c in $conns) {
       $owner = [int]$c.OwningProcess
       if ($owner -gt 0 -and ($targetPids -notcontains $owner)) {
-        $proc = Get-Process -Id $owner -ErrorAction SilentlyContinue
-        if ($proc -and $proc.ProcessName -like 'python*') {
+        $cim = Get-CimInstance Win32_Process -Filter "ProcessId=$owner" -ErrorAction SilentlyContinue
+        if ($cim -and (Test-IsWorkspaceServerProc -Proc $cim -ListenPids @($owner))) {
           $targetPids += $owner
+        } elseif ($cim) {
+          Write-Host ("  [!] 端口 {0} 被非本工作区进程占用 (PID={1}, Name={2})，已跳过强杀" -f $port, $owner, $cim.Name) -ForegroundColor Yellow
         }
       }
     }
@@ -154,7 +189,8 @@ function Start-Bd2Server {
 
   New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
   $py = Get-PythonPath
-  $cmdLine = "cmd.exe /c `"`"$py`" -u app.py --tls --port 443 > `"$StdOut`" 2> `"$StdErr`"`""
+  $appPy = Join-Path $ServerDir 'app.py'
+  $cmdLine = "cmd.exe /c `"`"$py`" -u `"$appPy`" --tls --port 443 > `"$StdOut`" 2> `"$StdErr`"`""
 
   $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
   $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{

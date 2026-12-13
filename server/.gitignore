@@ -9,7 +9,7 @@ cert/*.key
 cert/*.pem
 state/_*.txt
 gamedata/*
-!gamedata/__init__.py
+!gamedata/*.py
 cert/*.pem
 cert/*.key
 state/*.sqlite3

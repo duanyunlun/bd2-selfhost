@@ -31,6 +31,7 @@ from domain import economy as economy_dom
 from domain import endgame as eg_dom
 from domain import gacha as gacha_dom
 from domain import mail_shop as mail_dom
+from domain import progression as prog_dom
 from domain import side_fishing_ib as fish_dom
 from domain import side_life as life_dom
 from domain import slots as slots_dom
@@ -42,6 +43,7 @@ from store.repos import account_repo, auth_repo, economy_repo, mail_mission_repo
 
 _srv = None
 UI_HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "admin_ui.html")
+ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "admin_assets")
 AUTH_HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "auth_ui.html")
 SESSION_COOKIE = "bd2_admin_sid"
 _PLAYER_GET_PATHS = {"/admin/summary", "/admin/mail/catalog"}
@@ -80,6 +82,52 @@ def _resolve_target(auth_user: dict, headers, raw_path: str, body: dict | None =
         if tu is not None:
             return int(tu["id"]), _user_aid(tu)
     return actor_uid, actor_aid
+
+
+def _resolve_target_strict(auth_user: dict, headers, raw_path: str, body: dict | None = None) -> tuple[int, int]:
+    """严格解析操作目标：禁止在显式目标无效或目标未绑定存档时静默回退。"""
+    actor_uid = int(auth_user["id"])
+    has_cand = False
+    cand = None
+    if isinstance(body, dict) and "target_user_id" in body and body["target_user_id"] is not None:
+        raw_body_tid = body["target_user_id"]
+        if not isinstance(raw_body_tid, str) or raw_body_tid.strip():
+            cand = raw_body_tid
+            has_cand = True
+    if not has_cand:
+        qs = parse_qs(urlparse(raw_path or "/").query)
+        qval = (qs.get("target_user_id") or [""])[0]
+        if qval.strip():
+            cand = qval
+            has_cand = True
+    if not has_cand and headers is not None:
+        hval = headers.get("X-Target-User-Id") or ""
+        if str(hval).strip():
+            cand = hval
+            has_cand = True
+
+    target_user = auth_user
+    if has_cand:
+        if str(auth_user.get("role") or "") != "admin":
+            raise ValueError("无权代管其他账号")
+        if isinstance(cand, bool):
+            raise ValueError(f"无效的目标账号 ID: {cand}")
+        try:
+            tid = int(str(cand).strip())
+        except Exception as e:
+            raise ValueError(f"无效的目标账号 ID: {cand}") from e
+        if tid <= 0:
+            raise ValueError(f"无效的目标账号 ID: {cand}")
+        if tid != actor_uid:
+            tu = auth_repo.get_by_id(tid)
+            if tu is None:
+                raise ValueError(f"目标账号不存在: {tid}")
+            target_user = tu
+
+    uaid = int(target_user.get("account_id") or 0)
+    if uaid <= 0 or account_repo.get_account_by_id(uaid) is None:
+        raise ValueError("目标用户未绑定有效游戏存档")
+    return int(target_user["id"]), uaid
 
 
 def _load_html(path: str) -> bytes | None:
@@ -128,17 +176,30 @@ def try_handle_auth(method: str, raw_path: str, headers, body_bytes: bytes = b""
     if p not in ("/auth/login", "/auth/register", "/login", "/auth/api/me", "/auth/poll",
                  "/auth/validate", "/auth/update_check", "/auth/api/login", "/auth/api/register", "/auth/api/logout"):
         return None
-    auth_dom.ensure_default_admin()
-
-    def _json_resp(obj: dict, status: int = 200, extra=None):
-        return status, "application/json; charset=utf-8", json.dumps(obj, ensure_ascii=False).encode("utf-8"), list(extra or [])
-
     if method == "GET" and p in ("/auth/login", "/auth/register", "/login"):
-        auth_dom.ensure_default_admin()
+        with player.lock:
+            auth_dom.ensure_default_admin()
         html = _load_html(AUTH_HTML_PATH)
         if html is None:
             return 500, "text/plain; charset=utf-8", f"Missing auth template: {AUTH_HTML_PATH}".encode("utf-8"), []
         return 200, "text/html; charset=utf-8", html, []
+
+    if method == "GET" and p == "/auth/update_check":
+        qs = parse_qs(parsed.query)
+        force = str((qs.get("force") or [""])[0]).strip().lower() in ("1", "true", "yes")
+        return 200, "application/json; charset=utf-8", json.dumps(
+            update_check.check_github_update(force=force), ensure_ascii=False,
+        ).encode("utf-8"), []
+
+    with player.lock:
+        return _try_handle_auth_locked(method, parsed, p, headers, body_bytes)
+
+
+def _try_handle_auth_locked(method: str, parsed, p: str, headers, body_bytes: bytes = b""):
+    auth_dom.ensure_default_admin()
+
+    def _json_resp(obj: dict, status: int = 200, extra=None):
+        return status, "application/json; charset=utf-8", json.dumps(obj, ensure_ascii=False).encode("utf-8"), list(extra or [])
 
     if method == "GET" and p == "/auth/api/me":
         u = _current_web_user(headers)
@@ -154,11 +215,6 @@ def try_handle_auth(method: str, raw_path: str, headers, body_bytes: bytes = b""
         qs = parse_qs(parsed.query)
         tok = (qs.get("token") or [""])[0]
         return _json_resp(auth_dom.validate_game_token(tok))
-
-    if method == "GET" and p == "/auth/update_check":
-        qs = parse_qs(parsed.query)
-        force = str((qs.get("force") or [""])[0]).strip().lower() in ("1", "true", "yes")
-        return _json_resp(update_check.check_github_update(force=force))
 
     try:
         b = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
@@ -333,10 +389,31 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/favicon.ico":
             return self._send(b"", "image/x-icon", status=204)
 
-        u = self._require_access(p, _PLAYER_GET_PATHS)
-        if u is None:
-            return
-        uid, aid = _resolve_target(u, self.headers, self.path)
+        if p.startswith("/admin/assets/"):
+            rel = p[len("/admin/assets/"):].lstrip("/")
+            base_real = os.path.realpath(ASSETS_DIR)
+            target = os.path.realpath(os.path.join(base_real, rel.replace("/", os.sep)))
+            try:
+                ok_root = os.path.commonpath([base_real, target]) == base_real
+            except ValueError:
+                ok_root = False
+            if not ok_root or not os.path.isfile(target):
+                return self._send(b"not found", "text/plain; charset=utf-8", status=404)
+            ext = os.path.splitext(target)[1].lower()
+            ctype = "text/css; charset=utf-8" if ext == ".css" else (
+                "application/javascript; charset=utf-8" if ext == ".js" else "application/octet-stream"
+            )
+            with open(target, "rb") as af:
+                return self._send(af.read(), ctype)
+
+        with player.lock:
+            u = self._require_access(p, _PLAYER_GET_PATHS)
+            if u is None:
+                return
+            uid, aid = _resolve_target(u, self.headers, self.path)
+            return self._get_locked(p, u, uid, aid)
+
+    def _get_locked(self, p: str, u: dict, uid: int, aid: int):
 
         if p == "/admin/slots":
             return self._json({"ok": True, "slots": slots_dom.list_slots(auth_user_id=uid, active_id=aid)})
@@ -344,6 +421,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(export_state(aid))
         if p == "/admin/summary":
             return self._json(state_summary(aid))
+        if p == "/admin/progression/status":
+            try:
+                _, strict_aid = _resolve_target_strict(u, self.headers, self.path)
+            except ValueError as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
+            return self._json({"ok": True, **prog_dom.get_progression_status(strict_aid)})
         if p == "/admin/accounts":
             return self._json({"current": aid,
                                "accounts": account_repo.list_accounts_for_user(uid)})
@@ -413,7 +496,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             b = json.loads(raw_b.decode("utf-8")) if raw_b else {}
         except Exception:
+            if p == "/admin/progression/apply":
+                return self._json({"ok": False, "error": "无效的 JSON 请求体"}, 400)
             b = {}
+        if p == "/admin/progression/apply" and not isinstance(b, dict):
+            return self._json({"ok": False, "error": "请求体必须为 JSON 对象"}, 400)
         try:
             with player.lock:
                 self._post(p, b, u)
@@ -426,6 +513,41 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self, p: str, b: dict, auth_user: dict):
         uid, aid = _resolve_target(auth_user, self.headers, self.path, b)
+        if p == "/admin/progression/apply":
+            _, strict_aid = _resolve_target_strict(auth_user, self.headers, self.path, b)
+            if "expected_account_id" in b:
+                exp_raw = b["expected_account_id"]
+                if isinstance(exp_raw, bool) or not isinstance(exp_raw, (int, str)) or str(exp_raw).strip() != str(strict_aid):
+                    raise ValueError("目标存档已切换，请刷新进度后再执行")
+            auto_backup = b.get("auto_backup", True)
+            if not isinstance(auto_backup, bool):
+                raise ValueError("auto_backup 必须为布尔值")
+            has_mod = "module" in b and b["module"] not in (None, "")
+            has_mods = "modules" in b and b["modules"] is not None
+            if has_mod and has_mods:
+                raise ValueError("不能同时指定单模块和批量模块")
+            if has_mod:
+                if not isinstance(b["module"], str) or not b["module"].strip():
+                    raise ValueError("module 必须为非空字符串")
+                opts = b.get("options", {})
+                if not isinstance(opts, dict):
+                    raise ValueError("options 必须为对象")
+                res = prog_dom.apply_progression(
+                    strict_aid,
+                    single_module=b["module"].strip(),
+                    single_options=opts,
+                    auto_backup=auto_backup,
+                )
+            else:
+                mods = b.get("modules")
+                if not isinstance(mods, dict):
+                    raise ValueError("modules 必须为对象")
+                res = prog_dom.apply_progression(
+                    strict_aid,
+                    mods,
+                    auto_backup=auto_backup,
+                )
+            return self._json({"ok": True, **res, "summary": state_summary(strict_aid)})
         if p == "/admin/auth/change_password":
             auth_dom.change_password(int(auth_user["id"]), str(b.get("old_password") or ""), str(b.get("new_password") or ""))
             return self._json({"ok": True})
@@ -590,7 +712,7 @@ class Handler(BaseHTTPRequestHandler):
             entry = cheats_dom.record_client_custom_log(aid, str(b.get("log_data") or ""), source="admin")
             return self._json({"ok": True, "entry": entry, "state": cheats_dom.get_cheat_state(aid)})
         if p == "/admin/cheats/client_log_clear":
-            cheats_dom.clear_client_custom_logs()
+            cheats_dom.clear_client_custom_logs(account_id=aid)
             return self._json({"ok": True, "state": cheats_dom.get_cheat_state(aid)})
         # 服务端基线与快照一键还原 POST 接口
         if p == "/admin/baseline/save":

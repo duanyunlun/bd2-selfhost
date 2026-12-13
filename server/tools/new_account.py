@@ -33,10 +33,15 @@ VOLATILE = {
 }
 
 
-def seed_fresh_db() -> None:
+def seed_fresh_db(*, force: bool = False) -> None:
     store.DB_PATH = DB
     store.init_db(DB)
     acct = slots_dom.get_active_slot()
+    if not force and bool(acct.get("is_protected")):
+        raise SystemExit(
+            f"当前激活存档「{acct.get('slot_name') or acct['id']}」已启用保护锁(is_protected=1)，"
+            "拒绝清空重置（请先在管理台切换至其他槽位，或显式传入 --force）。"
+        )
     slots_dom.seed_fresh_slot(int(acct["id"]), int(acct["owner_index"]), str(acct["user_id"]))
 
 
@@ -99,6 +104,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--verify", action="store_true", help="连跑两次校验幂等")
     ap.add_argument("--check", action="store_true", help="只校验当前存档是否全新")
+    ap.add_argument("--force", action="store_true", help="允许重置已加保护锁的存档")
     args = ap.parse_args()
 
     starter.validate_starter()
@@ -108,14 +114,14 @@ def main() -> None:
         print(json.dumps(snap, ensure_ascii=False, indent=2)[:1500])
         return
 
-    seed_fresh_db()
+    seed_fresh_db(force=bool(args.force))
     checkpoint()
     h1 = snapshot_hash(snapshot())
     print(f"第 1 次建号: {h1}")
 
     if args.verify:
         time.sleep(0.05)
-        seed_fresh_db()
+        seed_fresh_db(force=bool(args.force))
         checkpoint()
         h2 = snapshot_hash(snapshot())
         print(f"第 2 次建号: {h2}")

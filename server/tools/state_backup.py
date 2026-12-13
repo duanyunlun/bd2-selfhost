@@ -218,6 +218,27 @@ def verify(name: str | None = None) -> bool:
     return allok
 
 
+def _is_live_server_running() -> bool:
+    """检查默认线上存档对应的服务端 app.py 是否仍在运行，避免直接覆盖热库。"""
+    default_db = os.path.abspath(os.path.join(SERVER, "state", "bd2.sqlite3"))
+    if os.path.abspath(DB) != default_db:
+        return False
+    if os.name == "nt":
+        try:
+            import subprocess
+            out = subprocess.run(
+                [
+                    "powershell", "-NoProfile", "-Command",
+                    "(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*app.py*' -and $_.Name -like 'python*' }).Count",
+                ],
+                capture_output=True, text=True, timeout=5,
+            )
+            return int((out.stdout or "0").strip() or 0) > 0
+        except Exception:
+            return False
+    return False
+
+
 def restore(name: str) -> None:
     src = os.path.join(BACKUP_ROOT, name)
     src_db = os.path.join(src, "bd2.sqlite3")
@@ -226,21 +247,39 @@ def restore(name: str) -> None:
     info = summarize(src_db)
     if not info["ok"]:
         raise SystemExit(f"备份校验失败，拒绝恢复: {info['error']}")
+    if _is_live_server_running():
+        raise SystemExit("检测到自建服 (app.py) 正在运行，请先停止服务端后再离线恢复，或使用管理后台的在线快照还原。")
 
     # 恢复前先把当前档再备一份，避免恢复错了不可逆
     if os.path.exists(DB):
         cur = do_backup("before-restore")
         print(f"  当前档已备份: {cur}")
 
-    # 停库再覆盖：删掉 -wal/-shm，避免旧 WAL 盖回新数据
+    # 先拷贝到同目录临时文件并校验，再原子替换，最后才清理旧 WAL/SHM
+    tmp_db = f"{DB}.restore_tmp.{os.getpid()}"
+    try:
+        shutil.copy2(src_db, tmp_db)
+        if not summarize(tmp_db)["ok"]:
+            raise RuntimeError("临时复制后的数据库完整性校验失败")
+        os.replace(tmp_db, DB)
+    except Exception as e:
+        if os.path.exists(tmp_db):
+            try:
+                os.remove(tmp_db)
+            except Exception:
+                pass
+        raise SystemExit(f"数据库文件替换失败，原存档未覆盖: {e}")
+
     for suffix in ("-wal", "-shm"):
         p = DB + suffix
         if os.path.exists(p):
             os.remove(p)
-    shutil.copy2(src_db, DB)
+
     u = os.path.join(src, "users.json")
     if os.path.exists(u):
-        shutil.copy2(u, USERS)
+        tmp_u = f"{USERS}.restore_tmp.{os.getpid()}"
+        shutil.copy2(u, tmp_u)
+        os.replace(tmp_u, USERS)
     print(f"  已恢复: {src} -> {DB}")
     print(f"  {json.dumps(summarize(DB), ensure_ascii=False)}")
 

@@ -35,17 +35,16 @@ if ($crossing) {
   Write-Host '=== 1) 已经是官服，跳过保存（不覆盖自建服档）==='
 }
 
+Begin-ModeSwitch -FromMode $current -ToMode 'official'
+
 Write-Host '=== 1.5) 完整性: 确保游戏目录为 Medium（避免低完整性写不进官服缓存卡黑屏）==='
-& $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\fix_integrity.ps1') -Mode official -GameDir $GameDir 2>&1 |
-  ForEach-Object { "  $_" }
+Invoke-BD2SubScript -PsExe $PsExe -ScriptPath (Join-Path $Root 'client\fix_integrity.ps1') -ScriptArgs @('-Mode', 'official', '-GameDir', $GameDir)
 
 Write-Host '=== 2) 还原官方原版客户端 ==='
-& $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\restore_original.ps1') -KeepTrace -GameDir $GameDir 2>&1 |
-  Select-Object -Last 8 | ForEach-Object { "  $_" }
+Invoke-BD2SubScript -PsExe $PsExe -ScriptPath (Join-Path $Root 'client\restore_original.ps1') -ScriptArgs @('-KeepTrace', '-GameDir', $GameDir) -TailLines 8
 
 Write-Host '=== 2.5) 插件集合: 只留 BD2Trace（官服抓包，不劫持域名）==='
-& $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\deploy_plugins.ps1') -Mode official -GameDir $GameDir 2>&1 |
-  ForEach-Object { "  $_" }
+Invoke-BD2SubScript -PsExe $PsExe -ScriptPath (Join-Path $Root 'client\deploy_plugins.ps1') -ScriptArgs @('-Mode', 'official', '-GameDir', $GameDir)
 
 if ($crossing) {
   Write-Host '=== 3) 恢复官服的 PlayerPrefs ==='
@@ -70,7 +69,7 @@ if ($leftover.Count -eq 0) {
   Write-Host '      用管理员运行: pwsh server\tools\disable_hosts.ps1'
 }
 
-Set-Content (Join-Path $Root 'client\profiles\mode.txt') 'official' -Encoding UTF8 -NoNewline
+Complete-ModeSwitch -FromMode $current -ToMode 'official'
 
 Write-Host ''
 Write-Host '已切换到官方状态。可以登录官服、更新游戏。'

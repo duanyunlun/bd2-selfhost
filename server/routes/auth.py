@@ -12,7 +12,7 @@ from store.repos import account_repo
 from templates import templates
 
 from . import Request, Response, route
-from ._util import JSON_HDR, key_of, reply
+from ._util import JSON_HDR, key_of, parse_req_optional, reply
 
 
 def _public_base() -> str:
@@ -103,10 +103,7 @@ def notice_info(req: Request) -> Response:
 
 @route("NoticeDetailInfo")
 def notice_detail_info(req: Request) -> Response:
-    try:
-        r = parse_request("NoticeDetailInfo", req.body, key_of(req))
-    except Exception:
-        r = {}
+    r = parse_req_optional("NoticeDetailInfo", req)
     nid = int(r.get("NoticeId") or 0)
     nc = live_ops.get_notice_config()
     candidates = list(nc.get("items") or [])
@@ -171,12 +168,16 @@ def _resolve_login_account(req: Request, ep: str) -> dict | None:
 
 @route("LogoutUser")
 def logout_user(req: Request) -> Response:
+    if req.session_token:
+        store.revoke_session(req.session_token)
     return reply(req, "LogoutUser", {})
 
 
 @route("LoginUser")
 def login_user(req: Request) -> Response:
+    from domain import economy as economy_dom
     from domain import events_daily as ed_dom
+    from domain import singleplayer_qol as qol_dom
     from domain import social_life as sl_dom
     acct = _resolve_login_account(req, "LoginUser")
     if acct is None:
@@ -184,6 +185,8 @@ def login_user(req: Request) -> Response:
     aid = int(acct["id"])
     ed_dom.ensure_daily_reset(aid)
     sl_dom.backfill_friendship_episode_event_rewards(aid)
+    qol_dom.sync_costume_prestige_designs(aid)
+    economy_dom.sync_prestige_skin_lobby_items(aid)
     user = store.user_for_account(acct)
     store.touch_login(user)
     account_repo.touch_login(aid)

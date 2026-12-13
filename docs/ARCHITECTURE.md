@@ -61,33 +61,40 @@ flowchart TD
 
 ```text
 server/
-  app.py                     # 启动入口（TLS/HTTP 服务 + Admin 独立线程 + 信号/checkpoint）
-  config.py                  # 配置加载（config/server.json）
-  server_ctrl.ps1            # 独立后台进程控制（WMI 脱离，不随 AI 进程同生共死）
-  gateway/
-    http_handler.py          # HTTPS 路由、Session Cookie 校验、RequestContext 构建
-    batch.py                 # BatchRequest 统一事务拆包与子响应聚合
-    recorder.py              # 请求日志 JSONL（BD2Trace）
-  protocol/                  # 现有 protocol.py 演进：schema 驱动 Protobuf + AES-256-CBC + 信封
-  gamedata/                  # 只读配置表仓库（Char/Costume/Item/Equip/Quest/Pack/Text/MaxLevel）
-  domain/                    # 核心业务领域层（所有修改与规则校验唯一入口）
-    account.py               # 存档槽位管理、UserInfo、UserContentsInfo、Tutorial、Option
-    economy.py               # 货币/道具/装备、统一发奖 RewardsPipeline、幂等 reward_log
-    roster.py                # 角色/服装、等级与上限钳制、突破、Deck/FieldDeck/Preset/ControlType
-    world_quest.py           # 卡带解锁/PackInfo、PackState/坐标、Quest 状态机、探索拾取/路标/狩猎场
-    mail_shop.py             # 邮件投递/历史/领取、商店购买
-    battle.py                # 战斗入场快照、BattleEnd 结算、HP 同步与 CharAllRevival
-  projectors/                # SSOT -> Protobuf Response 组装器（CharInfo/FieldDeckInfo/PackInGameInfo...）
-  storage/                   # 现有 store/ 演进：连接池、UnitOfWork、各实体 Repo、v1->v2 迁移
-    db.py
+  app.py                     # 启动入口（TLS/HTTP 服务 + Admin 独立线程 + 信号优雅停机/checkpoint + 日志轮转）
+  config.py                  # 配置加载（config/server.json + state_mode()）
+  errors.py                  # 分层业务/协议异常体系（触发事务回滚并映射错误信封）
+  server_ctrl.ps1            # 独立后台进程控制（WMI 脱离 + 按当前工作区隔离进程）
+  dispatch.py                # 统一协议分发（单请求 UnitOfWork 拥有者 + 只读/写区分 + coverage.hit 记录）
+  protocol.py                # schema 驱动 Protobuf + AES-256-CBC + 严格请求解密校验
+  gamedata/                  # 只读静态配表分模块仓库（_core/roster/items/world/social_side/catalogs）
+  domain/                    # 核心业务领域层（PEP 562 惰性加载，唯一业务修改入口）
+    slots.py                 # 存档槽位原子生命周期（新建/克隆/重置/保护/切换）
+    account.py               # UserInfo、UserContentsInfo、Tutorial、Option
+    clock.py                 # 全服统一 KST 05:00（UTC 20:00）日/周/月切时钟
+    economy/                 # 拆分为 currencies/rewards/shop/equipment/crafting_storage 5 子模块
+    pass_service.py          # 通行证校验/激活/经验/领奖服务
+    roster.py                # 角色/服装、等级与上限钳制、突破、Deck/FieldDeck/Preset
+    world_quest.py           # 卡带解锁/PackInfo、Quest 状态机、探索拾取/狩猎场
+    mail_shop.py             # 邮件投递/历史/领取
+    mission_battle.py        # 战斗结算、任务/成就/派遣领奖（按 GroupType 与周期幂等）
+  projectors/                # SSOT -> Protobuf Response 只读组装器（无写库副作用）
+  store/                     # SQLite WAL 存储（连接池、per-conn UnitOfWork、schema_meta v3、10 处二级索引、v1->v3 迁移）
+    __init__.py
     uow.py
     schema_v2.sql
-    migrate_v1_to_v2.py
-    repos/                   # account_repo / item_repo / char_repo / world_repo / mail_repo ...
-  routes/                    # 薄适配层：只做 parse_request -> call domain -> reply(projector)
-  admin/                     # 独立控制台（仅调用 domain 接口 + 存档槽位切换/备份/导入导出）
-  tools/                     # 校验、备份恢复、建档、抓包工具（禁止覆盖未备份的主力档）
+    schema_multiplayer.sql
+    migrate_v2.py
+    repos/                   # account_repo / auth_repo / economy_repo / roster_repo / world_repo / mail_mission_repo / multiplayer_repo
+  routes/                    # 薄适配层（parse_req_strict -> call domain -> reply(projector)；Batch 子请求 SAVEPOINT 隔离）
+  admin.py                   # 独立控制台 + /auth/* + /admin/assets/* (commonpath 安全静态服务)
+  admin_ui.html              # 精简 HTML 骨架（外链 admin_assets/admin.css & admin.js）
+  admin_assets/              # 原生 CSS/JS 前端模块
+  tests/                     # 隔离自动化测试分层（unit / integration / regression / contracts / fixtures）
+  tools/                     # run_regression.py、audit_completion.py、verify_*、state_backup.py
 ```
+
+> 注：配套桌面启动器 `launcher/` 采用 `.NET Framework 4.x WPF` 拆分为 `launcher/src/{Models,Backend,HotUpdate,SettingsWindow,MainWindow,Program}.cs`，经 `launcher/build.ps1` 零依赖编译为 `BD2Launcher.exe`；`apply_update.ps1` 支持暂存替换、配置/证书保留与失败回滚。
 
 ---
 

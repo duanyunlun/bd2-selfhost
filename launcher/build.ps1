@@ -18,7 +18,9 @@ if (-not (Test-Path $csc)) {
 
 $fxRoot = Split-Path -Parent $csc
 $wpfDir = Join-Path $fxRoot 'WPF'
-$src    = Join-Path $PSScriptRoot 'BD2Launcher.cs'
+$srcDir = Join-Path $PSScriptRoot 'src'
+$srcs   = @(Get-ChildItem $srcDir -File -Filter '*.cs' | Sort-Object Name | ForEach-Object { $_.FullName })
+if ($srcs.Count -eq 0) { throw "缺少启动器 C# 源码目录: $srcDir" }
 $ico    = Join-Path $RootDir 'client\assets\private.ico'
 $manifest = Join-Path $PSScriptRoot 'app.manifest'
 
@@ -62,7 +64,7 @@ $args = @(
 )
 if (Test-Path $ico) { $args += "/win32icon:$ico" }
 $args += $refs
-$args += $src
+$args += $srcs
 
 Write-Host "编译 BD2Launcher.exe..."
 & $csc @args
