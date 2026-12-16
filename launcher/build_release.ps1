@@ -240,14 +240,50 @@ $dnDst = Join-Path $StageRoot 'tools\bin\dnlib\lib\net45'
 New-Item -ItemType Directory -Force -Path $dnDst | Out-Null
 Copy-Item $dnlibNet45 (Join-Path $dnDst 'dnlib.dll') -Force
 
-# ---------- 2.9) 合规门禁：严禁携带任何官服游戏本体 EXE / DLL ----------
-Write-Host '=== 2.9) 校验合规性（确认无任何官服 EXE/DLL）==='
+# 2f) Mod Studio 改图工作台骨架与空 mods 目录说明（严禁携带任何模型/权重/成品 MOD 图）
+Write-Host '  拷贝 Mod Studio 工作台骨架与 mods\README.md（零模型/零权重/零成品图）...'
+$modsDst = Join-Path $StageRoot 'mods'
+New-Item -ItemType Directory -Force -Path $modsDst | Out-Null
+$modsReadme = Join-Path $RootDir 'mods\README.md'
+if (Test-Path $modsReadme) { Copy-Item $modsReadme (Join-Path $modsDst 'README.md') -Force }
+foreach ($toolSkel in @(
+  'mod_studio.py',
+  'mod_studio_ui.html',
+  'mod_studio_ctrl.ps1',
+  'spine_atlas_tool.py',
+  'export_all_atlases.py',
+  'dump_spine_polygons.cs'
+)) {
+  $tsPath = Join-Path $RootDir "tools\$toolSkel"
+  if (Test-Path $tsPath) {
+    Copy-Item $tsPath (Join-Path $StageRoot "tools\$toolSkel") -Force
+  }
+}
+
+# ---------- 2.9) 合规门禁：严禁携带任何官服游戏本体 EXE / DLL、AI 模型权重或成品 MOD 图 ----------
+Write-Host '=== 2.9) 校验合规性（确认无官服 EXE/DLL、无 AI 权重、无实际 MOD 成品）==='
 $stageFull = (Resolve-Path $StageRoot).Path.TrimEnd('\')
 $forbiddenNames = @(
   'BrownDust II.exe', 'UnityPlayer.dll', 'GameAssembly.dll',
   'Assembly-CSharp.dll', 'Assembly-CSharp-firstpass.dll'
 )
-$binaries = Get-ChildItem $StageRoot -Recurse -File | Where-Object { $_.Extension -in '.dll', '.exe' }
+$forbiddenWeightExts = @(
+  '.safetensors', '.ckpt', '.pt', '.pth', '.patch', '.onnx', '.gguf',
+  '.sft', '.weights', '.h5', '.hdf5', '.pb'
+)
+$allStageFiles = Get-ChildItem $StageRoot -Recurse -File
+foreach ($sf in $allStageFiles) {
+  $relSf = $sf.FullName.Substring($stageFull.Length + 1)
+  $extLow = $sf.Extension.ToLowerInvariant()
+  if (($forbiddenWeightExts -contains $extLow) -or
+      (($extLow -eq '.bin') -and ($relSf -notlike 'server\data\templates\*'))) {
+    throw "合规拦截：检测到模型/权重文件 $relSf，发行包严禁包含任何 AI 权重，已中止打包"
+  }
+  if (($relSf -like 'mods\*') -and ($relSf -ne 'mods\README.md')) {
+    throw "合规拦截：检测到非说明文档文件 $relSf 位于 mods 目录，发行包严禁包含实际 MOD 成品或导出图集，已中止打包"
+  }
+}
+$binaries = $allStageFiles | Where-Object { $_.Extension -in '.dll', '.exe' }
 foreach ($bin in $binaries) {
   $rel = $bin.FullName.Substring($stageFull.Length + 1)
   $leaf = $bin.Name
@@ -340,7 +376,7 @@ Get-ChildItem $StageRoot -Recurse -File | ForEach-Object {
   $rel = $_.FullName.Substring($stageFull.Length + 1)
   if (($rel -like 'analysis\*') -or
       ($rel -like 'runtime\*') -or
-      ($rel -like 'tools\*') -or
+      ($rel -like 'tools\bin\*') -or
       ($rel -like 'client\bepinex-base\*')) {
     return
   }

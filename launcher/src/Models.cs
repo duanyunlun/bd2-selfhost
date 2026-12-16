@@ -83,6 +83,9 @@ namespace BD2Launcher
         public int ServerPid;
         public bool GameRunning;
         public bool SkipHotfixSync;
+        public bool ModStudioAvailable;
+        public bool ModStudioRunning;
+        public bool ComfyUiRunning;
         public string SummaryLine;
     }
 }

@@ -6,11 +6,13 @@
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-orange.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-blue)](https://github.com/duanyunlun/bd2-selfhost)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://github.com/duanyunlun/bd2-selfhost)
-[![Launcher](https://img.shields.io/badge/.NET%20Framework-4.x%20WPF-512BD4)](./launcher/BD2Launcher.cs)
+[![Launcher](https://img.shields.io/badge/.NET%20Framework-4.x%20WPF-512BD4)](./launcher/src/Program.cs)
 
-Self-hosted local server, lossless client mode-switching toolchain, and zero-dependency WPF launcher for *Brown Dust II* (PC `2.40.16`).
+Self-hosted local server, lossless client mode-switching toolchain, Spine 2D runtime texture modding framework, and zero-dependency WPF launcher for *Brown Dust II* (PC `2.40.16`).
 
-> **Disclaimer & Non-Commercial Notice**: This project is **100% free and open-source; commercial use, paid bundling, or reselling on any marketplace is strictly prohibited (if you paid for this software, request a refund immediately)**. This repository and its Release artifacts strictly contain **zero official client executables, proprietary DLLs (e.g. `Assembly-CSharp.dll`), or copyrighted game assets**, enforced by `.gitignore` and automated pre-package checks in `build_release.ps1`. Users must provide their own legally installed official PC client. Intended strictly for offline learning and research.
+> **Compliance & Skeleton-Only Notice**:
+> 1. This project is **100% free and open-source; commercial use, paid bundling, or reselling on any marketplace is strictly prohibited (if you paid for this software, request a refund immediately)**.
+> 2. This repository and its Release artifacts strictly contain **zero official client executables, proprietary DLLs (e.g. `Assembly-CSharp.dll`), copyrighted game assets, AI model weights (`.safetensors` / `.ckpt` / `.gguf`, etc.), or actual finished MOD images**. Only the `BD2ModLoader` runtime plugin and `BD2 Mod Studio` workbench skeleton are shipped, enforced by `.gitignore` and automated pre-package checks in `build_release.ps1`. Users must provide their own legally installed official PC client and bring their own local ComfyUI/weights if using AI editing. Intended strictly for offline learning and research.
 
 ---
 
@@ -19,8 +21,10 @@ Self-hosted local server, lossless client mode-switching toolchain, and zero-dep
 - **Local HTTPS Server + Realtime TCP/UDP Gateway**: Pure-Python protocol router (`:443`) and multiplayer gateway (`:9900`) with AES-256-CBC envelope codec and SQLite persistence, covering singleplayer content as well as friends, supporters, guild raids, PvP, and chat.
 - **In-Game Account UI & RBAC Admin Console**: `BD2AuthBridge` provides a native in-game Login / Register / Remember Password / Account Switcher UI bound strictly to per-account saves; the Web Console (`http://127.0.0.1:8899/admin`) adds Admin/Player RBAC, cross-account management, mail/item delivery, Live-Ops controls, GM cheats panel, and **one-click server baseline snapshot/restore**.
 - **Lossless Dual-Mode Isolation**: Switches between **Private** and **Official** modes using `BepInEx` (`BD2HostRewrite` in-process URL rewriting, `BD2CacheRedirect` bundle cache isolation with hardlink reuse) and an NTFS Junction over `LocalLow`, **without modifying `hosts` or system proxy settings**.
-- **Zero-Dependency WPF GUI (`BD2Launcher.exe`)**: Auto-detects across registry/all fixed drives (or accepts manual overrides for) both **BD2 Install Path** and **Official Cache Path**, with a 7-point health check and on-demand UAC environment initializer.
-- **Self-Contained Release Packager**: Bundles a trimmed portable Python 3.12 runtime (`pycryptodome`), `dnlib.dll`, and BepInEx base into both a single-file self-extracting `.exe` and a portable `.zip`.
+- **Spine 2D Runtime Texture Mod Loader (`BD2ModLoader`)**: Active only in `private` mode (automatically disabled in `official` mode). Supports hot-reloading `mods\` (~0.35s watcher / `F10` manual), Straight-Alpha texture hot-swapping, lossless slot hiding via `hidden_slots.txt`, and in-game `F9` / `Shift+F9` original atlas dumping.
+- **BD2 Mod Studio Workbench Skeleton (`tools/`, zero weights bundled)**: Local Web UI (`http://127.0.0.1:8199`) integrated with `BD2Launcher.exe`, featuring composite Spine spotlight picking (`Ctrl` multi-select, `Alt` lock neighbor reference), two-stage serial pipeline (Stage 1 instruction edit + Stage 2 SDXL anime refinement, either stage skippable), real-time card streaming with cancel support, candidate pinning, iterative refinement, cross-action reference images, `project.json` persistence, and strict preview-before-apply atomic writes to `mods\`.
+- **Zero-Dependency WPF GUI (`BD2Launcher.exe`)**: Auto-detects across registry/all fixed drives (or accepts manual overrides for) install/cache paths, with a 7-point health check, on-demand UAC environment initializer, and `--start-mod-studio` / `--stop-mod-studio` integration.
+- **Self-Contained Release Packager**: Bundles a trimmed portable Python 3.12 runtime (`pycryptodome`), `dnlib.dll`, BepInEx base, and Mod Studio skeleton into a single-file self-extracting `.exe`, portable `.zip`, and lightweight hot-update `.zip` (preserving user saves, config, and `mods\`).
 
 ---
 
@@ -28,16 +32,16 @@ Self-hosted local server, lossless client mode-switching toolchain, and zero-dep
 
 ### 1. Prebuilt Packages (Zero Dependencies)
 
-Download either artifact from [Releases](https://github.com/duanyunlun/bd2-selfhost/releases):
+Download any artifact from [Releases](https://github.com/duanyunlun/bd2-selfhost/releases):
 
-- `BD2SelfHost-*-Standalone.exe`: Extracts to `%LocalAppData%\BD2SelfHost\app` on first run and launches immediately; subsequent launches start instantly while upgrades preserve existing saves and config.
+- `BD2SelfHost-*-Standalone.exe`: Extracts to `%LocalAppData%\BD2SelfHost\app` on first run and launches immediately; subsequent launches start instantly while upgrades preserve existing saves, config, and `mods\`.
 - `BD2SelfHost-*-Portable.zip`: Extract anywhere and run `BD2Launcher.exe`.
 
 Click **打开自建服客户端** (Launch Private Server Client) to initialize and start playing, or open **路径与环境设置** (Paths & Settings) to inspect/override detected directories.
 
 ### 2. Running from Source
 
-Prerequisites: Windows 10/11 x64, Python 3.10+ (`pip install pycryptodome`), PowerShell 5.1+ (built-in) or PowerShell 7, and an official PC client installation.
+Prerequisites: Windows 10/11 x64, Python 3.10+ (`pip install pycryptodome`; add `pillow UnityPy` if using Mod Studio & batch atlas export), PowerShell 5.1+ (built-in) or PowerShell 7, and an official PC client installation.
 
 ```powershell
 git clone https://github.com/duanyunlun/bd2-selfhost.git
@@ -53,20 +57,86 @@ powershell -NoProfile -ExecutionPolicy Bypass -File client\launch.ps1 -Mode priv
 
 ---
 
+## BD2 Mod Studio Workbench Usage (Skeleton Guide)
+
+> **Reminder**: Only the workbench skeleton is included here — zero official textures, ComfyUI binaries, or AI weights are bundled. Manual mod placement & `hidden_slots.txt` details are in [mods/README.md](./mods/README.md).
+
+### 1. Prerequisites & Optional Polygon Renderer
+
+1. **Python packages**: `pip install pillow UnityPy`
+2. **Local ComfyUI** (`http://127.0.0.1:8188`): Install ComfyUI (e.g., Windows Portable) and place your own model weights under `ComfyUI\models\`. For Stage 2 IP-Adapter and Fooocus Inpaint options, install `ComfyUI_IPAdapter_plus` and `comfyui-inpaint-nodes`.
+3. **Optional — Build `tools\dump_spine_polygons.exe`** for Spine composite rendering & mesh backprojection using Windows built-in `.NET 4.x csc.exe`:
+   ```powershell
+   $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+   $managed = "<Your_BD2_GameDir>\BrownDust II_Data\Managed"
+   & $csc /nologo /optimize+ /out:tools\dump_spine_polygons.exe /r:"$managed\spine-csharp.dll" /r:System.Drawing.dll tools\dump_spine_polygons.cs
+   ```
+
+### 2. Export Spine Atlases
+
+- **In-game single export**: Press **`F9`** (or `Shift + F9` for all loaded atlases) in `private` mode -> writes to `mods\_dumped\<timestamp>\`.
+- **Batch full export** (from local unpacked CDN bundles, builds searchable Chinese `catalog.json`):
+  ```powershell
+  python tools\export_all_atlases.py --cdn <LOCAL_BD2CDN_HD_DIR> --out <DUMPED_OUT_DIR>
+  ```
+
+### 3. Path Configuration & Launching
+
+`tools/mod_studio.py` resolves paths in order: **Environment Variable -> Legacy `D:\AI\...` path (if present) -> `tools\work\...` fallback**:
+
+| Env Variable | CLI Flag (`tools\mod_studio.py`) | Purpose |
+|---|---|---|
+| `BD2_MOD_STUDIO_DUMPED_ROOT` | `--dumped-root` | Batch-exported atlas directory (`catalog.json`) |
+| `BD2_MOD_STUDIO_WORK_DIR` | `--work-dir` | Workbench projects, candidates & preview cache (gitignored) |
+| `BD2_MOD_STUDIO_COMFY_ROOT` | `--comfy-root` | Local `ComfyUI` root directory (for model discovery & launch) |
+| `BD2_MOD_STUDIO_COMFYUI_URL` | `--comfyui-url` | ComfyUI endpoint (default `http://127.0.0.1:8188`) |
+| `BD2_MOD_STUDIO_DUMP_EXE` | `--dump-exe` | Path to `dump_spine_polygons.exe` |
+| `BD2_MOD_STUDIO_MODS_DIR` | `--mods-dir` | Runtime `mods\` directory |
+
+Control commands (recommended to stop after editing to free RAM/VRAM):
+```powershell
+pwsh tools\mod_studio_ctrl.ps1 -Action start   # Start workbench in background (127.0.0.1:8199)
+pwsh tools\mod_studio_ctrl.ps1 -Action stop    # Stop workbench (8199) & ComfyUI (8188) cleanly
+pwsh tools\mod_studio_ctrl.ps1 -Action status
+```
+
+### 4. Typical Workflow
+
+1. Pick character/costume/action -> click target parts directly on the composite canvas (`Ctrl+Click` to multi-select, `Alt+Click` to lock neighboring parts as read-only context).
+2. Run **Stage 1** (instruction editing) and/or **Stage 2** (SDXL anime refinement) with live card streaming, cancel/stop, candidate pinning, iterative refinement, and optional cross-action reference images.
+3. Click any candidate to preview on the live composite canvas (`mods\` stays untouched until you explicitly click **「应用到游戏」**, which atomically writes Straight-Alpha PNGs and hot-reloads in ~0.35s).
+
+---
+
+## Verified Real-World Test Results
+
+Measured on Windows 11 x64 with **NVIDIA GeForce RTX 5090 Laptop GPU (24 GB VRAM)** and local ComfyUI Windows Portable (user-provided weights; zero weights included in repo):
+
+- **24 GB VRAM Serial Two-Stage Stability**: Automatic `/free` VRAM release between Stage 1 (instruction model) and Stage 2 (SDXL checkpoint + IP-Adapter + ControlNet + Inpaint) runs reliably within 24 GB VRAM without OOM.
+- **Full Batch Export Benchmark**: `tools\export_all_atlases.py` exported **91 characters / 463 Spine atlases** (217 standing, 186 cutscenes, 26 dating interactions, 34 special; 0 errors).
+- **Tested Model Slot Pairings** *(user-supplied externally)*:
+  - Stage 1: `Qwen-Image-2.1` INT8 ConvRot (`diffusion_models/`) + `Qwen3-VL-8B` INT8 (`text_encoders/`) + `Qwen-Image-2.1` BF16 VAE (`vae/`) + optional 8-step Turbo LoRA (`loras/`).
+  - Stage 2: SDXL anime checkpoints (`waiIllustriousSDXL` / `NoobAI-XL` in `checkpoints/`) + `IP-Adapter Plus SDXL (ViT-H)` (`ipadapter/` + `clip_vision/`) + `ControlNet Union SDXL ProMax` (`controlnet/`) + `Fooocus Inpaint` (`inpaint/`).
+- **Heart-Bond (`SpineInteractionUI`) FPS Fix**: Decompilation of `spine-unity.dll` and `illust_dating12`/`14` prefabs showed 1,267–1,309 `SkeletonUtilityBone` components invoking `SkeletonGraphic.Initialize(false)` ~3,800–3,930 times/frame. Adding zero-icall Harmony Prefix fast-path guards, generation-cached material checks, single-upload `LoadImage(..., true)`, and O(1) `TextureRemap` in `BD2ModLoader.cs` eliminated the <20 FPS drop across both modded and unmodded characters.
+
+---
+
 ## Build & Package
 
 Requires only Windows built-in `.NET Framework 4.x csc.exe` (no Visual Studio or .NET SDK needed):
 
 ```powershell
+# Compile BepInEx plugins (including BD2ModLoader.dll)
+powershell -NoProfile -ExecutionPolicy Bypass -File client\plugins\build.ps1
+
 # Compile BD2Launcher.exe only
 powershell -NoProfile -ExecutionPolicy Bypass -File launcher\build.ps1
 
-# Build self-contained Standalone EXE & Portable ZIP (output in dist\)
+# Build Standalone EXE, Portable ZIP & Update ZIP (output in dist\)
 powershell -NoProfile -ExecutionPolicy Bypass -File launcher\build_release.ps1
-# Or run launcher\build_release.bat --no-pause
 ```
 
-> Packaging runs an automated binary allowlist audit and aborts if any official game binary is detected. See [launcher/README.md](./launcher/README.md) for packager arguments and SFX flags.
+> Packaging runs an automated allowlist and purity audit, aborting if any official game binary, AI model weight, or non-`README.md` file in `mods\` is detected. See [launcher/README.md](./launcher/README.md) for details.
 
 ---
 
@@ -78,6 +148,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File launcher\build_release.ps1
 ├─ launcher/                  # Launcher source, env setup, SFX stub & release packager
 ├─ server/                    # Local HTTPS server (app.py, admin.py, routes, store, tools)
 ├─ client/                    # Mode-switching scripts, dnlib IL patches & BepInEx plugins
+├─ tools/                     # BD2 Mod Studio skeleton (mod_studio*.py/html/ps1, spine_atlas_tool.py, export_all_atlases.py, dump_spine_polygons.cs)
+├─ mods/                      # Runtime MOD folder (README.md only; local PNGs/dumps gitignored)
 ├─ data/protocol/             # Protocol & table schema manifests
 ├─ docs/                      # Protocol notes & architecture docs
 └─ dist/                      # Build output directory (gitignored)
@@ -91,20 +163,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File launcher\build_release.ps1
 # Server daemon control (ports 443 + 8899)
 powershell -NoProfile -ExecutionPolicy Bypass -File server\server_ctrl.ps1 -Action status
 
+# Mod Studio workbench control (ports 8199 + 8188)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\mod_studio_ctrl.ps1 -Action status
+
 # Verify or restore clean official client state
 powershell -NoProfile -ExecutionPolicy Bypass -File client\restore_original.ps1 -Verify
 powershell -NoProfile -ExecutionPolicy Bypass -File client\launch.ps1 -Mode official -NoPause
 
-# Hotfix sync check / save slot management / admin & multiplayer regression suites
+# Hotfix sync check / save slot management / full isolated regression suite
 python server\tools\sync_official_hotfix.py --check
 python server\tools\slot_ctl.py list
-python server\tools\verify_admin_all.py
-python server\tools\verify_multiplayer_all.py
+python server\tools\run_regression.py --suite all
 ```
 
 ---
 
 ## License & Third-Party Notices
 
-- **Project License**: All original source code in this repository is licensed under the [PolyForm Noncommercial License 1.0.0](./LICENSE) for non-commercial learning and offline research (**reselling or commercial redistribution is strictly forbidden**). Official game executables, proprietary DLLs, and copyrighted assets are strictly excluded.
-- **Originality & Dependencies**: The server, BepInEx client plugins, IL patchers, and WPF launcher are written independently from scratch without copying third-party BD2 private-server projects. Bundled and referenced open-source components (`BepInEx` & `UnityDoorstop` under `LGPL-2.1`, `CPython` under `PSF-2.0`, `PyCryptodome` under `BSD-2-Clause`, `dnlib` / `HarmonyX` / `MonoMod` / `Mono.Cecil` under `MIT`) are credited with upstream links in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+- **Project License**: All original source code in this repository is licensed under the [PolyForm Noncommercial License 1.0.0](./LICENSE) for non-commercial learning and offline research (**reselling or commercial redistribution is strictly forbidden**). Official game executables, proprietary DLLs, copyrighted assets, AI model weights, and MOD texture outputs are strictly excluded.
+- **Originality & Dependencies**: The server, BepInEx client plugins, Mod Studio workbench scripts, IL patchers, and WPF launcher are written independently from scratch without copying third-party BD2 private-server projects. Bundled and referenced open-source components (`BepInEx` & `UnityDoorstop` under `LGPL-2.1`, `CPython` under `PSF-2.0`, `PyCryptodome` under `BSD-2-Clause`, `dnlib` / `HarmonyX` / `MonoMod` / `Mono.Cecil` under `MIT`) are credited with upstream links in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

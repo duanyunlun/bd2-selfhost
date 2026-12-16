@@ -66,3 +66,45 @@ client/profiles/
 
 # 抓包会话（每次启动生成，不入库）
 traffic/
+
+# ---- 本地 Spine 贴图 MOD（体积较大，不入库）----
+mods/*
+!mods/README.md
+
+# ---- Mod Studio 工作台缓存、调试脚本与日志（不入库）----
+scratch/
+tools/__pycache__/
+tools/logs/
+tools/work/
+tools/dump_spine_polygons.exe
+
+# ---- AI 模型、权重与重型媒体/游戏解包资源（严禁入库）----
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.patch
+*.onnx
+*.gguf
+*.sft
+*.weights
+*.h5
+*.hdf5
+*.pb
+*.pkl
+*.joblib
+*.bin
+!server/data/templates/*.bin
+*.webp
+*.jpeg
+*.bmp
+*.psd
+*.clip
+*.xcf
+*.mp4
+*.mkv
+*.wav
+*.ogg
+*.bundle
+*.skel
+*.atlas.txt

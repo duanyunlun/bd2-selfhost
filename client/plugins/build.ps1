@@ -5,7 +5,7 @@
 #
 # 输出覆盖 client\plugins\<名字>.dll；部署到游戏目录用 client\deploy_plugins.ps1。
 param(
-  [string[]]$Name = @('BD2CefFix', 'BD2HostRewrite', 'BD2Trace', 'BD2CacheRedirect', 'BD2UiBridge', 'BD2AuthBridge'),
+  [string[]]$Name = @('BD2CefFix', 'BD2HostRewrite', 'BD2Trace', 'BD2CacheRedirect', 'BD2UiBridge', 'BD2AuthBridge', 'BD2ModLoader'),
   [string]$GameDir = 'D:\Neowiz\Browndust2\BrownDust2_10000002'
 )
 $ErrorActionPreference = 'Stop'
@@ -37,6 +37,15 @@ $extraRefs = @{
     "$m\Unity.TextMeshPro.dll",
     "$m\UnityEngine.TextRenderingModule.dll",
     "$m\UnityEngine.TextCoreTextEngineModule.dll"
+  )
+  BD2ModLoader = @(
+    "$m\spine-unity.dll",
+    "$m\spine-csharp.dll",
+    "$m\UnityEngine.ImageConversionModule.dll",
+    "$m\UnityEngine.IMGUIModule.dll",
+    "$m\UnityEngine.TextRenderingModule.dll",
+    "$m\UnityEngine.UI.dll",
+    "$m\UnityEngine.UIModule.dll"
   )
 }
 

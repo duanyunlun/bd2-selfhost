@@ -83,7 +83,7 @@ class TestClientAndUpdater(unittest.TestCase):
         with open(os.path.join(ws, "client", "plugins_dummy"), "wb") as f:
             f.write(b"dummy")
         os.makedirs(os.path.join(ws, "client", "plugins"), exist_ok=True)
-        for pn in ("BD2CefFix", "BD2HostRewrite", "BD2Trace", "BD2CacheRedirect", "BD2UiBridge", "BD2AuthBridge"):
+        for pn in ("BD2CefFix", "BD2HostRewrite", "BD2Trace", "BD2CacheRedirect", "BD2UiBridge", "BD2AuthBridge", "BD2ModLoader"):
             with open(os.path.join(ws, "client", "plugins", f"{pn}.dll"), "wb") as f:
                 f.write(pn.encode("ascii"))
 
@@ -338,6 +338,14 @@ class TestClientAndUpdater(unittest.TestCase):
             build_rel_src = f.read()
         self.assertNotIn("'server.key'", build_rel_src, "build_release.ps1 严禁将 server.key 打入公开发行包")
         self.assertIn("BepInEx\\plugins", build_rel_src, "build_release.ps1 应确保 bepinex-base 包含 BepInEx\\plugins 目录")
+        self.assertIn(".safetensors", build_rel_src, "build_release.ps1 必须拦截模型权重文件入包")
+        self.assertIn(".patch", build_rel_src, "build_release.ps1 必须拦截 Fooocus .patch 权重入包")
+        self.assertIn("mods\\README.md", build_rel_src, "build_release.ps1 必须校验 mods 目录仅含 README.md")
+
+        with open(os.path.join(ROOT_DIR, ".gitignore"), "r", encoding="utf-8") as f:
+            gitignore_src = f.read()
+        for pat in ("*.safetensors", "*.ckpt", "*.patch", "*.gguf", "mods/*", "scratch/", "tools/__pycache__/", "tools/work/"):
+            self.assertIn(pat, gitignore_src, f".gitignore 必须排除模型/权重/工作区产物: {pat}")
 
         src_dir = os.path.join(ROOT_DIR, "launcher", "src")
         cs_parts = []
@@ -356,10 +364,10 @@ class TestClientAndUpdater(unittest.TestCase):
         self.assertIn("server/cert/", stub_cs, "自解压壳覆盖更新时应保留用户证书")
 
         # 检查所有受控 .ps1 均保留 UTF-8 BOM
-        for folder in ("client", "server", "launcher"):
+        for folder in ("client", "server", "launcher", "tools"):
             base = os.path.join(ROOT_DIR, folder)
             for root_p, dirs, files in os.walk(base):
-                dirs[:] = [d for d in dirs if d not in ("_snapshots", "logs", "state", "__pycache__", "runtime", "dist", "scratch")]
+                dirs[:] = [d for d in dirs if d not in ("_snapshots", "logs", "state", "__pycache__", "runtime", "dist", "scratch", "bin", "work")]
                 for fn in files:
                     if fn.lower().endswith(".ps1"):
                         fp = os.path.join(root_p, fn)

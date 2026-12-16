@@ -29,7 +29,7 @@ $off     = Join-Path $Root "backups\plugins-off\$Mode-$(Get-Date -Format 'yyyyMM
 
 # 每个模式允许存在的插件
 $sets = @{
-  private  = @('BD2CefFix', 'BD2HostRewrite', 'BD2Trace', 'BD2CacheRedirect', 'BD2UiBridge', 'BD2AuthBridge')
+  private  = @('BD2CefFix', 'BD2HostRewrite', 'BD2Trace', 'BD2CacheRedirect', 'BD2UiBridge', 'BD2AuthBridge', 'BD2ModLoader')
   official = @('BD2Trace')
 }
 $want = $sets[$Mode]
@@ -92,7 +92,7 @@ foreach ($n in $want) {
   }
 }
 
-# ---------- 2.5) 确保自建服 CacheRedirect 指向当前根目录 ----------
+# ---------- 2.5) 确保自建服 CacheRedirect 与 ModLoader 指向当前根目录 ----------
 if (($Mode -eq 'private') -and (-not $DryRun)) {
   $cfgDir = Join-Path $GameDir 'BepInEx\config'
   $cfgFile = Join-Path $cfgDir 'bd2.cacheredirect.cfg'
@@ -114,6 +114,28 @@ if (($Mode -eq 'private') -and (-not $DryRun)) {
     if ($updated) {
       $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
       [System.IO.File]::WriteAllText($cfgFile, ($lines -join "`r`n") + "`r`n", $utf8NoBom)
+    }
+  }
+
+  $modCfgFile = Join-Path $cfgDir 'bd2.modloader.cfg'
+  $modsTarget = Join-Path $Root 'mods'
+  if (-not (Test-Path $modsTarget)) { New-Item -ItemType Directory -Force -Path $modsTarget | Out-Null }
+  if (-not (Test-Path $modCfgFile)) {
+    $modCfgText = "[General]`r`nEnabled = true`r`nModsDir = $modsTarget`r`n"
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($modCfgFile, $modCfgText, $utf8NoBom)
+  } else {
+    $mLines = @(Get-Content $modCfgFile -Encoding UTF8)
+    $mUpdated = $false
+    for ($i = 0; $i -lt $mLines.Count; $i++) {
+      if ($mLines[$i] -match '^\s*ModsDir\s*=') {
+        $mLines[$i] = "ModsDir = $modsTarget"
+        $mUpdated = $true
+      }
+    }
+    if ($mUpdated) {
+      $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+      [System.IO.File]::WriteAllText($modCfgFile, ($mLines -join "`r`n") + "`r`n", $utf8NoBom)
     }
   }
 }

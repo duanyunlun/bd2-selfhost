@@ -351,6 +351,9 @@ namespace BD2SelfHostPackStub
             if (relNorm.StartsWith("client/profiles/", StringComparison.OrdinalIgnoreCase)) return true;
             if (relNorm.StartsWith("backups/", StringComparison.OrdinalIgnoreCase)) return true;
             if (string.Equals(relNorm, "launcher/config.json", StringComparison.OrdinalIgnoreCase)) return true;
+            if (relNorm.StartsWith("mods/", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(relNorm, "mods/README.md", StringComparison.OrdinalIgnoreCase)) return true;
+            if (relNorm.StartsWith("tools/work/", StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
 

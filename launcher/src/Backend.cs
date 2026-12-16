@@ -233,7 +233,7 @@ namespace BD2Launcher
                 }
             }
             catch { }
-            return "1.2.1";
+            return "1.3.0";
         }
 
         public static int CompareSemVer(string a, string b)
@@ -684,7 +684,197 @@ namespace BD2Launcher
             {
                 env.SummaryLine = FetchAdminSummaryLine();
             }
+            env.ModStudioAvailable = File.Exists(Path.Combine(rootDir, "tools", "mod_studio.py"))
+                && File.Exists(Path.Combine(rootDir, "tools", "mod_studio_ctrl.ps1"));
+            env.ModStudioRunning = env.ModStudioAvailable && IsPortOpen("127.0.0.1", 8199, 150);
+            env.ComfyUiRunning = env.ModStudioAvailable && IsPortOpen("127.0.0.1", 8188, 150);
             return env;
+        }
+
+        private static string ExtractSummaryLine(string text, string fallback)
+        {
+            if (string.IsNullOrEmpty(text)) return fallback;
+            string[] lines = text.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = lines.Length - 1; i >= 0; i--)
+            {
+                string line = lines[i].Trim();
+                if (line.StartsWith("SUMMARY:", StringComparison.OrdinalIgnoreCase))
+                {
+                    string body = line.Substring("SUMMARY:".Length).Trim();
+                    if (body.Length > 0) return body;
+                }
+            }
+            return fallback;
+        }
+
+        private static string ExtractLastNonEmptyLines(string text, int maxLines)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            string[] lines = text.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            if (lines.Length == 0) return "";
+            int start = Math.Max(0, lines.Length - maxLines);
+            StringBuilder sb = new StringBuilder();
+            for (int i = start; i < lines.Length; i++)
+            {
+                if (sb.Length > 0) sb.AppendLine();
+                sb.Append(lines[i].TrimEnd());
+            }
+            return sb.ToString();
+        }
+
+        public static int StartModStudio(string rootDir, string psExe, bool openBrowser, Action<string> onLine, out string summary, out string errDetail)
+        {
+            summary = "";
+            errDetail = "";
+            string studioPy = Path.Combine(rootDir, "tools", "mod_studio.py");
+            string ctrlScript = Path.Combine(rootDir, "tools", "mod_studio_ctrl.ps1");
+            if (!File.Exists(studioPy) || !File.Exists(ctrlScript))
+            {
+                errDetail = "未找到改图工作台脚本（tools\\mod_studio.py / tools\\mod_studio_ctrl.ps1）。";
+                return 2;
+            }
+
+            bool acquired = false;
+            using (Mutex mtx = new Mutex(false, @"Local\BD2ModStudioCtrlLock"))
+            {
+                try
+                {
+                    try
+                    {
+                        acquired = mtx.WaitOne(10000, false);
+                    }
+                    catch (AbandonedMutexException)
+                    {
+                        acquired = true;
+                    }
+                    if (!acquired)
+                    {
+                        errDetail = "另一操作正在切换改图工作台状态，请稍后重试。";
+                        return 3;
+                    }
+
+                    StringBuilder logSb = new StringBuilder();
+                    int code = RunPsStreaming(psExe, ctrlScript, "-Action start", rootDir, delegate(string l)
+                    {
+                        logSb.AppendLine(l);
+                        if (onLine != null) onLine(l);
+                    });
+
+                    bool up = false;
+                    if (code == 0)
+                    {
+                        for (int i = 0; i < 10; i++)
+                        {
+                            if (IsPortOpen("127.0.0.1", 8199, 300))
+                            {
+                                up = true;
+                                break;
+                            }
+                            Thread.Sleep(250);
+                        }
+                    }
+
+                    string allText = logSb.ToString();
+                    if (code != 0 || !up)
+                    {
+                        string tail = ExtractLastNonEmptyLines(allText, 8);
+                        errDetail = string.IsNullOrEmpty(tail)
+                            ? string.Format("改图工作台启动失败（退出码 {0}，8199 未监听）。", code)
+                            : tail;
+                        return code != 0 ? code : 4;
+                    }
+
+                    summary = ExtractSummaryLine(allText, "改图工作台已就绪 (http://127.0.0.1:8199)");
+                    if (openBrowser)
+                    {
+                        try
+                        {
+                            Process.Start(new ProcessStartInfo("http://127.0.0.1:8199/") { UseShellExecute = true });
+                        }
+                        catch (Exception ex)
+                        {
+                            if (onLine != null) onLine("打开浏览器失败: " + ex.Message);
+                        }
+                    }
+                    return 0;
+                }
+                catch (Exception ex)
+                {
+                    errDetail = ex.Message;
+                    return 1;
+                }
+                finally
+                {
+                    if (acquired)
+                    {
+                        try { mtx.ReleaseMutex(); } catch { }
+                    }
+                }
+            }
+        }
+
+        public static int StopModStudio(string rootDir, string psExe, Action<string> onLine, out string summary, out string errDetail)
+        {
+            summary = "";
+            errDetail = "";
+            string ctrlScript = Path.Combine(rootDir, "tools", "mod_studio_ctrl.ps1");
+            if (!File.Exists(ctrlScript))
+            {
+                errDetail = "未找到改图工作台控制脚本（tools\\mod_studio_ctrl.ps1）。";
+                return 2;
+            }
+
+            bool acquired = false;
+            using (Mutex mtx = new Mutex(false, @"Local\BD2ModStudioCtrlLock"))
+            {
+                try
+                {
+                    try
+                    {
+                        acquired = mtx.WaitOne(10000, false);
+                    }
+                    catch (AbandonedMutexException)
+                    {
+                        acquired = true;
+                    }
+                    if (!acquired)
+                    {
+                        errDetail = "另一操作正在切换改图工作台状态，请稍后重试。";
+                        return 3;
+                    }
+
+                    StringBuilder logSb = new StringBuilder();
+                    int code = RunPsStreaming(psExe, ctrlScript, "-Action stop", rootDir, delegate(string l)
+                    {
+                        logSb.AppendLine(l);
+                        if (onLine != null) onLine(l);
+                    });
+                    string allText = logSb.ToString();
+                    if (code != 0)
+                    {
+                        string tail = ExtractLastNonEmptyLines(allText, 8);
+                        errDetail = string.IsNullOrEmpty(tail)
+                            ? string.Format("停止改图工作台失败（退出码 {0}）。", code)
+                            : tail;
+                        return code;
+                    }
+
+                    summary = ExtractSummaryLine(allText, "已停止改图工作台与 ComfyUI");
+                    return 0;
+                }
+                catch (Exception ex)
+                {
+                    errDetail = ex.Message;
+                    return 1;
+                }
+                finally
+                {
+                    if (acquired)
+                    {
+                        try { mtx.ReleaseMutex(); } catch { }
+                    }
+                }
+            }
         }
     }
 }

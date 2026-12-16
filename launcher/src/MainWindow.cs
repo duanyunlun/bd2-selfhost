@@ -27,6 +27,7 @@ namespace BD2Launcher
         private readonly string _rootDir;
         private readonly string _psExe;
         private readonly string _localVersion;
+        private readonly bool _hasModStudio;
         private LauncherEnv _env;
         private bool _busy;
         private bool _logOpen;
@@ -41,6 +42,8 @@ namespace BD2Launcher
         private Border _pillServerWrap;
         private TextBlock _pillGame;
         private Border _pillGameWrap;
+        private TextBlock _pillStudio;
+        private Border _pillStudioWrap;
         private TextBlock _lblSummary;
         private Border _summaryWrap;
         private Border _updateBar;
@@ -51,8 +54,10 @@ namespace BD2Launcher
         private Button _btnPrivate;
         private Button _btnOfficial;
         private Button _btnAdmin;
+        private Button _btnModStudio;
         private Button _btnSrvRestart;
         private Button _btnSrvStop;
+        private Button _btnModStudioStop;
         private Button _btnSettings;
         private Button _btnShortcut;
         private Button _btnCheckUpdate;
@@ -70,10 +75,12 @@ namespace BD2Launcher
             _rootDir = Backend.ResolveRootDir();
             _psExe = Backend.ResolvePsExe();
             _localVersion = Backend.ReadLocalVersion(_rootDir);
+            _hasModStudio = File.Exists(Path.Combine(_rootDir, "tools", "mod_studio.py"))
+                && File.Exists(Path.Combine(_rootDir, "tools", "mod_studio_ctrl.ps1"));
 
             Title = "棕色尘埃2 · 单机自建服启动器";
-            Width = 860;
-            MinWidth = 800;
+            Width = _hasModStudio ? 980 : 860;
+            MinWidth = _hasModStudio ? 920 : 800;
             Height = 470;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.CanMinimize;
@@ -149,6 +156,12 @@ namespace BD2Launcher
             pills.Children.Add(_pillModeWrap);
             pills.Children.Add(_pillServerWrap);
             pills.Children.Add(_pillGameWrap);
+            if (_hasModStudio)
+            {
+                _pillGameWrap.Margin = new Thickness(0, 0, 8, 0);
+                _pillStudioWrap = MakePill("改图台：检测中...", Palette.BgCardInner, Palette.TextMuted, out _pillStudio);
+                pills.Children.Add(_pillStudioWrap);
+            }
             Grid.SetColumn(pills, 1);
             header.Children.Add(pills);
             outer.Children.Add(header);
@@ -171,9 +184,9 @@ namespace BD2Launcher
             _summaryWrap.Child = _lblSummary;
             outer.Children.Add(_summaryWrap);
 
-            // 3. Primary 3 Feature Cards
+            // 3. Primary Feature Cards
             UniformGrid cards = new UniformGrid();
-            cards.Columns = 3;
+            cards.Columns = _hasModStudio ? 4 : 3;
             cards.Margin = new Thickness(0, 0, 0, 16);
 
             _btnPrivate = MakeActionCard(
@@ -206,12 +219,26 @@ namespace BD2Launcher
                 "打开管理控制台",
                 Palette.Violet,
                 Palette.VioletDark,
-                new Thickness(7, 0, 0, 0));
+                _hasModStudio ? new Thickness(5, 0, 5, 0) : new Thickness(7, 0, 0, 0));
             _btnAdmin.Click += delegate { OnOpenAdmin(); };
 
             cards.Children.Add(_btnPrivate);
             cards.Children.Add(_btnOfficial);
             cards.Children.Add(_btnAdmin);
+            if (_hasModStudio)
+            {
+                _btnModStudio = MakeActionCard(
+                    "BtnOpenModStudio",
+                    "MOD 改图",
+                    "MOD 改图工作台",
+                    "按需启动本地 2D 改图台（8199）并打开浏览器，用完一键停止释放内存。",
+                    "启动 / 打开改图台",
+                    Palette.Amber,
+                    Palette.AmberDark,
+                    new Thickness(7, 0, 0, 0));
+                _btnModStudio.Click += delegate { OnOpenModStudio(); };
+                cards.Children.Add(_btnModStudio);
+            }
             outer.Children.Add(cards);
 
             // 4. Secondary Utility Bar
@@ -234,6 +261,13 @@ namespace BD2Launcher
             _btnSrvStop = MakeToolBtn("BtnStopServer", "停止服务端", new Thickness(0, 0, 8, 0));
             _btnSrvStop.Click += delegate { OnStopServer(); };
 
+            if (_hasModStudio)
+            {
+                _btnModStudioStop = MakeToolBtn("BtnStopModStudio", "停止改图台", new Thickness(0, 0, 8, 0));
+                _btnModStudioStop.ToolTip = "停止 MOD 改图工作台 (8199) 与 ComfyUI (8188)，释放内存与显存";
+                _btnModStudioStop.Click += delegate { OnStopModStudio(); };
+            }
+
             _btnSettings = MakeToolBtn("BtnSettings", "路径与环境设置", new Thickness(0, 0, 8, 0));
             _btnSettings.Click += delegate { OnOpenSettings(); };
 
@@ -245,6 +279,7 @@ namespace BD2Launcher
 
             leftBtns.Children.Add(_btnSrvRestart);
             leftBtns.Children.Add(_btnSrvStop);
+            if (_btnModStudioStop != null) leftBtns.Children.Add(_btnModStudioStop);
             leftBtns.Children.Add(_btnSettings);
             leftBtns.Children.Add(_btnShortcut);
             leftBtns.Children.Add(_btnCheckUpdate);
@@ -599,8 +634,10 @@ namespace BD2Launcher
                 _btnPrivate.IsEnabled = !busy;
                 _btnOfficial.IsEnabled = !busy;
                 _btnAdmin.IsEnabled = !busy;
+                if (_btnModStudio != null) _btnModStudio.IsEnabled = !busy;
                 _btnSrvRestart.IsEnabled = !busy;
                 _btnSrvStop.IsEnabled = !busy;
+                if (_btnModStudioStop != null) _btnModStudioStop.IsEnabled = !busy;
                 _btnSettings.IsEnabled = !busy;
                 _btnShortcut.IsEnabled = !busy;
                 if (_btnCheckUpdate != null) _btnCheckUpdate.IsEnabled = !busy;
@@ -832,6 +869,7 @@ namespace BD2Launcher
                             _pillMode.Text = "模式：检测异常";
                             _pillServer.Text = "服务端：检测异常";
                             _pillGame.Text = "游戏：检测异常";
+                            if (_pillStudio != null) _pillStudio.Text = "改图台：检测异常";
                         }
                         _lblSummary.Text = "环境检测失败：" + errMsg;
                         _lblSummary.Foreground = Palette.Amber;
@@ -892,6 +930,38 @@ namespace BD2Launcher
                 _pillGame.Foreground = Palette.TextMuted;
                 _pillGameWrap.Background = Palette.BgCardInner;
                 _pillGameWrap.BorderBrush = Palette.BorderSub;
+            }
+
+            if (_pillStudio != null && _pillStudioWrap != null)
+            {
+                if (env.ModStudioRunning && env.ComfyUiRunning)
+                {
+                    _pillStudio.Text = "改图台+AI：运行中";
+                    _pillStudio.Foreground = Palette.Emerald;
+                    _pillStudioWrap.Background = Palette.EmeraldDark;
+                    _pillStudioWrap.BorderBrush = Palette.Emerald;
+                }
+                else if (env.ModStudioRunning)
+                {
+                    _pillStudio.Text = "改图台：运行中";
+                    _pillStudio.Foreground = Palette.Emerald;
+                    _pillStudioWrap.Background = Palette.EmeraldDark;
+                    _pillStudioWrap.BorderBrush = Palette.Emerald;
+                }
+                else if (env.ComfyUiRunning)
+                {
+                    _pillStudio.Text = "ComfyUI：运行中";
+                    _pillStudio.Foreground = Palette.Amber;
+                    _pillStudioWrap.Background = Palette.AmberDark;
+                    _pillStudioWrap.BorderBrush = Palette.Amber;
+                }
+                else
+                {
+                    _pillStudio.Text = "改图台：未启动";
+                    _pillStudio.Foreground = Palette.TextMuted;
+                    _pillStudioWrap.Background = Palette.BgCardInner;
+                    _pillStudioWrap.BorderBrush = Palette.BorderSub;
+                }
             }
 
             if (!env.GameDirOk)
@@ -1262,6 +1332,78 @@ namespace BD2Launcher
             });
         }
 
+        private void OnOpenModStudio()
+        {
+            if (_busy) return;
+            SetBusy(true, "正在启动 MOD 改图工作台 (8199)...");
+            AppendLog("=== 启动 / 打开 MOD 改图工作台 ===");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    string summary;
+                    string errDetail;
+                    int code = Backend.StartModStudio(_rootDir, _psExe, true, delegate(string l) { AppendLog(l); }, out summary, out errDetail);
+                    LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        _env = fresh;
+                        ApplyEnvToUi(fresh);
+                        if (code == 0)
+                        {
+                            SetBusy(false, summary);
+                        }
+                        else
+                        {
+                            SetBusy(false, "改图工作台启动失败");
+                            ToggleLogDrawer(true);
+                            MessageBox.Show(this, "启动 BD2 MOD 改图工作台失败：\n\n" + errDetail, "改图工作台启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    ReportBgFailure("启动改图工作台", ex);
+                }
+            });
+        }
+
+        private void OnStopModStudio()
+        {
+            if (_busy) return;
+            SetBusy(true, "正在停止 MOD 改图工作台与 ComfyUI...");
+            AppendLog("=== 停止 MOD 改图工作台与 ComfyUI ===");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    string summary;
+                    string errDetail;
+                    int code = Backend.StopModStudio(_rootDir, _psExe, delegate(string l) { AppendLog(l); }, out summary, out errDetail);
+                    LauncherEnv fresh = Backend.QueryEnv(_rootDir, _psExe);
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        _env = fresh;
+                        ApplyEnvToUi(fresh);
+                        if (code == 0)
+                        {
+                            SetBusy(false, summary);
+                        }
+                        else
+                        {
+                            SetBusy(false, "停止改图工作台失败");
+                            ToggleLogDrawer(true);
+                            MessageBox.Show(this, "停止 BD2 MOD 改图工作台失败：\n\n" + errDetail, "停止失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    ReportBgFailure("停止改图工作台", ex);
+                }
+            });
+        }
+
         private void OnCreateShortcut()
         {
             if (_busy) return;
@@ -1277,10 +1419,16 @@ namespace BD2Launcher
                     if (!string.IsNullOrEmpty(stderr)) AppendLog("[ERR] " + stderr);
                     Dispatcher.BeginInvoke(new Action(delegate
                     {
-                        SetBusy(false, code == 0 ? "已创建桌面快捷方式「棕色尘埃2 启动器」" : "创建快捷方式失败");
+                        string okStatus = _hasModStudio
+                            ? "已创建 3 个桌面快捷方式（启动器 + 改图台启/停）"
+                            : "已创建桌面快捷方式「棕色尘埃2 启动器」";
+                        SetBusy(false, code == 0 ? okStatus : "创建快捷方式失败");
                         if (code == 0)
                         {
-                            MessageBox.Show(this, "已在桌面创建快捷方式「棕色尘埃2 启动器」。\n以后只需双击这一个图标即可切换与启动！", "创建成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                            string msg = _hasModStudio
+                                ? "已在桌面创建以下快捷方式：\n• 「棕色尘埃2 启动器」\n• 「启动 BD2 改图工作台」\n• 「停止 BD2 改图工作台」\n\n全部直接通过 BD2Launcher.exe 执行，安全无弹窗！"
+                                : "已在桌面创建快捷方式「棕色尘埃2 启动器」。\n以后只需双击这一个图标即可切换与启动！";
+                            MessageBox.Show(this, msg, "创建成功", MessageBoxButton.OK, MessageBoxImage.Information);
                         }
                         else
                         {
