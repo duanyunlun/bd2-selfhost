@@ -70,7 +70,9 @@ if (-not $SkipSync) {
       $env:BD2_GAME_DIR = $GameDir
       $CacheDir = Get-BD2CacheDir -GameDir $GameDir
       if ($CacheDir) { $env:BD2_CACHE_DIR = $CacheDir }
-      & $pySync $syncScript --restart-server 2>&1 | ForEach-Object { "  $_" }
+      $env:PYTHONUTF8 = '1'
+      $env:PYTHONIOENCODING = 'utf-8'
+      & $pySync -X utf8 $syncScript --restart-server 2>&1 | ForEach-Object { "  $_" }
       $syncExit = $LASTEXITCODE
       $ErrorActionPreference = $prevEA
       if ($syncExit -eq 3) {

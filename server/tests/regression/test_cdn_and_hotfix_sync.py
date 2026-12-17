@@ -1,0 +1,277 @@
+"""CDN 静态资源回退、热更同步脚本容错、cp1252 兼容性与 PS1 UTF-8 启动参数回归测试。"""
+
+import gzip
+import importlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+SERVER_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+ROOT_DIR = os.path.abspath(os.path.join(SERVER_DIR, ".."))
+if SERVER_DIR not in sys.path:
+    sys.path.insert(0, SERVER_DIR)
+
+SYNC_TOOLS_DIR = os.path.join(SERVER_DIR, "tools")
+if SYNC_TOOLS_DIR not in sys.path:
+    sys.path.insert(0, SYNC_TOOLS_DIR)
+
+import app as app_mod  # noqa: E402
+import sync_official_hotfix as soh  # noqa: E402
+
+
+class _FakeConfig:
+    def __init__(self, cdn_root: str, gd_root: str, mirror_ver: str = "20261202213817", version: str = "20261202213817"):
+        self.cdn_root = cdn_root
+        self.gd_root = gd_root
+        self.mirror_ver = mirror_ver
+        self.version = version
+
+    def abs_path(self, key: str) -> str:
+        if key == "cdn.root_dir":
+            return self.cdn_root
+        if key == "cdn.gamedata_root_dir":
+            return self.gd_root
+        return self.cdn_root
+
+    def get(self, key: str, default=None):
+        if key == "cdn.mirror_version":
+            return self.mirror_ver
+        if key == "cdn.version":
+            return self.version
+        return default
+
+
+class TestCdnAndHotfixSync(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="bd2-cdn-sync-test-")
+        self.tmp = self._tmp.name
+
+    def tearDown(self):
+        app_mod.Handler._bundle_cache_index_sig = None
+        app_mod.Handler._bundle_cache_index_map = {}
+        self._tmp.cleanup()
+
+    def test_sync_check_under_cp1252_does_not_crash(self):
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "cp1252"
+        env.pop("PYTHONUTF8", None)
+        res = subprocess.run(
+            [sys.executable, os.path.join(SYNC_TOOLS_DIR, "sync_official_hotfix.py"), "--check"],
+            capture_output=True,
+            env=env,
+            timeout=30,
+        )
+        stderr_txt = res.stderr.decode("utf-8", errors="replace")
+        self.assertEqual(res.returncode, 0, f"cp1252 --check 失败: rc={res.returncode}, stderr={stderr_txt}")
+        self.assertNotIn("UnicodeEncodeError", stderr_txt)
+
+    def test_cdn_static_fallbacks_and_traversal_guard(self):
+        fake_repo = os.path.join(self.tmp, "repo")
+        cdn_root = os.path.join(self.tmp, "empty_cdn")
+        gd_root = os.path.join(self.tmp, "empty_gd")
+        os.makedirs(cdn_root, exist_ok=True)
+        os.makedirs(gd_root, exist_ok=True)
+
+        addr_dir = os.path.join(fake_repo, "client", "state", "private", "com.unity.addressables")
+        os.makedirs(addr_dir, exist_ok=True)
+        with open(os.path.join(addr_dir, "catalog_alpha.hash"), "wb") as f:
+            f.write(b"bfb40e46696d1d0668e31d26d1c2a070")
+        with open(os.path.join(addr_dir, "catalog_alpha.json"), "wb") as f:
+            f.write(b'{"m_LocatorId":"mock"}')
+        file_json_payload = {
+            "version": "20261202213558",
+            "bundles": [
+                {
+                    "bundleName": "abc123bundle",
+                    "hash": "deadbeef1234",
+                    "readableName": "common/ui/test_bundle",
+                    "size": 9,
+                }
+            ],
+        }
+        with open(os.path.join(addr_dir, "file.json"), "wb") as f:
+            f.write(gzip.compress(json.dumps(file_json_payload).encode("utf-8")))
+
+        cache_root = os.path.join(fake_repo, "client", "state", "private", "BundleCache")
+        bundle_data = os.path.join(cache_root, "abc123bundle", "deadbeef1234", "__data")
+        os.makedirs(os.path.dirname(bundle_data), exist_ok=True)
+        with open(bundle_data, "wb") as f:
+            f.write(b"UNITYFS99")
+
+        secret_file = os.path.join(self.tmp, "secret.txt")
+        with open(secret_file, "wb") as f:
+            f.write(b"TOP_SECRET")
+
+        fake_home = os.path.join(self.tmp, "fake_home")
+        os.makedirs(fake_home, exist_ok=True)
+        fake_cfg = _FakeConfig(cdn_root, gd_root)
+
+        with mock.patch.object(app_mod, "config", fake_cfg), \
+             mock.patch.object(app_mod, "_REPO_ROOT", fake_repo), \
+             mock.patch.dict(os.environ, {"USERPROFILE": fake_home, "BD2_GAME_DIR": "", "BD2_CACHE_DIR": ""}, clear=False):
+            app_mod.Handler._bundle_cache_index_sig = None
+            app_mod.Handler._bundle_cache_index_map = {}
+
+            # 1) 空 CDN 目录下，HD 与 SD 均能回退到本地 Addressables 元数据与默认 catalog_sound.json
+            for res in ("HD", "SD"):
+                p_hash, b_hash, _ = app_mod.Handler._resolve_cdn_static(f"ServerData/StandaloneWindows64/{res}/20261202213817/catalog_alpha.hash")
+                self.assertTrue(p_hash and p_hash.endswith("catalog_alpha.hash"))
+                self.assertIsNone(b_hash)
+
+                p_cat, _, _ = app_mod.Handler._resolve_cdn_static(f"ServerData/StandaloneWindows64/{res}/20261202213817/catalog_alpha.json")
+                self.assertTrue(p_cat and p_cat.endswith("catalog_alpha.json"))
+
+                p_fh, _, _ = app_mod.Handler._resolve_cdn_static(f"ServerData/StandaloneWindows64/{res}/20261202213817/catalog_alpha_file_hash.json")
+                self.assertTrue(p_fh and p_fh.endswith("file.json"))
+
+                p_snd, b_snd, tag_snd = app_mod.Handler._resolve_cdn_static(f"ServerData/StandaloneWindows64/{res}/20261202213817/catalog_sound.json")
+                self.assertIsNone(p_snd)
+                self.assertIsNotNone(b_snd)
+                self.assertEqual(tag_snd, "fallback=default_sound")
+                self.assertIn("entries", json.loads(b_snd.decode("utf-8")))
+
+            # 2) Bundle 请求可按 file.json 映射回退到本地 BundleCache __data
+            p_b, _, tag_b = app_mod.Handler._resolve_cdn_static("ServerData/StandaloneWindows64/SD/20261202213817/common/ui/test_bundle.bundle")
+            self.assertEqual(os.path.realpath(p_b), os.path.realpath(bundle_data))
+            self.assertEqual(tag_b, "fallback=cache")
+
+            # 3) HD 有目录而 SD 无目录时，SD 请求回退到 HD
+            hd_custom = os.path.join(cdn_root, "StandaloneWindows64", "HD", "20261202213817", "only_hd.bundle")
+            os.makedirs(os.path.dirname(hd_custom), exist_ok=True)
+            with open(hd_custom, "wb") as f:
+                f.write(b"HD-DATA")
+            p_sd_fb, _, _ = app_mod.Handler._resolve_cdn_static("ServerData/StandaloneWindows64/SD/20261202213817/only_hd.bundle")
+            self.assertEqual(os.path.realpath(p_sd_fb), os.path.realpath(hd_custom))
+
+            # 3.5) 精确版本 SD/v2 应优先于陈旧同清晰度 HD/v1
+            hd_v1 = os.path.join(cdn_root, "StandaloneWindows64", "HD", "v1", "shared_ver.bundle")
+            sd_v2 = os.path.join(cdn_root, "StandaloneWindows64", "SD", "v2", "shared_ver.bundle")
+            os.makedirs(os.path.dirname(hd_v1), exist_ok=True)
+            os.makedirs(os.path.dirname(sd_v2), exist_ok=True)
+            with open(hd_v1, "wb") as f:
+                f.write(b"OLD-HD-V1")
+            with open(sd_v2, "wb") as f:
+                f.write(b"NEW-SD-V2")
+            p_ver, _, tag_ver = app_mod.Handler._resolve_cdn_static("ServerData/StandaloneWindows64/HD/v2/shared_ver.bundle")
+            self.assertEqual(os.path.realpath(p_ver), os.path.realpath(sd_v2))
+            self.assertEqual(tag_ver, "cdn:SD/v2")
+
+            # 4) 目录穿越严禁越权读取
+            for bad in (
+                "../../secret.txt",
+                "..\\..\\secret.txt",
+                "ServerData/StandaloneWindows64/HD/20261202213817/../../../../secret.txt",
+            ):
+                p_bad, b_bad, _ = app_mod.Handler._resolve_cdn_static(bad)
+                self.assertIsNone(p_bad, f"目录穿越未拦截: {bad}")
+                self.assertIsNone(b_bad)
+
+            p_gd_bad, _ = app_mod.Handler._resolve_gamedata_static("../secret.txt")
+            self.assertIsNone(p_gd_bad)
+
+    def test_sync_addressables_isolated_without_file_json_and_preserves_version(self):
+        fake_root = os.path.join(self.tmp, "sync_ws")
+        off_state = os.path.join(fake_root, "client", "state", "official")
+        priv_state = os.path.join(fake_root, "client", "state", "private")
+        cdn_root = os.path.join(fake_root, "cdn")
+        addr_dir = os.path.join(off_state, "com.unity.addressables")
+        os.makedirs(addr_dir, exist_ok=True)
+        os.makedirs(priv_state, exist_ok=True)
+        os.makedirs(cdn_root, exist_ok=True)
+
+        with open(os.path.join(addr_dir, "catalog_alpha.hash"), "wb") as f:
+            f.write(b"11223344556677889900aabbccddeeff")
+        with open(os.path.join(addr_dir, "catalog_alpha.json"), "wb") as f:
+            f.write(b'{"mock":"catalog"}')
+        # 故意同时写入 file.json（带 20261202213558）测试首次填充保留 20261202213817；再测无 file.json 场景
+        server_cfg = {
+            "cdn": {
+                "version": "20261202213817",
+                "version_sd": "20261202213817",
+                "resolution": "HD",
+                "mirror_version": "20261202213817",
+            }
+        }
+        trace_info = {"client_version": "", "bundle_version": "", "gamedata_version": "", "session": ""}
+
+        with mock.patch.object(soh, "ROOT_DIR", fake_root), \
+             mock.patch.object(soh, "OFFICIAL_STATE", off_state), \
+             mock.patch.object(soh, "PRIVATE_STATE", priv_state), \
+             mock.patch.object(soh, "CDN_ROOT", cdn_root), \
+             mock.patch.object(soh, "GAME_DIR", os.path.join(fake_root, "game")), \
+             mock.patch.object(soh, "LL_GAME_DIR", os.path.join(fake_root, "nonexistent_ll")):
+            # 场景 A: 无 file.json 也应成功同时写出 HD 与 SD 目录及 catalog_sound.json
+            changed, info = soh._sync_addressables(server_cfg, trace_info, {}, check_only=False, force=False)
+            self.assertTrue(changed)
+            self.assertEqual(info["version"], "20261202213817")
+            for res in ("HD", "SD"):
+                out_dir = os.path.join(cdn_root, "StandaloneWindows64", res, "20261202213817")
+                self.assertTrue(os.path.isfile(os.path.join(out_dir, "catalog_alpha.hash")))
+                self.assertTrue(os.path.isfile(os.path.join(out_dir, "catalog_alpha.json")))
+                self.assertTrue(os.path.isfile(os.path.join(out_dir, "catalog_sound.json")))
+
+            # 场景 B: 此前缺少 file.json，后续同一 catalog_hash 下补齐 file.json 时仍能自动检测到并补写 catalog_alpha_file_hash.json
+            fj_path = os.path.join(addr_dir, "file.json")
+            with open(fj_path, "wb") as f:
+                f.write(json.dumps({"version": "20261202213558", "bundles": []}).encode("utf-8"))
+            changed_fj_check, _ = soh._sync_addressables(server_cfg, trace_info, {}, check_only=True, force=False)
+            self.assertTrue(changed_fj_check, "补齐 file.json 后 check_only 应检测到缺失 catalog_alpha_file_hash.json")
+            changed2, info2 = soh._sync_addressables(server_cfg, trace_info, {}, check_only=False, force=False)
+            self.assertTrue(changed2)
+            self.assertEqual(info2["version"], "20261202213817")
+            self.assertEqual(server_cfg["cdn"]["version"], "20261202213817")
+            self.assertTrue(os.path.isfile(os.path.join(cdn_root, "StandaloneWindows64", "SD", "20261202213817", "catalog_alpha_file_hash.json")))
+
+            # 场景 C: sync_gamedata=False 时不应覆盖 private/Data/t，但应正常同步 com.unity.addressables
+            off_dt = os.path.join(off_state, "Data", "t")
+            pri_dt = os.path.join(priv_state, "Data", "t")
+            os.makedirs(off_dt, exist_ok=True)
+            os.makedirs(pri_dt, exist_ok=True)
+            with open(os.path.join(off_dt, "NEW_DB"), "wb") as f:
+                f.write(b"new-db")
+            with open(os.path.join(pri_dt, "OLD_DB"), "wb") as f:
+                f.write(b"old-db")
+            cs_changed, cs_info = soh._sync_private_client_state(
+                server_cfg,
+                {"version": "20261209135352"},
+                {"version": "20261202213817", "catalog_hash": "11223344556677889900aabbccddeeff"},
+                {"client_state_gd_ver": "20261207170945"},
+                check_only=False,
+                force=False,
+                force_cache=False,
+                sync_gamedata=False,
+            )
+            self.assertTrue(cs_changed)
+            self.assertEqual(cs_info["gd_ver"], "20261207170945")
+            self.assertTrue(os.path.isfile(os.path.join(pri_dt, "OLD_DB")))
+            self.assertFalse(os.path.isfile(os.path.join(pri_dt, "NEW_DB")))
+            self.assertTrue(os.path.isfile(os.path.join(priv_state, "com.unity.addressables", "catalog_alpha.hash")))
+
+    def test_ps1_scripts_have_utf8_bom_utf8_flag_and_valid_syntax(self):
+        ps = shutil.which("powershell.exe") or shutil.which("pwsh.exe") or shutil.which("pwsh")
+        self.assertIsNotNone(ps, "未找到 PowerShell 可执行文件")
+        for rel, must_contain in (
+            (os.path.join("server", "server_ctrl.ps1"), "-X utf8"),
+            (os.path.join("client", "switch_private.ps1"), "-X utf8"),
+        ):
+            full = os.path.join(ROOT_DIR, rel)
+            with open(full, "rb") as f:
+                raw = f.read()
+            self.assertTrue(raw.startswith(b"\xef\xbb\xbf"), f"{rel} 缺少 UTF-8 BOM")
+            txt = raw[3:].decode("utf-8")
+            self.assertIn(must_contain, txt, f"{rel} 缺少 {must_contain}")
+            cmd = [
+                ps, "-NoProfile", "-Command",
+                f"$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('{full}', [ref]$null, [ref]$e); if($e -and $e.Count -gt 0){{ exit 1 }}",
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+            self.assertEqual(res.returncode, 0, f"{rel} PowerShell 语法校验失败: {res.stderr}")
+
+
+if __name__ == "__main__":
+    unittest.main()

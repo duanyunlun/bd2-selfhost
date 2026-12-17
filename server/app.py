@@ -23,7 +23,21 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+
+def _ensure_utf8_stdio() -> None:
+    """在非 UTF-8 控制台代码页（如英文 Windows cp1252）下避免中文日志抛出 UnicodeEncodeError。"""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+_ensure_utf8_stdio()
+
 HERE = os.path.dirname(os.path.abspath(__file__))
+_REPO_ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 import context  # noqa: E402
@@ -277,6 +291,163 @@ class Handler(BaseHTTPRequestHandler):
         self._handle("HEAD")
 
     # ------------------------------------------------------------ 静态资源
+    _DEFAULT_CATALOG_SOUND_BYTES = (
+        b'{\n  "catalogVersion": "20261202123633",\n'
+        b'  "buildTarget": "StandaloneWindows64",\n  "entries": {}\n}\n'
+    )
+    _bundle_cache_lock = threading.Lock()
+    _bundle_cache_index_sig: tuple[str, float] | None = None
+    _bundle_cache_index_map: dict[str, tuple[str, str]] = {}
+
+    @staticmethod
+    def _has_unsafe_rel_parts(rel: str) -> bool:
+        if not rel or rel.startswith(("/", "\\")) or "\x00" in rel or ":" in rel:
+            return True
+        norm = rel.replace("\\", "/")
+        return any(part == ".." for part in norm.split("/"))
+
+    @staticmethod
+    def _safe_join_under(base_dir: str, rel_os_path: str) -> str | None:
+        if not base_dir or not rel_os_path:
+            return None
+        try:
+            base_real = os.path.realpath(base_dir)
+            full = os.path.realpath(os.path.join(base_real, rel_os_path))
+            if os.path.commonpath([base_real, full]) != base_real:
+                return None
+        except (ValueError, OSError):
+            return None
+        return full if os.path.isfile(full) else None
+
+    @staticmethod
+    def _client_addressables_dirs() -> list[str]:
+        cands = [
+            os.path.join(_REPO_ROOT, "client", "state", "private", "com.unity.addressables"),
+            os.path.join(_REPO_ROOT, "client", "state", "official", "com.unity.addressables"),
+            os.path.join(os.path.expanduser("~"), "AppData", "LocalLow", "Gamfs", "BrownDust II", "com.unity.addressables"),
+        ]
+        out: list[str] = []
+        seen: set[str] = set()
+        for p in cands:
+            if not os.path.isdir(p):
+                continue
+            rp = os.path.realpath(p).lower()
+            if rp not in seen:
+                seen.add(rp)
+                out.append(p)
+        return out
+
+    @staticmethod
+    def _resolve_game_dir_for_fallback() -> str:
+        env_dir = (os.environ.get("BD2_GAME_DIR") or "").strip()
+        if env_dir and os.path.isdir(env_dir):
+            return env_dir
+        for rel_cfg, key in (
+            (os.path.join(_REPO_ROOT, "launcher", "config.json"), "game_dir"),
+            (os.path.join(_REPO_ROOT, "client", "manifest.json"), "game_dir"),
+        ):
+            if os.path.isfile(rel_cfg):
+                try:
+                    with open(rel_cfg, encoding="utf-8") as f:
+                        gd = str((json.load(f) or {}).get(key) or "").strip()
+                    if gd and os.path.isdir(gd):
+                        return gd
+                except Exception:
+                    pass
+        return ""
+
+    @classmethod
+    def _resolve_bundle_cache_roots(cls) -> list[str]:
+        cands: list[str] = [os.path.join(_REPO_ROOT, "client", "state", "private", "BundleCache")]
+        env_cache = (os.environ.get("BD2_CACHE_DIR") or "").strip()
+        if env_cache:
+            cands.append(env_cache)
+        cfg_path = os.path.join(_REPO_ROOT, "launcher", "config.json")
+        if os.path.isfile(cfg_path):
+            try:
+                with open(cfg_path, encoding="utf-8") as f:
+                    cd = str((json.load(f) or {}).get("cache_dir") or "").strip()
+                if cd:
+                    cands.append(cd)
+            except Exception:
+                pass
+        gd = cls._resolve_game_dir_for_fallback()
+        if gd:
+            drv = os.path.splitdrive(gd)[0]
+            if drv:
+                cands.append(os.path.join(drv + os.sep, "Gamfs_BrownDust II"))
+        cands.append(os.path.join(os.path.expanduser("~"), "AppData", "LocalLow", "Unity", "Gamfs_BrownDust II"))
+        out: list[str] = []
+        seen: set[str] = set()
+        for p in cands:
+            if not p or not os.path.isdir(p):
+                continue
+            rp = os.path.realpath(p).lower()
+            if rp not in seen:
+                seen.add(rp)
+                out.append(p)
+        return out
+
+    @classmethod
+    def _lookup_bundle_in_cache(cls, readable_name: str) -> str | None:
+        if not readable_name:
+            return None
+        idx_candidates: list[str] = []
+        for ad in cls._client_addressables_dirs():
+            fp = os.path.join(ad, "file.json")
+            if os.path.isfile(fp):
+                idx_candidates.append(fp)
+        cdn_root = config.abs_path("cdn.root_dir")
+        plat_hd = os.path.join(cdn_root, "StandaloneWindows64", "HD")
+        if os.path.isdir(plat_hd):
+            for ver_name in sorted(os.listdir(plat_hd), reverse=True):
+                cand = os.path.join(plat_hd, ver_name, "catalog_alpha_file_hash.json")
+                if os.path.isfile(cand):
+                    idx_candidates.append(cand)
+                    break
+
+        src_file = next((p for p in idx_candidates if os.path.isfile(p)), None)
+        if not src_file:
+            return None
+        try:
+            mtime = os.path.getmtime(src_file)
+        except OSError:
+            return None
+
+        with cls._bundle_cache_lock:
+            sig = (os.path.realpath(src_file), mtime)
+            if cls._bundle_cache_index_sig != sig:
+                try:
+                    with open(src_file, "rb") as f:
+                        raw = f.read()
+                    if len(raw) >= 2 and raw[:2] == b"\x1f\x8b":
+                        raw = gzip.decompress(raw)
+                    doc = json.loads(raw.decode("utf-8"))
+                    new_map: dict[str, tuple[str, str]] = {}
+                    for b in (doc.get("bundles") or []):
+                        rn = str(b.get("readableName") or "")
+                        bn = str(b.get("bundleName") or "")
+                        bh = str(b.get("hash") or "")
+                        if rn and bn and bh:
+                            new_map[rn] = (bn, bh)
+                    cls._bundle_cache_index_map = new_map
+                    cls._bundle_cache_index_sig = sig
+                except Exception:
+                    return None
+            entry = cls._bundle_cache_index_map.get(readable_name)
+
+        if not entry:
+            return None
+        bname, bhash = entry
+        if cls._has_unsafe_rel_parts(bname) or cls._has_unsafe_rel_parts(bhash):
+            return None
+        rel_data = os.path.join(bname, bhash, "__data")
+        for cache_root in cls._resolve_bundle_cache_roots():
+            hit = cls._safe_join_under(cache_root, rel_data)
+            if hit:
+                return hit
+        return None
+
     def _map_cdn_rel(self, rel: str) -> str:
         """把客户端请求的 CDN 相对路径映射到本地镜像。
 
@@ -297,48 +468,160 @@ class Handler(BaseHTTPRequestHandler):
             use = config.get("cdn.mirror_version") or ver
         return f"{plat}/{res}/{use}/{rest}"
 
+    @classmethod
+    def _resolve_cdn_static(cls, raw_rel: str) -> tuple[str | None, bytes | None, str]:
+        if cls._has_unsafe_rel_parts(raw_rel):
+            return None, None, "unsafe"
+        cdn_root = config.abs_path("cdn.root_dir")
+        direct = cls._safe_join_under(cdn_root, raw_rel.replace("/", os.sep))
+        if direct:
+            return direct, None, "direct"
+
+        m = re.match(r"^(?:ServerData/)?(StandaloneWindows64)/(HD|SD)/([^/]+)/(.+)$", raw_rel)
+        if not m:
+            return None, None, "miss"
+        plat, res, ver, rest = m.groups()
+        if cls._has_unsafe_rel_parts(rest):
+            return None, None, "unsafe"
+        rest_os = rest.replace("/", os.sep)
+        mirror_ver = str(config.get("cdn.mirror_version") or config.get("cdn.version") or "")
+        other_res = "SD" if res == "HD" else "HD"
+
+        # 1) 在 CDN_ROOT 中优先匹配精确版本 ver（同清晰度 -> 跨清晰度），再匹配 mirror_version 及其他历史版本目录
+        search_pairs: list[tuple[str, str]] = []
+        seen_pairs: set[tuple[str, str]] = set()
+
+        def _push_pair(r_c: str, v_c: str) -> None:
+            if not v_c or cls._has_unsafe_rel_parts(v_c):
+                return
+            pair = (r_c, v_c)
+            if pair not in seen_pairs:
+                seen_pairs.add(pair)
+                search_pairs.append(pair)
+
+        for v in (ver, mirror_ver):
+            for r_try in (res, other_res):
+                _push_pair(r_try, v)
+        for r_try in (res, other_res):
+            plat_res_dir = os.path.join(cdn_root, plat, r_try)
+            if os.path.isdir(plat_res_dir):
+                for vdir in sorted(os.listdir(plat_res_dir), reverse=True):
+                    if os.path.isdir(os.path.join(plat_res_dir, vdir)):
+                        _push_pair(r_try, vdir)
+        for r_try, v in search_pairs:
+            hit = cls._safe_join_under(cdn_root, os.path.join(plat, r_try, v, rest_os))
+            if hit:
+                tag = f"cdn:{r_try}/{v}" if (r_try != res or v != ver) else ""
+                return hit, None, tag
+
+        # 2) 当 CDN_ROOT 尚未填充时（例如全新绿色版或纯英文系统首启），回退到本地 Addressables / StreamingAssets
+        if "/" not in rest:
+            addr_dirs = cls._client_addressables_dirs()
+            if rest == "catalog_alpha.hash":
+                for ad in addr_dirs:
+                    hit = cls._safe_join_under(ad, "catalog_alpha.hash")
+                    if hit:
+                        return hit, None, "fallback=addr"
+            elif rest == "catalog_alpha.json":
+                for ad in addr_dirs:
+                    hit = cls._safe_join_under(ad, "catalog_alpha.json")
+                    if hit:
+                        return hit, None, "fallback=addr"
+                gd = cls._resolve_game_dir_for_fallback()
+                if gd:
+                    hit = cls._safe_join_under(gd, os.path.join("BrownDust II_Data", "StreamingAssets", "aa", "catalog.json"))
+                    if hit:
+                        return hit, None, "fallback=streamingassets"
+            elif rest == "catalog_alpha_file_hash.json":
+                for ad in addr_dirs:
+                    hit = cls._safe_join_under(ad, "file.json")
+                    if hit:
+                        return hit, None, "fallback=addr"
+            elif rest == "catalog_sound.json":
+                for mode in ("private", "official"):
+                    sd_dir = os.path.join(_REPO_ROOT, "client", "state", mode, "SoundData")
+                    if os.path.isdir(sd_dir):
+                        for fn in ("catalog_sound.json", "catalog_sound_hd.json", "catalog_sound_sd.json"):
+                            hit = cls._safe_join_under(sd_dir, fn)
+                            if hit:
+                                return hit, None, "fallback=sounddata"
+                return None, cls._DEFAULT_CATALOG_SOUND_BYTES, "fallback=default_sound"
+
+        # 3) Bundle 请求按 file.json 映射回退到本地 BundleCache __data
+        if rest.endswith(".bundle"):
+            hit = cls._lookup_bundle_in_cache(rest[: -len(".bundle")])
+            if hit:
+                return hit, None, "fallback=cache"
+
+        return None, None, "miss"
+
+    @classmethod
+    def _resolve_gamedata_static(cls, raw_rel: str) -> tuple[str | None, str]:
+        if cls._has_unsafe_rel_parts(raw_rel):
+            return None, "unsafe"
+        gd_root = config.abs_path("cdn.gamedata_root_dir")
+        direct = cls._safe_join_under(gd_root, raw_rel.replace("/", os.sep))
+        if direct:
+            return direct, ""
+        m = re.match(r"^([^/]+)/release/(common-dbdata\.(?:bin|info))$", raw_rel)
+        if m and os.path.isdir(gd_root):
+            _, fname = m.groups()
+            for vdir in sorted(os.listdir(gd_root), reverse=True):
+                hit = cls._safe_join_under(gd_root, os.path.join(vdir, "release", fname))
+                if hit:
+                    return hit, f"fallback=gd/{vdir}"
+        return None, "miss"
+
     def _serve_static(self, path: str) -> None:
         import time as _t
         _t0 = _t.time()
+
         def _log(status, extra=""):
             log_dir = config.abs_path("logging.dir")
             _append_rotating_log(
                 os.path.join(log_dir, "cdn.log"),
                 f"{_t.strftime('%H:%M:%S')} {status} {path} {extra} {(_t.time()-_t0)*1000:.0f}ms\n",
             )
+
+        inline_bytes: bytes | None = None
+        full: str | None = None
+        tag = ""
+        is_json = False
+
         if path.startswith("/ServerData/"):
-            # 客户端 CDN URL = https://dl.bd2.pmang.cloud/ServerData/...
-            root = config.abs_path("cdn.root_dir")
-            rel = self._map_cdn_rel(path.lstrip("/"))
+            raw_rel = path.lstrip("/")
+            full, inline_bytes, tag = self._resolve_cdn_static(raw_rel)
+            is_json = raw_rel.lower().endswith(".json")
         elif path.startswith("/cdn/"):
-            root = config.abs_path("cdn.root_dir")
-            rel = self._map_cdn_rel(path[len("/cdn/"):])
+            raw_rel = path[len("/cdn/"):]
+            full, inline_bytes, tag = self._resolve_cdn_static(raw_rel)
+            is_json = raw_rel.lower().endswith(".json")
         elif path.startswith("/GameData/"):
-            # 客户端 dbdata URL = {GameDataInfo}/{GameDataVersion}/release/common-dbdata.*
-            root = config.abs_path("cdn.gamedata_root_dir")
-            rel = path[len("/GameData/"):]
+            raw_rel = path[len("/GameData/"):]
+            full, tag = self._resolve_gamedata_static(raw_rel)
+            is_json = raw_rel.lower().endswith(".json")
         else:
-            root = config.abs_path("cdn.gamedata_root_dir")
-            rel = path[len("/gamedata/"):]
-        rel = rel.replace("/", os.sep)
-        root_real = os.path.realpath(root)
-        full = os.path.realpath(os.path.join(root_real, rel))
-        try:
-            in_root = os.path.commonpath([root_real, full]) == root_real
-        except ValueError:
-            in_root = False
-        if not in_root or not os.path.isfile(full):
+            raw_rel = path[len("/gamedata/"):]
+            full, tag = self._resolve_gamedata_static(raw_rel)
+            is_json = raw_rel.lower().endswith(".json")
+
+        if full is None and inline_bytes is None:
             print(f"[GET]  {path}  (404)")
-            _log(404, full[-80:])
+            _log(404, tag)
             return self._send(Response(b"not found", {"Content-Type": "text/plain"}, 404))
 
-        with open(full, "rb") as f:
-            data = f.read()
-        is_json = full.lower().endswith(".json")
+        if inline_bytes is not None:
+            data = inline_bytes
+        else:
+            with open(full, "rb") as f:
+                data = f.read()
+            if full.lower().endswith(".json"):
+                is_json = True
         if is_json and len(data) >= 2 and data[:2] == b"\x1f\x8b":
             data = gzip.decompress(data)
         size = len(data)
-        _log(200, f"{size}B")
+        _log(200, f"{size}B" + (f" {tag}" if tag else ""))
+        head_only = (self.command == "HEAD")
         rng = self.headers.get("Range")
         if rng:
             try:
@@ -355,7 +638,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Length", str(len(chunk)))
                 self.end_headers()
-                return self.wfile.write(chunk)
+                if not head_only:
+                    self.wfile.write(chunk)
+                return
             except Exception:
                 pass
         self.send_response(200)
@@ -364,7 +649,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(size))
         self.end_headers()
-        self.wfile.write(data)
+        if not head_only:
+            self.wfile.write(data)
 
 
 def _log_save_slots() -> None:

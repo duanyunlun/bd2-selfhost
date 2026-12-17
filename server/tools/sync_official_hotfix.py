@@ -35,6 +35,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import struct
 import subprocess
@@ -42,6 +43,19 @@ import sys
 import tempfile
 import time
 import zipfile
+
+
+def _ensure_utf8_stdio() -> None:
+    """确保非 UTF-8 控制台代码页（如英文 Windows cp1252）下中文输出不抛出 UnicodeEncodeError。"""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+_ensure_utf8_stdio()
 
 try:
     import winreg
@@ -151,6 +165,11 @@ SERVER_CTRL_PS1 = os.path.join(SERVER_DIR, "server_ctrl.ps1")
 
 EXIT_DLL_MISMATCH = 3
 
+_DEFAULT_CATALOG_SOUND_BYTES = (
+    b'{\n  "catalogVersion": "20261202123633",\n'
+    b'  "buildTarget": "StandaloneWindows64",\n  "entries": {}\n}\n'
+)
+
 _DB_PASSPHRASE = b"spdhdnlwmrpavmtm"
 _DB_SALT_IV = b"SQLite format 3\x00"
 _DB_KDF_ITER = 2010
@@ -183,8 +202,12 @@ def _atomic_write_text(path: str, text: str) -> None:
 def _read_json(path: str, default):
     if not os.path.isfile(path):
         return default
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
+    with open(path, "rb") as f:
+        raw = f.read()
+    if len(raw) >= 2 and raw[:2] == b"\x1f\x8b":
+        import gzip as _gzip
+        raw = _gzip.decompress(raw)
+    return json.loads(raw.decode("utf-8"))
 
 
 def _write_json(path: str, obj) -> None:
@@ -583,8 +606,7 @@ def _sync_gamedata(
     sha1_map = _build_sha1_to_dbname(proto_msgs, set(cur_files))
     missing_plain = [
         fn for fn in cur_files
-        if not os.path.isfile(os.path.join(ANALYSIS_DB_DIR, f"{sha1_map.get(fn.upper(), fn)}.db"))
-        or not os.path.isdir(os.path.join(ANALYSIS_EXPORT_DIR, sha1_map.get(fn.upper(), fn)))
+        if not os.path.isdir(os.path.join(ANALYSIS_EXPORT_DIR, sha1_map.get(fn.upper(), fn)))
     ]
 
     if force:
@@ -634,6 +656,73 @@ def _sync_gamedata(
     return True, {"hashes": cur_hashes, "version": target_ver, "changed_dbs": len(todo_files)}
 
 
+def _read_official_playerprefs_bundle_info() -> tuple[str, str]:
+    """从官服 PlayerPrefs（official/playerprefs.reg 或活跃状态 HKCU）读取 bundle_catalog_version (HD/ver 或 SD/ver)。"""
+    raw_val = ""
+    if winreg is not None and not _is_private_mode_active():
+        try:
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNITY_PREFS_REG_PATH, 0, winreg.KEY_READ)
+            try:
+                cur_val, _ = winreg.QueryValueEx(key, "bundle_catalog_version_h3949374808")
+                if isinstance(cur_val, (bytes, bytearray)):
+                    raw_val = bytes(cur_val).split(b"\x00", 1)[0].decode("ascii", errors="ignore").strip()
+            finally:
+                winreg.CloseKey(key)
+        except OSError:
+            raw_val = ""
+
+    if not raw_val:
+        off_reg = os.path.join(ROOT_DIR, "client", "profiles", "official", "playerprefs.reg")
+        if os.path.isfile(off_reg):
+            try:
+                with open(off_reg, "r", encoding="utf-16", errors="ignore") as f:
+                    text = f.read()
+                m = re.search(
+                    r'^"bundle_catalog_version_h3949374808"=hex:([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)',
+                    text,
+                    re.MULTILINE,
+                )
+                if m:
+                    cleaned = re.sub(r"[\\\s]+", "", m.group(1))
+                    data = bytes(int(tok, 16) for tok in cleaned.split(",") if tok)
+                    raw_val = data.split(b"\x00", 1)[0].decode("ascii", errors="ignore").strip()
+            except Exception:
+                raw_val = ""
+
+    if "/" in raw_val:
+        res_part, ver_part = raw_val.split("/", 1)
+        res_up = res_part.strip().upper()
+        ver_clean = ver_part.strip()
+        if res_up in ("HD", "SD") and ver_clean:
+            return res_up, ver_clean
+    return "", ""
+
+
+def _link_or_copy(src: str, dst: str) -> None:
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.exists(dst):
+        os.remove(dst)
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copyfile(src, dst)
+
+
+def _ensure_catalog_sound_file(target_dir: str) -> str:
+    sound_dst = os.path.join(target_dir, "catalog_sound.json")
+    if os.path.isfile(sound_dst):
+        return sound_dst
+    for mode in ("official", "private"):
+        sd_dir = os.path.join(ROOT_DIR, "client", "state", mode, "SoundData")
+        for fn in ("catalog_sound.json", "catalog_sound_hd.json", "catalog_sound_sd.json"):
+            cand = os.path.join(sd_dir, fn)
+            if os.path.isfile(cand):
+                shutil.copyfile(cand, sound_dst)
+                return sound_dst
+    _atomic_write_bytes(sound_dst, _DEFAULT_CATALOG_SOUND_BYTES)
+    return sound_dst
+
+
 def _sync_addressables(
     server_cfg: dict,
     trace_info: dict[str, str],
@@ -646,26 +735,50 @@ def _sync_addressables(
     hash_path = os.path.join(addr_dir, "catalog_alpha.hash")
     cat_path = os.path.join(addr_dir, "catalog_alpha.json")
     fj_path = os.path.join(addr_dir, "file.json")
-    if not (os.path.isfile(hash_path) and os.path.isfile(fj_path)):
+    if not os.path.isfile(hash_path):
         return False, {"catalog_hash": prev_state.get("catalog_hash") or "", "version": server_cfg["cdn"]["version"]}
 
-    off_cat_hash = open(hash_path, encoding="utf-8").read().strip()
+    with open(hash_path, encoding="utf-8") as f:
+        off_cat_hash = f.read().strip()
     cur_ver = str(server_cfg.get("cdn", {}).get("version") or "")
-    cdn_ver_dir = os.path.join(CDN_ROOT, "StandaloneWindows64", "HD", cur_ver)
-    cdn_hash_path = os.path.join(cdn_ver_dir, "catalog_alpha.hash")
-    cdn_cat_hash = open(cdn_hash_path, encoding="utf-8").read().strip() if os.path.isfile(cdn_hash_path) else ""
+    pref_res, pref_ver = _read_official_playerprefs_bundle_info()
+    res = pref_res if pref_res in ("HD", "SD") else str(server_cfg.get("cdn", {}).get("resolution") or "HD").upper()
+    if res not in ("HD", "SD"):
+        res = "HD"
+    other_res = "SD" if res == "HD" else "HD"
 
-    fj = _read_json(fj_path, {})
-    target_ver = trace_info.get("bundle_version") or ""
+    cdn_ver_dir = os.path.join(CDN_ROOT, "StandaloneWindows64", res, cur_ver)
+    cdn_hash_path = os.path.join(cdn_ver_dir, "catalog_alpha.hash")
+    cdn_cat_hash = ""
+    if os.path.isfile(cdn_hash_path):
+        with open(cdn_hash_path, encoding="utf-8") as f:
+            cdn_cat_hash = f.read().strip()
+
+    fj = _read_json(fj_path, {}) if os.path.isfile(fj_path) else {}
+    target_ver = trace_info.get("bundle_version") or pref_ver or ""
     if not target_ver:
-        if off_cat_hash != cdn_cat_hash:
+        if not cdn_cat_hash and cur_ver:
+            # 首次初始化 CDN 时保留 server.json 原有 BundleVersion（避免误被 file.json 的 build version 覆盖）
+            target_ver = cur_ver
+        elif off_cat_hash != cdn_cat_hash:
             target_ver = str(fj.get("version") or "") or time.strftime(
                 "%Y%m%d%H%M%S", time.localtime(os.path.getmtime(hash_path))
             )
         else:
             target_ver = cur_ver
 
-    need_sync = force or (off_cat_hash != cdn_cat_hash) or (target_ver != cur_ver)
+    target_dir = os.path.join(CDN_ROOT, "StandaloneWindows64", res, target_ver)
+    sibling_dir = os.path.join(CDN_ROOT, "StandaloneWindows64", other_res, target_ver)
+    req_meta = ["catalog_alpha.hash", "catalog_alpha.json", "catalog_sound.json"]
+    if os.path.isfile(fj_path):
+        req_meta.append("catalog_alpha_file_hash.json")
+    meta_missing = any(
+        not os.path.isfile(os.path.join(d, fname))
+        for d in (target_dir, sibling_dir)
+        for fname in req_meta
+    )
+
+    need_sync = force or (off_cat_hash != cdn_cat_hash) or (target_ver != cur_ver) or meta_missing
     if not need_sync:
         return False, {"catalog_hash": off_cat_hash, "version": cur_ver}
 
@@ -674,8 +787,8 @@ def _sync_addressables(
     if check_only:
         return True, {"catalog_hash": off_cat_hash, "version": target_ver}
 
-    target_dir = os.path.join(CDN_ROOT, "StandaloneWindows64", "HD", target_ver)
     os.makedirs(target_dir, exist_ok=True)
+    os.makedirs(sibling_dir, exist_ok=True)
 
     prev_hashes_by_name: dict[str, str] = {}
     prev_fj_path = os.path.join(cdn_ver_dir, "catalog_alpha_file_hash.json")
@@ -708,29 +821,34 @@ def _sync_addressables(
         if src is None:
             missing += 1
             continue
-        if os.path.exists(dst):
-            os.remove(dst)
-        try:
-            os.link(src, dst)
-        except OSError:
-            shutil.copyfile(src, dst)
+        _link_or_copy(src, dst)
         if is_reused:
             reused += 1
         else:
             linked += 1
 
+    # catalog_alpha.json 若在 Addressables 目录缺失，回退到客户端 StreamingAssets\aa\catalog.json
+    cat_src = cat_path if os.path.isfile(cat_path) else os.path.join(
+        GAME_DIR, "BrownDust II_Data", "StreamingAssets", "aa", "catalog.json"
+    )
     for src, name in (
-        (cat_path, "catalog_alpha.json"),
+        (cat_src, "catalog_alpha.json"),
         (hash_path, "catalog_alpha.hash"),
         (fj_path, "catalog_alpha_file_hash.json"),
     ):
-        if os.path.isfile(src):
+        if src and os.path.isfile(src):
             shutil.copyfile(src, os.path.join(target_dir, name))
+
+    sound_src = _ensure_catalog_sound_file(target_dir)
+    for name in ("catalog_alpha.json", "catalog_alpha.hash", "catalog_alpha_file_hash.json", "catalog_sound.json"):
+        primary_f = sound_src if name == "catalog_sound.json" else os.path.join(target_dir, name)
+        if os.path.isfile(primary_f):
+            _link_or_copy(primary_f, os.path.join(sibling_dir, name))
 
     server_cfg.setdefault("cdn", {})["version"] = target_ver
     server_cfg["cdn"]["version_sd"] = target_ver
     server_cfg["cdn"]["mirror_version"] = target_ver
-    print(f"[BundleCDN] 同步完成: 新增硬链={linked}, 沿用旧版={reused}, 未下载跳过={missing} -> {target_dir}")
+    print(f"[BundleCDN] 同步完成: 新增硬链={linked}, 沿用旧版={reused}, 未下载跳过={missing} -> {target_dir} (+ {other_res})")
     return True, {"catalog_hash": off_cat_hash, "version": target_ver}
 
 
@@ -1019,19 +1137,24 @@ def _sync_private_client_state(
     check_only: bool,
     force: bool,
     force_cache: bool,
+    sync_gamedata: bool = True,
 ) -> tuple[bool, dict]:
     """同步客户端本地配置表(Data/t)、Addressables目录与自建服 PlayerPrefs 版本键，彻底免检查免弹窗。"""
     res = str(server_cfg.get("cdn", {}).get("resolution") or "HD").upper()
     bver = str(cdn_info.get("version") or server_cfg.get("cdn", {}).get("version") or "")
-    gver = str(gd_info.get("version") or server_cfg.get("cdn", {}).get("gamedata_version") or "")
+    gver = (
+        str(gd_info.get("version") or server_cfg.get("cdn", {}).get("gamedata_version") or "")
+        if sync_gamedata
+        else str(prev_state.get("client_state_gd_ver") or server_cfg.get("cdn", {}).get("gamedata_version") or "")
+    )
     cat_hash = str(cdn_info.get("catalog_hash") or "")
     info = {"gd_ver": gver, "bundle_ver": bver, "catalog_hash": cat_hash}
 
     same_stamp = (
         not force
         and not force_cache
-        and bool(gver and bver and cat_hash)
-        and prev_state.get("client_state_gd_ver") == gver
+        and bool(bver and cat_hash)
+        and (not sync_gamedata or (bool(gver) and prev_state.get("client_state_gd_ver") == gver))
         and prev_state.get("client_state_bundle_ver") == bver
         and prev_state.get("client_state_catalog_hash") == cat_hash
     )
@@ -1039,13 +1162,14 @@ def _sync_private_client_state(
     dt_changed, dt_cnt = (False, 0)
     ad_changed, ad_cnt = (False, 0)
     if not same_stamp:
-        dt_changed, dt_cnt = _sync_flat_dir(
-            os.path.join(OFFICIAL_STATE, "Data", "t"),
-            os.path.join(PRIVATE_STATE, "Data", "t"),
-            clean_extra=True,
-            check_only=check_only,
-            force=force,
-        )
+        if sync_gamedata:
+            dt_changed, dt_cnt = _sync_flat_dir(
+                os.path.join(OFFICIAL_STATE, "Data", "t"),
+                os.path.join(PRIVATE_STATE, "Data", "t"),
+                clean_extra=True,
+                check_only=check_only,
+                force=force,
+            )
         ad_changed, ad_cnt = _sync_flat_dir(
             os.path.join(OFFICIAL_STATE, "com.unity.addressables"),
             os.path.join(PRIVATE_STATE, "com.unity.addressables"),
@@ -1058,7 +1182,7 @@ def _sync_private_client_state(
     if bver:
         reg_updates["bundle_catalog_version_h3949374808"] = f"{res}/{bver}\0".encode("ascii")
         reg_updates["bundle_version_h2128257140"] = f"{res}/{bver}|{res}/{bver}\0".encode("ascii")
-    if gver:
+    if sync_gamedata and gver:
         reg_updates["game_data_version_h4282896641"] = f"{gver}\0".encode("ascii")
 
     reg_file_changed = _patch_playerprefs_reg_file(PRIVATE_PROFILE_REG, reg_updates, check_only=check_only) if reg_updates else False
@@ -1076,19 +1200,21 @@ def _sync_private_client_state(
 def _restart_server_if_running() -> None:
     if not os.path.isfile(SERVER_CTRL_PS1):
         return
+    try:
+        with socket.create_connection(("127.0.0.1", 443), timeout=1.0):
+            pass
+    except OSError:
+        print("[Sync] 服务端当前未运行，无需重启")
+        return
     ps_exe = shutil.which("pwsh") or shutil.which("powershell") or "powershell"
     try:
-        r = subprocess.run(
-            [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", SERVER_CTRL_PS1, "-Action", "status"],
-            capture_output=True, text=True, timeout=15,
-        )
-        if "端口 443 -> PID=" not in (r.stdout or ""):
-            print("[Sync] 服务端当前未运行，无需重启")
-            return
         print("[Sync] 检测到自建服务端正在运行，正在重启以加载新配置/数据表...")
         subprocess.run(
             [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", SERVER_CTRL_PS1, "-Action", "restart"],
-            check=True, timeout=45,
+            check=True,
+            timeout=45,
+            encoding="utf-8",
+            errors="replace",
         )
     except Exception as e:
         print(f"[Sync] 重启服务端告警: {e}")
@@ -1119,32 +1245,79 @@ def main() -> int:
         return EXIT_DLL_MISMATCH
 
     prev_state = _read_json(SYNC_STATE_PATH, {})
-    gd_changed, gd_info = _sync_gamedata(
-        server_cfg, trace_info, prev_state, check_only=args.check, force=args.force
+    stage_errors: list[str] = []
+
+    gd_failed = False
+    gd_changed, gd_info = (
+        False,
+        {"hashes": prev_state.get("db_hashes") or {}, "version": str(server_cfg.get("cdn", {}).get("gamedata_version") or "")},
     )
-    cdn_changed, cdn_info = _sync_addressables(
-        server_cfg, trace_info, prev_state, check_only=args.check, force=args.force
+    try:
+        gd_changed, gd_info = _sync_gamedata(
+            server_cfg, trace_info, prev_state, check_only=args.check, force=args.force
+        )
+    except Exception as e:
+        gd_failed = True
+        stage_errors.append(f"GameData: {e}")
+        print(f"[GameData] [!] 同步失败（不阻塞后续资源目录同步）: {e}")
+
+    cdn_changed, cdn_info = (
+        False,
+        {"catalog_hash": prev_state.get("catalog_hash") or "", "version": str(server_cfg.get("cdn", {}).get("version") or "")},
     )
-    bc_changed, bc_info = _sync_private_bundle_cache(
-        cdn_info,
-        prev_state,
-        check_only=args.check,
-        force=args.force,
-        force_cache=args.sync_cache,
+    try:
+        cdn_changed, cdn_info = _sync_addressables(
+            server_cfg, trace_info, prev_state, check_only=args.check, force=args.force
+        )
+    except Exception as e:
+        stage_errors.append(f"BundleCDN: {e}")
+        print(f"[BundleCDN] [!] 同步失败: {e}")
+
+    bc_changed, bc_info = (False, {"catalog_hash": prev_state.get("bundle_cache_catalog_hash") or ""})
+    try:
+        bc_changed, bc_info = _sync_private_bundle_cache(
+            cdn_info,
+            prev_state,
+            check_only=args.check,
+            force=args.force,
+            force_cache=args.sync_cache,
+        )
+    except Exception as e:
+        stage_errors.append(f"BundleCache: {e}")
+        print(f"[BundleCache] [!] 同步失败: {e}")
+
+    sd_changed, sd_count = (False, int(prev_state.get("sound_synced_files") or 0))
+    try:
+        sd_changed, sd_count = _sync_sounddata(check_only=args.check, force=args.force)
+    except Exception as e:
+        stage_errors.append(f"SoundData: {e}")
+        print(f"[SoundData] [!] 同步失败: {e}")
+
+    cs_changed, cs_info = (
+        False,
+        {
+            "gd_ver": prev_state.get("client_state_gd_ver") or "",
+            "bundle_ver": prev_state.get("client_state_bundle_ver") or "",
+            "catalog_hash": prev_state.get("client_state_catalog_hash") or "",
+        },
     )
-    sd_changed, sd_count = _sync_sounddata(check_only=args.check, force=args.force)
-    cs_changed, cs_info = _sync_private_client_state(
-        server_cfg,
-        gd_info,
-        cdn_info,
-        prev_state,
-        check_only=args.check,
-        force=args.force,
-        force_cache=args.sync_cache,
-    )
+    try:
+        cs_changed, cs_info = _sync_private_client_state(
+            server_cfg,
+            gd_info,
+            cdn_info,
+            prev_state,
+            check_only=args.check,
+            force=args.force,
+            force_cache=args.sync_cache,
+            sync_gamedata=(not gd_failed),
+        )
+    except Exception as e:
+        stage_errors.append(f"ClientState: {e}")
+        print(f"[ClientState] [!] 同步失败: {e}")
 
     any_changed = gd_changed or cdn_changed or sd_changed or bc_changed or cs_changed
-    if not any_changed:
+    if not any_changed and not stage_errors:
         if not args.quiet:
             print(
                 f"[Sync] 官服热更已是最新，无需同步 "
@@ -1153,35 +1326,37 @@ def main() -> int:
         return 0
 
     if args.check:
-        print("[Sync] --check 模式：发现可用热更（未修改本地文件）")
-        return 0
+        if any_changed:
+            print("[Sync] --check 模式：发现可用热更（未修改本地文件）")
+        return 1 if stage_errors else 0
 
     if gd_changed or cdn_changed:
         _write_json(SERVER_JSON, server_cfg)
 
-    new_state = {
-        "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "client_version": cfg_client_ver,
-        "gamedata_version": gd_info["version"],
-        "bundle_version": cdn_info["version"],
-        "catalog_hash": cdn_info["catalog_hash"],
-        "bundle_cache_catalog_hash": bc_info["catalog_hash"],
-        "client_state_gd_ver": cs_info["gd_ver"],
-        "client_state_bundle_ver": cs_info["bundle_ver"],
-        "client_state_catalog_hash": cs_info["catalog_hash"],
-        "trace_session": trace_info.get("session") or "",
-        "db_hashes": gd_info["hashes"],
-        "sound_synced_files": sd_count,
-    }
-    _write_json(SYNC_STATE_PATH, new_state)
-    print(
-        f"[Sync] 同步完成: gamedata={gd_info['version']}, "
-        f"bundle={cdn_info['version']}, sound_files={sd_count}"
-    )
+    if any_changed:
+        new_state = {
+            "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "client_version": cfg_client_ver,
+            "gamedata_version": gd_info["version"],
+            "bundle_version": cdn_info["version"],
+            "catalog_hash": cdn_info["catalog_hash"],
+            "bundle_cache_catalog_hash": bc_info["catalog_hash"],
+            "client_state_gd_ver": cs_info["gd_ver"],
+            "client_state_bundle_ver": cs_info["bundle_ver"],
+            "client_state_catalog_hash": cs_info["catalog_hash"],
+            "trace_session": trace_info.get("session") or "",
+            "db_hashes": gd_info["hashes"],
+            "sound_synced_files": sd_count,
+        }
+        _write_json(SYNC_STATE_PATH, new_state)
+        print(
+            f"[Sync] 同步完成: gamedata={gd_info['version']}, "
+            f"bundle={cdn_info['version']}, sound_files={sd_count}"
+        )
 
     if args.restart_server and (gd_changed or cdn_changed):
         _restart_server_if_running()
-    return 0
+    return 1 if stage_errors else 0
 
 
 if __name__ == "__main__":

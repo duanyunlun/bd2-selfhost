@@ -190,7 +190,7 @@ function Start-Bd2Server {
   New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
   $py = Get-PythonPath
   $appPy = Join-Path $ServerDir 'app.py'
-  $cmdLine = "cmd.exe /c `"`"$py`" -u `"$appPy`" --tls --port 443 > `"$StdOut`" 2> `"$StdErr`"`""
+  $cmdLine = "cmd.exe /c `"`"$py`" -X utf8 -u `"$appPy`" --tls --port 443 > `"$StdOut`" 2> `"$StdErr`"`""
 
   $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
   $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
