@@ -46,6 +46,8 @@ def battle_enter(account_id: int, req_data: dict) -> dict:
         obj["BattleDeck"] = deck_id
     obj.setdefault("EngineType", 1)
     obj.setdefault("EventScheduleInfo", {})
+    from . import singleplayer_qol
+    obj["BuffStatInfo"] = singleplayer_qol.pictorial_buff_stats(account_id)
     saved_deck = int(deck_id or obj.get("BattleDeck") or 1)
     with UnitOfWork(account_id):
         mail_mission_repo.save_battle(account_id, ACTIVE_BATTLE_SLOT, 1, {

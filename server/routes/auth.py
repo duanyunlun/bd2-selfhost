@@ -179,6 +179,7 @@ def login_user(req: Request) -> Response:
     from domain import events_daily as ed_dom
     from domain import singleplayer_qol as qol_dom
     from domain import social_life as sl_dom
+    from domain import world_quest as world_dom
     acct = _resolve_login_account(req, "LoginUser")
     if acct is None:
         return Response(build_envelope("LoginUser", obj={}, error_type=2), dict(JSON_HDR))
@@ -187,6 +188,8 @@ def login_user(req: Request) -> Response:
     sl_dom.backfill_friendship_episode_event_rewards(aid)
     qol_dom.sync_costume_prestige_designs(aid)
     economy_dom.sync_prestige_skin_lobby_items(aid)
+    economy_dom.unpack_stale_wrapper_boxes(aid)
+    world_dom.sync_unlocked_next_packs(aid)
     user = store.user_for_account(acct)
     store.touch_login(user)
     account_repo.touch_login(aid)

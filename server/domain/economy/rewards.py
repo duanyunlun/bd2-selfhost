@@ -583,6 +583,39 @@ def sync_prestige_skin_lobby_items(account_id: int) -> list[dict]:
     return added
 
 
+def unpack_stale_wrapper_boxes(account_id: int) -> int:
+    """将旧存档中误入背包的商店打包壳 RandomBox (Type=9, is_direct_random_box=False) 自动拆包成实际道具。"""
+    converted = 0
+    items = economy_repo.list_items(account_id)
+    candidates: list[tuple[int, int, int, list[dict]]] = []
+    for it in items:
+        if int(it.get("Type") or 0) != REWARD_TYPE_RANDOM_BOX:
+            continue
+        iid = int(it.get("Id") or 0)
+        cnt = int(it.get("Count") or 0)
+        inven = int(it.get("InvenIndex") or 0)
+        if iid <= 0 or cnt <= 0 or inven <= 0:
+            continue
+        if gamedata.random_box_row(iid) is None or gamedata.is_direct_random_box(iid):
+            continue
+        entries = gamedata.open_random_box(iid, cnt)
+        if entries:
+            candidates.append((inven, iid, cnt, entries))
+    if not candidates:
+        return 0
+    with UnitOfWork(account_id):
+        for inven, iid, cnt, entries in candidates:
+            cur = economy_repo.get_item_by_inven(account_id, inven)
+            if not cur or int(cur.get("Count") or 0) < cnt:
+                continue
+            economy_repo.consume_item_by_inven(account_id, inven, cnt)
+            grant_rewards(account_id, entries, source=f"migrate_wrapper_box:{iid}")
+            converted += 1
+    if converted:
+        print(f"[rewards] account={account_id} 自动拆包旧商店打包壳 {converted} 项")
+    return converted
+
+
 def _grant_equip(account_id: int, equip_id: int, count: int, bundle: dict) -> None:
     eq_row = gamedata.equip_row(equip_id)
     if not eq_row:

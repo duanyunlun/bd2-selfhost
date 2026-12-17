@@ -546,9 +546,10 @@ def guild_raid_boss_enter(account_id: int, boss_level: int, *, practice: bool = 
         if srows:
             sup_chars.append(mp_dom.build_supporter_battle_char(tid, int(srows[0]["char_inven_index"]), int(srows[0]["costume_inven_index"])))
     now = _now_ms()
+    from domain import singleplayer_qol
     return {
         "EventScheduleInfo": {"Id": 1, "EventType": 1, "EventId": 1, "EventSubId": 1, "StartDate": now - 86400 * 1000, "EndDate": now + 30 * 86400 * 1000, "IsActive": True},
-        "BuffStatInfo": [],
+        "BuffStatInfo": singleplayer_qol.pictorial_buff_stats(account_id),
         "SupporterCharInfo": sup_chars,
         "EngineType": 0,
     }

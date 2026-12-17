@@ -337,6 +337,14 @@ def is_terminal_main_quest(pack_id: int, quest_id: int) -> bool:
     return False
 
 
+def terminal_main_quest_id(pack_id: int) -> int:
+    """返回当前卡带的主线终章任务 Id（无则返回 0）。"""
+    for d in _quest_rows(pack_id):
+        if int(d.get("Type") or 0) == 0 and not d.get("NextQuestId"):
+            return int(d.get("Id") or 0)
+    return 0
+
+
 def quest_char_group_id(pack_id: int, quest_id: int) -> int:
     """返回 QuestTable<pack_id> 指定任务的 CharGroupId（剧情临时同伴组，0 表示无）。"""
     qid = int(quest_id or 0)
@@ -347,27 +355,25 @@ def quest_char_group_id(pack_id: int, quest_id: int) -> int:
             return int(d.get("CharGroupId") or 0)
     return 0
 
-def quest_rewards(pack_id: int, quest_id: int) -> list[dict]:
-    """该任务**实际发放**的奖励（QuestTable 的基础列 RewardType / RewardId / RewardCount）。
 
-    重要：只用基础列，不要加 RewardType1~4 / RewardId1~4 / RewardCount1~4。
-    那些是"额外档位"（不同难度/周目等变体），官方通关时只发基础档。
-    实测依据：
-      * QuestTable1.Id=20 基础列 = RewardType[4,19,19,19] Count[500,1,1,1]
-        Id[0,41,61,51]，与官方 QuestClear 抓包（PackId=1 QuestId=20）完全一致；
-      * 全表统计：63 个任务仅基础档、1696 个基础+后缀都有、0 个"基础为空只能靠后缀"。
-    以前把 5 档全累加，导致每个主线任务多发 3~4 倍金币
-    （例：pack21 quest20 应为 1500，实际发了 1500+1740+1970=5210）。
+def quest_rewards(pack_id: int, quest_id: int, quest_level: int = 0) -> list[dict]:
+    """该任务实际发放的奖励（按 QuestLevel 选择基础列或 1/2 后缀难度列）。
 
-    返回 [{"Type": int, "Id": int, "Count": int}]；空列表表示表里没配奖励。
+    重要：绝不能把 5 档全累加；0=普通 (RewardType), 1=困难 (RewardType1), 2=超困难 (RewardType2)。
+    若高难度列在某条任务未单独配置且需要返回空，直接按对应列解析。
     """
+    lv = int(quest_level or 0)
+    suffix = "" if lv <= 0 else str(lv)
+    t_key = f"RewardType{suffix}"
+    i_key = f"RewardId{suffix}"
+    c_key = f"RewardCount{suffix}"
     for d in _quest_rows(pack_id):
         if int(d.get("Id") or 0) != int(quest_id):
             continue
         out = []
-        types = list(d.get("RewardType") or [])
-        ids = list(d.get("RewardId") or [])
-        counts = list(d.get("RewardCount") or [])
+        types = list(d.get(t_key) or [])
+        ids = list(d.get(i_key) or [])
+        counts = list(d.get(c_key) or [])
         for idx, t in enumerate(types):
             rt = int(t or 0)
             if rt <= 0:

@@ -43,11 +43,18 @@ class TestEconomyShopPassMission(IsolatedTestCase):
         after_gem = account_repo.get_profile(aid)["free_jewelry"]
         self.assertEqual(after_gem, before_gem, "RandomBox 无奖励却错误扣款！")
 
-        # 4) DirectRandomBox (GroupId=400001, Id=1, RandomboxId=400008, PriceCount=170) 应保留为 Type=9 入包而非强开
+        # 4) 商店打包壳 (GroupId=400001, Id=1, RandomboxId=400008, PriceCount=170) 自动拆包直发 Type=24，不留 Type=9 壳在背包；
+        #    真正可堆叠实物随机箱 (StackCount>0，如 225006) 则保留为 Type=9 入包而非强开
+        before_pvp_stack = int((account_repo.get_profile(aid).get("extra_user") or {}).get("PvpTicketStack") or 0)
         bundle = economy_dom.cash_shop_buy(aid, 400001, [{"ProductId": 1, "BuyCount": 2}])
         self.assertEqual(account_repo.get_profile(aid)["free_jewelry"], before_gem - 340)
-        self.assertEqual(economy_repo.item_count(aid, 9, 400008), 2, "DirectRandomBox 被强开，未以 Type=9 存入背包！")
-        self.assertTrue(any(int(x.get("Id") or 0) == 400008 and int(x.get("Type") or 0) == 9 for x in (bundle.get("ItemInfo") or [])))
+        self.assertEqual(economy_repo.item_count(aid, 9, 400008), 0, "商店打包壳 400008 不应作为 Type=9 遗留背包")
+        after_pvp_stack = int((account_repo.get_profile(aid).get("extra_user") or {}).get("PvpTicketStack") or 0)
+        self.assertEqual(after_pvp_stack, before_pvp_stack + 80)
+        self.assertTrue(any(int(x.get("Type") or 0) == 24 and int(x.get("Count") or 0) == 80 for x in (bundle.get("ItemInfo") or [])))
+
+        economy_dom.grant_rewards(aid, [{"Type": 9, "Id": 225006, "Count": 2}], source="direct_box_test")
+        self.assertEqual(economy_repo.item_count(aid, 9, 225006), 2, "DirectRandomBox 被强开，未以 Type=9 存入背包！")
 
     def test_equip_smelting_rolls_back_first_material_when_second_lacks(self):
         from domain import economy as economy_dom

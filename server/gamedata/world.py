@@ -66,14 +66,24 @@ def pack_buy_rewards(pack_id: int) -> list[dict]:
     return normalize_reward_entries(row.get("BuyRewardType"), row.get("BuyRewardId"), row.get("BuyRewardCount"))
 
 
-def pack_main_quest_rewards(pack_id: int) -> list[dict]:
-    """查询 PackTable 主线通关大奖励 MainQuestReward*。"""
+def pack_main_quest_rewards(pack_id: int, quest_level: int = 0) -> list[dict]:
+    """查询 PackTable 主线通关大奖励 MainQuestReward*（按难度选基础或 1/2 后缀列）。"""
     row = pack_row(pack_id)
     if not row:
         return []
+    lv = int(quest_level or 0)
+    suffix = "" if lv <= 0 else str(lv)
     return normalize_reward_entries(
-        row.get("MainQuestRewardType"), row.get("MainQuestRewardId"), row.get("MainQuestRewardCount")
+        row.get(f"MainQuestRewardType{suffix}"),
+        row.get(f"MainQuestRewardId{suffix}"),
+        row.get(f"MainQuestRewardCount{suffix}"),
     )
+
+
+def next_pack_id(pack_id: int) -> int:
+    """查询 PackTable 的 NextPackId（无后续卡带返回 0）。"""
+    row = pack_row(pack_id)
+    return int(row.get("NextPackId") or 0) if row else 0
 
 
 def field_quest_object_rewards(pack_id: int, obj_id: int) -> list[dict]:

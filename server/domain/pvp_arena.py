@@ -65,12 +65,13 @@ def _snapshot_account_pvp_deck(account_id: int, deck_entries: list[dict] | None 
     used_cos_ids = {int(d.get("CostumeInvenIndex") or 0) for d in deck} | {int(c.get("UseCostume") or 0) for c in used_chars}
     used_costumes = [costumes_all[cid] for cid in used_cos_ids if cid in costumes_all] or list(costumes_all.values())[:5]
     used_equips = [e for e in equips_all if int(e.get("UseChar") or 0) in used_char_set]
+    from domain import singleplayer_qol
     return {
         "DeckInfo": deck,
         "CharInfo": used_chars,
         "CostumeInfo": used_costumes,
         "EquipInfo": used_equips,
-        "BuffStatInfo": [],
+        "BuffStatInfo": singleplayer_qol.pictorial_buff_stats(account_id),
         "AwakeInfo": [],
     }
 
@@ -93,7 +94,7 @@ def _ai_mirror_opponent(caller_aid: int) -> dict:
         "EnemyCostumeInfo": caller_snap["CostumeInfo"],
         "EnemyEquipInfo": caller_snap["EquipInfo"],
         "BattleRandomSeed": seed,
-        "EnemyBuffStatInfo": [],
+        "EnemyBuffStatInfo": list(caller_snap.get("BuffStatInfo") or []),
         "EnemyAwakeInfo": [],
         "is_ai": True,
     }
@@ -124,7 +125,7 @@ def _pick_pvp_opponent(caller_aid: int) -> dict:
         "EnemyCostumeInfo": snap["CostumeInfo"],
         "EnemyEquipInfo": snap["EquipInfo"],
         "BattleRandomSeed": random.randint(10000, 999999),
-        "EnemyBuffStatInfo": [],
+        "EnemyBuffStatInfo": list(snap.get("BuffStatInfo") or []),
         "EnemyAwakeInfo": [],
         "is_ai": False,
     }
@@ -179,10 +180,11 @@ def pvp_battle_matching(account_id: int) -> dict:
     match = _pick_pvp_opponent(account_id)
     multiplayer_repo.update_pvp_user(account_id, last_match_json=json.dumps(match, ensure_ascii=False))
     now = _now_ms()
+    from domain import singleplayer_qol
     return {
         "UserVp": int(u["vp"]),
         "UserRank": _rank_for_account(lb, account_id),
-        "UserBuffStatInfo": [],
+        "UserBuffStatInfo": singleplayer_qol.pictorial_buff_stats(account_id),
         "EnemyOwnerIndex": int(match["EnemyOwnerIndex"]),
         "EnemyUserId": str(match["EnemyUserId"]),
         "EnemyExp": int(match["EnemyExp"]),
@@ -197,7 +199,7 @@ def pvp_battle_matching(account_id: int) -> dict:
         "EnemyEquipInfo": match["EnemyEquipInfo"],
         "BattleRandomSeed": int(match["BattleRandomSeed"]),
         "EventScheduleInfo": {"Id": 1, "EventType": 1, "EventId": 1, "EventSubId": 1, "StartDate": now - 86400 * 1000, "EndDate": now + 30 * 86400 * 1000, "IsActive": True},
-        "EnemyBuffStatInfo": [],
+        "EnemyBuffStatInfo": list(match.get("EnemyBuffStatInfo") or []),
         "EnemyAwakeInfo": [],
     }
 
@@ -242,7 +244,7 @@ def pvp_battle_end(account_id: int, battle_result: int) -> dict:
             "CharInfo": match.get("EnemyCharInfo") or [],
             "CostumeInfo": match.get("EnemyCostumeInfo") or [],
             "EquipInfo": match.get("EnemyEquipInfo") or [],
-            "BuffStatInfo": [],
+            "BuffStatInfo": list(match.get("EnemyBuffStatInfo") or []),
             "AwakeInfo": [],
         }
         seed = int(match.get("BattleRandomSeed") or 123456)
@@ -574,7 +576,7 @@ def _snapshot_colosseum_full(account_id: int) -> dict:
         "CharInfo": snap["CharInfo"],
         "CostumeInfo": snap["CostumeInfo"],
         "EquipInfo": snap["EquipInfo"],
-        "BuffStatInfo": [],
+        "BuffStatInfo": list(snap.get("BuffStatInfo") or []),
         "AwakeInfo": [],
         "AttackBlessId": bl["AttackId"],
         "DefenseBlessId": bl["DefenseId"],
@@ -596,7 +598,7 @@ def _build_colosseum_enemy(account_id: int) -> dict:
             "EnemyDeckInfo": snap["DeckInfo"],
             "EnemyCharInfo": snap["CharInfo"],
             "EnemyCostumeInfo": snap["CostumeInfo"],
-            "EnemyBuffStatInfo": [],
+            "EnemyBuffStatInfo": list(snap.get("BuffStatInfo") or []),
             "EnemyAwakeInfo": [],
             "EnemyBlessId": [],
             "BattleRandomSeed": random.randint(10000, 999999),
@@ -618,7 +620,7 @@ def _build_colosseum_enemy(account_id: int) -> dict:
         "EnemyDeckInfo": snap["DeckInfo"],
         "EnemyCharInfo": snap["CharInfo"],
         "EnemyCostumeInfo": snap["CostumeInfo"],
-        "EnemyBuffStatInfo": [],
+        "EnemyBuffStatInfo": list(snap.get("BuffStatInfo") or []),
         "EnemyAwakeInfo": [],
         "EnemyBlessId": snap["DefenseBlessId"],
         "BattleRandomSeed": random.randint(10000, 999999),
@@ -648,8 +650,9 @@ def colosseum_battle_start(account_id: int, enemy_owner_index: int) -> dict:
     if picked is None:
         picked = enemies[0] if enemies else _build_colosseum_enemy(account_id)
     now = _now_ms()
+    from domain import singleplayer_qol
     return {
-        "UserBuffStatInfo": [],
+        "UserBuffStatInfo": singleplayer_qol.pictorial_buff_stats(account_id),
         "EventScheduleInfo": {"Id": 1, "EventType": 1, "EventId": 1, "EventSubId": 1, "StartDate": now - 86400 * 1000, "EndDate": now + 30 * 86400 * 1000, "IsActive": True},
         "EnemyInfo": picked,
     }
@@ -677,7 +680,7 @@ def colosseum_battle_end(account_id: int, battle_result: int) -> dict:
         "CharInfo": enemy.get("EnemyCharInfo") or [],
         "CostumeInfo": enemy.get("EnemyCostumeInfo") or [],
         "EquipInfo": [],
-        "BuffStatInfo": [],
+        "BuffStatInfo": list(enemy.get("EnemyBuffStatInfo") or []),
         "AwakeInfo": [],
         "AttackBlessId": [],
         "DefenseBlessId": enemy.get("EnemyBlessId") or [],

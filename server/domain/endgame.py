@@ -830,12 +830,12 @@ def tw_info(account_id: int) -> dict:
 
 
 def tw_battle_start(account_id: int, req: dict) -> dict:
-    _ = account_id
+    from . import singleplayer_qol
     return {
         "BattleRandomSeed": random.randint(1, 999999),
         "BlueCharInfo": list(req.get("BlueCharInfo") or []),
         "RedCharInfo": list(req.get("RedCharInfo") or []),
-        "BuffStatInfo": [],
+        "BuffStatInfo": singleplayer_qol.pictorial_buff_stats(account_id),
         "EventScheduleInfo": {},
     }
 

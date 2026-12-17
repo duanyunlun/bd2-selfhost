@@ -84,15 +84,14 @@ def random_box_row(box_id: int) -> dict | None:
 
 
 def is_direct_random_box(box_id: int) -> bool:
-    """判断 RandomBox 是否作为实物道具进入背包（带图标/DropType=1/StackCount>0/自选箱），否则开奖直发内容。"""
+    """判断 RandomBox 是否作为实物道具进入背包（可堆叠实物箱 StackCount>0 或自选箱 rg.DropType==2），
+    否则为商店/发奖打包壳，应开奖直发内容。"""
     box = random_box_row(box_id)
     if not box:
         return True
     rg = reward_group(int(box.get("RewardGroupId") or 0))
     return (
-        int(box.get("DropType") or 0) == 1
-        or int(box.get("StackCount") or 0) > 0
-        or bool(box.get("IconSpriteName"))
+        int(box.get("StackCount") or 0) > 0
         or int((rg or {}).get("DropType") or 0) == 2
     )
 

@@ -308,28 +308,24 @@ def project_pack_info(account_id: int) -> dict:
             p_upd["is_buy"] = True
             by_pid[need] = p_upd
     unlock_all = world_dom.unlock_all_enabled()
+    retry_infos = world_dom.list_quest_retry_infos(account_id)
+    retry_pack_ids = {int(x["PackId"]) for x in retry_infos if int(x.get("QuestId") or 0) > 0}
+    level_infos = world_dom.list_quest_level_infos(account_id)
     out: list[dict] = []
     for pid in sorted(by_pid):
-        p = by_pid[pid]
-        row = {
-            "Id": pid,
-            "ClearQuestCount": world_dom.UNLOCK_COUNT if unlock_all else int(p.get("clear_quest_count") or 0),
-        }
-        if unlock_all or p.get("is_buy") or pid in world_dom.REQUIRED_PACKS or int(p.get("clear_quest_count") or 0) > 0:
-            row["IsBuy"] = True
-        if p.get("is_complete"):
-            row["IsPackComplete"] = True
-        if p.get("quest_level"):
-            row["QuestLevel"] = int(p["quest_level"])
-        if p.get("quest_opt"):
-            row["QuestOpt"] = int(p["quest_opt"])
-        if p.get("sub_quest_count"):
-            row["SubQuestCount"] = int(p["sub_quest_count"])
-        if p.get("active_time"):
-            row["ActiveTime"] = int(p["active_time"])
-        row.update(p.get("extra_pack") or {})
-        out.append(row)
-    return {"PackInfo": out}
+        out.append(
+            world_dom.pack_db_info_dto(
+                by_pid[pid],
+                is_retry=(pid in retry_pack_ids),
+                unlock_all=unlock_all,
+            )
+        )
+    return {
+        "PackInfo": out,
+        "QuestLevelInfo": level_infos,
+        "QuestRetryInfo": retry_infos,
+        "SquareSceneId": 1,
+    }
 
 
 def project_quest_max_clear_info(account_id: int) -> dict:
@@ -366,7 +362,15 @@ def project_pack_in_game_info(
     obj.update(ps.get("extra_ingame") or {})
     obj["PackId"] = int(entry_pack)
     obj["Position"] = str(ps.get("position_json") or "") or starter.blank_position(0)
-    if active:
+    retry_q = world_dom.get_active_retry_quest(account_id, entry_pack)
+    active_lv = world_dom.get_active_level_quest(account_id, entry_pack)
+    active_subs = [q for q in active if starter.quest_type(entry_pack, int(q["Id"])) != 0]
+    if retry_q:
+        # 重播模式由客户端 PackDBInfo.IsRetry + QuestRetryMap 自动注入任务
+        obj["QuestInfo"] = active_subs
+    elif active_lv:
+        obj["QuestInfo"] = [dict(active_lv)] + active_subs
+    elif active:
         obj["QuestInfo"] = active
     elif cleared:
         obj["QuestInfo"] = []
