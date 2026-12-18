@@ -177,6 +177,7 @@ def logout_user(req: Request) -> Response:
 def login_user(req: Request) -> Response:
     from domain import economy as economy_dom
     from domain import events_daily as ed_dom
+    from domain import mail_shop as mail_dom
     from domain import singleplayer_qol as qol_dom
     from domain import social_life as sl_dom
     from domain import world_quest as world_dom
@@ -189,6 +190,7 @@ def login_user(req: Request) -> Response:
     qol_dom.sync_costume_prestige_designs(aid)
     economy_dom.sync_prestige_skin_lobby_items(aid)
     economy_dom.unpack_stale_wrapper_boxes(aid)
+    mail_dom.sanitize_unsafe_mail_items(aid)
     world_dom.sync_unlocked_next_packs(aid)
     user = store.user_for_account(acct)
     store.touch_login(user)

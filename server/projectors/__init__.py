@@ -402,15 +402,43 @@ def project_pack_in_game_info(
     return obj
 
 
+def _filter_safe_mails(mails: list[dict]) -> list[dict]:
+    """只读过滤掉会触发客户端 MailUI 空图集崩溃的 Type=25 (LobbyDeco) 附件。"""
+    out: list[dict] = []
+    for m in mails:
+        ts = m.get("ItemType") or []
+        ids = m.get("ItemId") or []
+        cnts = m.get("ItemCount") or []
+        if not any(int(t) == 25 for t in ts):
+            out.append(m)
+            continue
+        safe_t: list[int] = []
+        safe_i: list[int] = []
+        safe_c: list[int] = []
+        for t, i, c in zip(ts, ids, cnts):
+            if int(t) != 25:
+                safe_t.append(int(t))
+                safe_i.append(int(i))
+                safe_c.append(int(c))
+        if ts and not safe_t:
+            continue
+        mc = dict(m)
+        mc["ItemType"] = safe_t
+        mc["ItemId"] = safe_i
+        mc["ItemCount"] = safe_c
+        out.append(mc)
+    return out
+
+
 def project_mail_info(account_id: int, select_count: int = 100) -> dict:
-    mails = mail_mission_repo.list_active_mails(account_id, now_ms())
+    mails = _filter_safe_mails(mail_mission_repo.list_active_mails(account_id, now_ms()))
     page = [] if select_count == 0 else mails[:max(select_count, 100)]
     max_idx = max([int(m.get("InvenIndex") or 0) for m in mails] or [0])
     return {"MailInfo": page, "TotalCount": len(mails), "MaxInvenIndex": max_idx}
 
 
 def project_mail_history_info(account_id: int, start_inven: int = 0, select_count: int = 20) -> dict:
-    hist = mail_mission_repo.list_history_mails(account_id)
+    hist = _filter_safe_mails(mail_mission_repo.list_history_mails(account_id))
     filtered = [m for m in hist if int(m.get("InvenIndex") or 0) < start_inven] if start_inven > 0 else hist
     return {"MailInfo": filtered[:select_count], "TotalCount": len(hist)}
 

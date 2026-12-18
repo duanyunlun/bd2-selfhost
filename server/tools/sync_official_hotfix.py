@@ -698,9 +698,22 @@ def _read_official_playerprefs_bundle_info() -> tuple[str, str]:
     return "", ""
 
 
+def _is_same_drive(path_a: str, path_b: str) -> bool:
+    da = os.path.splitdrive(os.path.abspath(path_a))[0].lower()
+    db = os.path.splitdrive(os.path.abspath(path_b))[0].lower()
+    if da and db:
+        return da == db
+    return True
+
+
 def _link_or_copy(src: str, dst: str) -> None:
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     if os.path.exists(dst):
+        try:
+            if os.path.samefile(src, dst):
+                return
+        except OSError:
+            pass
         os.remove(dst)
     try:
         os.link(src, dst)
@@ -799,6 +812,7 @@ def _sync_addressables(
     linked = 0
     reused = 0
     missing = 0
+    skipped_cross_drive = 0
     for b in bundles:
         bname = str(b.get("bundleName") or "")
         bhash = str(b.get("hash") or "")
@@ -808,7 +822,6 @@ def _sync_addressables(
         dst = os.path.join(target_dir, rname.replace("/", os.sep) + ".bundle")
         if os.path.isfile(dst) and os.path.getsize(dst) == int(b.get("size") or -1):
             continue
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
         src_cache = os.path.join(OFFICIAL_BUNDLE_CACHE, bname, bhash, "__data")
         src_prev = os.path.join(cdn_ver_dir, rname.replace("/", os.sep) + ".bundle")
         src = None
@@ -821,7 +834,23 @@ def _sync_addressables(
         if src is None:
             missing += 1
             continue
-        _link_or_copy(src, dst)
+        if not _is_same_drive(src, dst):
+            skipped_cross_drive += 1
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.exists(dst):
+            try:
+                if os.path.samefile(src, dst):
+                    continue
+            except OSError:
+                pass
+            os.remove(dst)
+        try:
+            os.link(src, dst)
+        except OSError:
+            # 跨盘/不支持硬链时不再整包复制进 server/cdn，由 app.py 直接回退读取官方缓存
+            skipped_cross_drive += 1
+            continue
         if is_reused:
             reused += 1
         else:
@@ -848,7 +877,8 @@ def _sync_addressables(
     server_cfg.setdefault("cdn", {})["version"] = target_ver
     server_cfg["cdn"]["version_sd"] = target_ver
     server_cfg["cdn"]["mirror_version"] = target_ver
-    print(f"[BundleCDN] 同步完成: 新增硬链={linked}, 沿用旧版={reused}, 未下载跳过={missing} -> {target_dir} (+ {other_res})")
+    extra_cdn = f", 跨盘免拷={skipped_cross_drive}" if skipped_cross_drive else ""
+    print(f"[BundleCDN] 同步完成: 新增硬链={linked}, 沿用旧版={reused}, 未下载跳过={missing}{extra_cdn} -> {target_dir} (+ {other_res})")
     return True, {"catalog_hash": off_cat_hash, "version": target_ver}
 
 
@@ -986,12 +1016,24 @@ def _sync_sounddata(*, check_only: bool, force: bool) -> tuple[bool, int]:
     if not os.path.isdir(off_sd):
         return False, 0
 
+    same_drv = _is_same_drive(off_sd, pri_sd)
     todo: list[tuple[str, str]] = []
     for root, _, files in os.walk(off_sd):
         rel_dir = os.path.relpath(root, off_sd)
         for fn in files:
             src = os.path.join(root, fn)
             dst = os.path.join(pri_sd, rel_dir, fn) if rel_dir != "." else os.path.join(pri_sd, fn)
+            if os.path.isfile(dst) and not force:
+                try:
+                    st_s = os.stat(src)
+                    st_d = os.stat(dst)
+                    if st_s.st_ino and st_s.st_ino == st_d.st_ino and st_s.st_dev == st_d.st_dev:
+                        continue
+                    if same_drv and st_s.st_dev == st_d.st_dev and st_s.st_ino and st_d.st_ino:
+                        todo.append((src, dst))
+                        continue
+                except OSError:
+                    pass
             if force or not os.path.isfile(dst) or _sha256_file(src) != _sha256_file(dst):
                 todo.append((src, dst))
 
@@ -1002,8 +1044,7 @@ def _sync_sounddata(*, check_only: bool, force: bool) -> tuple[bool, int]:
         return True, len(todo)
 
     for src, dst in todo:
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copyfile(src, dst)
+        _link_or_copy(src, dst)
     print(f"[SoundData] 同步完成: {len(todo)} 个文件 -> {pri_sd}")
     return True, len(todo)
 

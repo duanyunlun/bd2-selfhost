@@ -38,6 +38,9 @@ if (-not (Test-Path $dst)) {
   $bepRoot = Split-Path -Parent $dst
   if (Test-Path $bepRoot) {
     New-Item -ItemType Directory -Force -Path $dst | Out-Null
+  } elseif ($Mode -eq 'official') {
+    Write-Host '=== 模式: official（游戏目录尚未安装 BepInEx，当前为纯净官服客户端，跳过插件部署）==='
+    exit 0
   } else {
     throw "BepInEx 插件目录不存在: $dst（先用 client\apply_private.ps1 安装 BepInEx）"
   }

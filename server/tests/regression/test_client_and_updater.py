@@ -375,6 +375,59 @@ class TestClientAndUpdater(unittest.TestCase):
                             bom = f.read(3)
                         self.assertEqual(bom, b"\xef\xbb\xbf", f"PS 脚本缺少 UTF-8 BOM（PS 5.1 中文环境将异常）: {fp}")
 
+    def test_launch_official_succeeds_before_bepinex_installed(self):
+        """Issue #5: 初始化后从未启动自建服（游戏目录尚未安装 BepInEx）时，切官服/部署插件不得报错。"""
+        ws, game, prof = self._build_mock_workspace("no_bepinex")
+        shutil.rmtree(os.path.join(game, "BepInEx"), ignore_errors=True)
+        _write_utf8_bom(os.path.join(ws, "client", "fix_integrity.ps1"), "param([string]$Mode,[string]$GameDir,[switch]$Check,[switch]$Revert)\nexit 0\n")
+
+        env = {"USERPROFILE": prof, "BD2_SKIP_REG_PROFILE": "1"}
+        r_dep_off = self._run_ps(
+            self.win_ps,
+            os.path.join(ws, "client", "deploy_plugins.ps1"),
+            ["-Mode", "official", "-GameDir", game],
+            env=env,
+        )
+        self.assertEqual(r_dep_off.returncode, 0, f"无 BepInEx 时 deploy_plugins -Mode official 应跳过并成功: {r_dep_off.stdout} {r_dep_off.stderr}")
+
+        r_sw_off = self._run_ps(
+            self.win_ps,
+            os.path.join(ws, "client", "switch_official.ps1"),
+            ["-GameDir", game],
+            env=env,
+        )
+        self.assertEqual(r_sw_off.returncode, 0, f"无 BepInEx 时 switch_official 应成功: {r_sw_off.stdout} {r_sw_off.stderr}")
+        with open(os.path.join(ws, "client", "profiles", "mode.txt"), "r", encoding="utf-8") as f:
+            self.assertEqual(f.read().strip(), "official")
+
+        # private 模式缺少 BepInEx 仍应按预期报错阻断
+        r_dep_prv = self._run_ps(
+            self.win_ps,
+            os.path.join(ws, "client", "deploy_plugins.ps1"),
+            ["-Mode", "private", "-GameDir", game],
+            env=env,
+        )
+        self.assertNotEqual(r_dep_prv.returncode, 0)
+
+        # launch.ps1 在无 BepInEx 时也应走官方纯净客户端分支且具备合法 PS 5.1 语法
+        launch_path = os.path.join(ROOT_DIR, "client", "launch.ps1")
+        with open(launch_path, "r", encoding="utf-8-sig") as f:
+            launch_src = f.read()
+        self.assertIn("Test-Path $bepDir", launch_src)
+        r_parse = self._run_ps(
+            self.win_ps,
+            os.path.join(self.tmp, "parse_launch.ps1") if False else self._write_temp_parse_script(launch_path),
+        )
+        self.assertEqual(r_parse.returncode, 0, f"launch.ps1 PS 5.1 语法解析失败: {r_parse.stdout} {r_parse.stderr}")
+
+    def _write_temp_parse_script(self, target_ps: str) -> str:
+        p = os.path.join(self.tmp, "parse_check.ps1")
+        _write_utf8_bom(
+            p,
+            f"$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('{target_ps}', [ref]$null, [ref]$e); if($e -and $e.Count -gt 0){{ Write-Error ($e[0].Message); exit 1 }}; exit 0\n",
+        )
+        return p
+
 
 if __name__ == "__main__":
     unittest.main()

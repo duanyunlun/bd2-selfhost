@@ -272,6 +272,100 @@ class TestCdnAndHotfixSync(unittest.TestCase):
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
             self.assertEqual(res.returncode, 0, f"{rel} PowerShell 语法校验失败: {res.stderr}")
 
+    def test_cross_drive_addressables_skips_bundle_copy_and_sounddata_hardlinks(self):
+        import errno
+
+        fake_root = os.path.join(self.tmp, "xdrive_ws")
+        off_state = os.path.join(fake_root, "client", "state", "official")
+        priv_state = os.path.join(fake_root, "client", "state", "private")
+        cdn_root = os.path.join(fake_root, "cdn")
+        gd_root = os.path.join(fake_root, "gd")
+        off_cache = os.path.join(fake_root, "Gamfs_BrownDust II")
+        addr_dir = os.path.join(off_state, "com.unity.addressables")
+        os.makedirs(addr_dir, exist_ok=True)
+        os.makedirs(priv_state, exist_ok=True)
+        os.makedirs(cdn_root, exist_ok=True)
+        os.makedirs(gd_root, exist_ok=True)
+
+        with open(os.path.join(addr_dir, "catalog_alpha.hash"), "wb") as f:
+            f.write(b"aabbccddeeff00112233445566778899")
+        with open(os.path.join(addr_dir, "catalog_alpha.json"), "wb") as f:
+            f.write(b'{"mock":"catalog"}')
+        bundle_src = os.path.join(off_cache, "b001", "h001", "__data")
+        os.makedirs(os.path.dirname(bundle_src), exist_ok=True)
+        with open(bundle_src, "wb") as f:
+            f.write(b"BIG-BUNDLE-BYTES")
+        fj_doc = {
+            "version": "20261202213817",
+            "bundles": [
+                {"bundleName": "b001", "hash": "h001", "readableName": "common/big_test", "size": 16}
+            ],
+        }
+        with open(os.path.join(addr_dir, "file.json"), "wb") as f:
+            f.write(json.dumps(fj_doc).encode("utf-8"))
+
+        # SoundData 文件（测试同盘同步走硬链而非独立拷贝）
+        sd_src = os.path.join(off_state, "SoundData", "Windows", "voice.pck")
+        os.makedirs(os.path.dirname(sd_src), exist_ok=True)
+        with open(sd_src, "wb") as f:
+            f.write(b"SOUND-PCK-001")
+
+        server_cfg = {
+            "cdn": {
+                "version": "20261202213817",
+                "version_sd": "20261202213817",
+                "resolution": "HD",
+                "mirror_version": "20261202213817",
+            }
+        }
+        trace_info = {"client_version": "", "bundle_version": "", "gamedata_version": "", "session": ""}
+
+        # 仅在目标为 .bundle 时模拟跨盘 EXDEV，其余硬链保持真实执行
+        real_link = os.link
+
+        def _mock_exdev_for_bundle(src, dst, *args, **kwargs):
+            if str(dst).lower().endswith(".bundle"):
+                raise OSError(errno.EXDEV, "Invalid cross-device link")
+            return real_link(src, dst, *args, **kwargs)
+
+        with mock.patch.object(soh, "ROOT_DIR", fake_root), \
+             mock.patch.object(soh, "OFFICIAL_STATE", off_state), \
+             mock.patch.object(soh, "PRIVATE_STATE", priv_state), \
+             mock.patch.object(soh, "CDN_ROOT", cdn_root), \
+             mock.patch.object(soh, "OFFICIAL_BUNDLE_CACHE", off_cache), \
+             mock.patch.object(soh, "GAME_DIR", os.path.join(fake_root, "game")), \
+             mock.patch.object(soh, "LL_GAME_DIR", os.path.join(fake_root, "nonexistent_ll")), \
+             mock.patch("os.link", side_effect=_mock_exdev_for_bundle):
+            changed, _ = soh._sync_addressables(server_cfg, trace_info, {}, check_only=False, force=False)
+            self.assertTrue(changed)
+            bundle_dst = os.path.join(cdn_root, "StandaloneWindows64", "HD", "20261202213817", "common", "big_test.bundle")
+            self.assertFalse(os.path.exists(bundle_dst), "跨盘时不得将 16GB .bundle 复制进 server/cdn")
+            self.assertTrue(os.path.isfile(os.path.join(cdn_root, "StandaloneWindows64", "HD", "20261202213817", "catalog_alpha.hash")))
+            self.assertTrue(os.path.isfile(os.path.join(cdn_root, "StandaloneWindows64", "HD", "20261202213817", "catalog_alpha_file_hash.json")))
+
+            # 验证 _sync_sounddata 在同盘时创建同一 inode 硬链，并且二次 check 无需重复同步
+            sd_changed, sd_cnt = soh._sync_sounddata(check_only=False, force=False)
+            self.assertTrue(sd_changed)
+            self.assertEqual(sd_cnt, 1)
+            sd_dst = os.path.join(priv_state, "SoundData", "Windows", "voice.pck")
+            self.assertTrue(os.path.isfile(sd_dst))
+            self.assertTrue(os.path.samefile(sd_src, sd_dst), "SoundData 同盘必须走硬链以省空间")
+            sd_changed2, _ = soh._sync_sounddata(check_only=True, force=False)
+            self.assertFalse(sd_changed2)
+
+        # 验证 server/app.py 在未复制 .bundle 到 server/cdn 时，依然可以通过 fallback=cache 读取官方缓存
+        fake_cfg = _FakeConfig(cdn_root, gd_root)
+        fake_home = os.path.join(self.tmp, "xdrive_home")
+        os.makedirs(fake_home, exist_ok=True)
+        with mock.patch.object(app_mod, "config", fake_cfg), \
+             mock.patch.object(app_mod, "_REPO_ROOT", fake_root), \
+             mock.patch.dict(os.environ, {"USERPROFILE": fake_home, "BD2_GAME_DIR": "", "BD2_CACHE_DIR": off_cache}, clear=False):
+            app_mod.Handler._bundle_cache_index_sig = None
+            app_mod.Handler._bundle_cache_index_map = {}
+            p_b, _, tag_b = app_mod.Handler._resolve_cdn_static("ServerData/StandaloneWindows64/HD/20261202213817/common/big_test.bundle")
+            self.assertEqual(os.path.realpath(p_b), os.path.realpath(bundle_src))
+            self.assertEqual(tag_b, "fallback=cache")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -535,7 +535,7 @@ async function sendItemMail(type,id,count,name){
   const cnt=Math.max(1,parseInt(count||'1')||1);
   const label=name||`Type=${type} Id=${id}`;
   const r=await jpost('/admin/send_mail',{title:`补给：${label} x${cnt}`,items:[{Type:type,Id:id,Count:cnt}]});
-  toast(r.ok?`已投递「${r.title}」（未领邮件 ${r.unread} 封）`:(r.error||'投递失败'), !r.ok);
+  toast(r.ok?(r.notice||`已投递「${r.title}」（未领邮件 ${r.unread} 封）`):(r.error||'投递失败'), !r.ok);
   await Promise.all([loadSlots(),loadSummary()]);
 }
 async function sendItemDirect(type,id,name){
@@ -584,7 +584,7 @@ async function sendCartMail(){
   const items=MAIL_CART.map(x=>({Type:x.Type,Id:x.Id,Count:x.Count}));
   const r=await jpost('/admin/send_mail',{title,message,items});
   if(r.ok){
-    toast(`已投递「${r.title}」（未领邮件 ${r.unread} 封）`);
+    toast(r.notice||`已投递「${r.title}」（未领邮件 ${r.unread} 封）`);
     MAIL_CART=[];
     renderMailCart();
     await Promise.all([loadSlots(),loadSummary()]);
@@ -592,14 +592,14 @@ async function sendCartMail(){
 }
 async function sendPresetMail(items,title){
   const r=await jpost('/admin/send_mail',{title,items});
-  toast(r.ok?`已投递「${r.title}」（未领邮件 ${r.unread} 封）`:(r.error||'投递失败'), !r.ok);
+  toast(r.ok?(r.notice||`已投递「${r.title}」（未领邮件 ${r.unread} 封）`):(r.error||'投递失败'), !r.ok);
   await Promise.all([loadSlots(),loadSummary()]);
 }
 async function sendQuickMail(type,id,inputId,label){
   const cnt=parseInt(document.getElementById(inputId).value||'0');
   if(!cnt||cnt<=0){toast('请输入大于 0 的数量',true);return;}
   const r=await jpost('/admin/send_mail',{title:`补给：${label} x${cnt}`,items:[{Type:type,Id:id,Count:cnt}]});
-  toast(r.ok?`已投递「${r.title}」（未领邮件 ${r.unread} 封）`:(r.error||'投递失败'), !r.ok);
+  toast(r.ok?(r.notice||`已投递「${r.title}」（未领邮件 ${r.unread} 封）`):(r.error||'投递失败'), !r.ok);
   await Promise.all([loadSlots(),loadSummary()]);
 }
 async function sendCustomMail(){
@@ -607,7 +607,7 @@ async function sendCustomMail(){
   const title=(document.getElementById('mTitle').value||'').trim()||`补给：Type=${t} Id=${i} x${c}`;
   if(!t||c<=0){toast('请填写有效 Type 和 Count',true);return;}
   const r=await jpost('/admin/send_mail',{title,items:[{Type:t,Id:i,Count:c}]});
-  toast(r.ok?`已投递「${r.title}」（未领邮件 ${r.unread} 封）`:(r.error||'投递失败'), !r.ok);
+  toast(r.ok?(r.notice||`已投递「${r.title}」（未领邮件 ${r.unread} 封）`):(r.error||'投递失败'), !r.ok);
   await Promise.all([loadSlots(),loadSummary()]);
 }
 

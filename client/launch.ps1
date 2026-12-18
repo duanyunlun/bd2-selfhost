@@ -100,12 +100,19 @@ try {
   if ($h -ne $expect) { throw ("DLL 哈希不符: 实际 {0}，期望 {1}" -f $h, $expect) }
   Write-Host ("  DLL = {0}  OK" -f $h)
 
-  $plugins = @(Get-ChildItem (Join-Path $GameDir 'BepInEx\plugins') -Directory -ErrorAction SilentlyContinue |
-               Select-Object -ExpandProperty Name)
+  $bepDir = Join-Path $GameDir 'BepInEx'
+  $pluginsDir = Join-Path $bepDir 'plugins'
+  $pluginDirs = @(Get-ChildItem $pluginsDir -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+  $pluginDlls = @(Get-ChildItem $pluginsDir -File -Filter 'BD2*.dll' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty BaseName)
+  $plugins = @($pluginDirs + $pluginDlls | Select-Object -Unique)
   if ($Mode -eq 'official') {
     if ($plugins -contains 'BD2HostRewrite') { throw '官服模式下 BD2HostRewrite 还在，会把官服流量劫持到本地' }
-    if ($plugins -notcontains 'BD2Trace')    { throw '官服模式下缺少 BD2Trace，抓不到包' }
-    Write-Host ("  插件 = {0}  OK" -f ($plugins -join ', '))
+    if (Test-Path $bepDir) {
+      if ($plugins -notcontains 'BD2Trace')    { throw '官服模式下缺少 BD2Trace，抓不到包' }
+      Write-Host ("  插件 = {0}  OK" -f ($plugins -join ', '))
+    } else {
+      Write-Host '  插件 = 无（纯净官服客户端）  OK'
+    }
 
     $hostsPath = "$env:SystemRoot\System32\drivers\etc\hosts"
     $leftover = @(Get-Content $hostsPath -ErrorAction SilentlyContinue |

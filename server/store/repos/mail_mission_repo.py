@@ -65,6 +65,48 @@ def list_history_mails(account_id: int) -> list[dict]:
     return [_row_to_mail(r) for r in rows]
 
 
+def list_all_mails(account_id: int) -> list[dict]:
+    rows = get_conn().execute(
+        "SELECT * FROM player_mail WHERE account_id=? ORDER BY inven_index DESC",
+        (int(account_id),),
+    ).fetchall()
+    return [_row_to_mail(r) for r in rows]
+
+
+def update_mail_items(
+    account_id: int,
+    inven_index: int,
+    item_types: list[int],
+    item_ids: list[int],
+    item_counts: list[int],
+) -> None:
+    with tx() as conn:
+        conn.execute(
+            """UPDATE player_mail
+            SET item_types_json=?, item_ids_json=?, item_counts_json=?
+            WHERE account_id=? AND inven_index=?""",
+            (
+                json.dumps([int(x) for x in item_types]),
+                json.dumps([int(x) for x in item_ids]),
+                json.dumps([int(x) for x in item_counts]),
+                int(account_id),
+                int(inven_index),
+            ),
+        )
+
+
+def delete_mails(account_id: int, inven_indices: list[int]) -> None:
+    clean_ids = [int(x) for x in (inven_indices or [])]
+    if not clean_ids:
+        return
+    with tx() as conn:
+        for idx in clean_ids:
+            conn.execute(
+                "DELETE FROM player_mail WHERE account_id=? AND inven_index=?",
+                (int(account_id), idx),
+            )
+
+
 def insert_mail(account_id: int, mail: dict) -> dict:
     excl = {
         "InvenIndex", "Type", "MailId", "SenderText", "TitleText", "MessageText",
