@@ -50,6 +50,8 @@ namespace BD2Launcher
                     else if (a == "--quiet") quiet = true;
                 }
             }
+            string initRoot = string.IsNullOrEmpty(targetDir) ? Backend.ResolveRootDir() : Path.GetFullPath(targetDir);
+            I18n.Init(initRoot);
             if (!string.IsNullOrEmpty(hotZip))
             {
                 try
@@ -80,7 +82,7 @@ namespace BD2Launcher
                         Console.Error.WriteLine("MOD_STUDIO_START_ERROR: " + errDetail);
                         if (!quiet)
                         {
-                            MessageBox.Show(errDetail, "启动 BD2 改图工作台失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                            MessageBox.Show(errDetail, I18n.T("启动 BD2 改图工作台失败", "Failed to Start BD2 Mod Studio"), MessageBoxButton.OK, MessageBoxImage.Error);
                         }
                         return code;
                     }
@@ -95,14 +97,14 @@ namespace BD2Launcher
                         Console.Error.WriteLine("MOD_STUDIO_STOP_ERROR: " + errDetail);
                         if (!quiet)
                         {
-                            MessageBox.Show(errDetail, "停止 BD2 改图工作台失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                            MessageBox.Show(errDetail, I18n.T("停止 BD2 改图工作台失败", "Failed to Stop BD2 Mod Studio"), MessageBoxButton.OK, MessageBoxImage.Error);
                         }
                         return code;
                     }
                     Console.WriteLine(summary);
                     if (!quiet)
                     {
-                        ShowBriefToast("BD2 改图工作台", summary, 2400);
+                        ShowBriefToast(I18n.T("BD2 改图工作台", "BD2 Mod Studio"), summary, 2400);
                     }
                     return 0;
                 }
@@ -126,7 +128,7 @@ namespace BD2Launcher
                     File.WriteAllText(Path.Combine(root, "launcher", "crash.log"), e.Exception.ToString(), Encoding.UTF8);
                 }
                 catch { }
-                MessageBox.Show("启动器遇到异常：\n" + e.Exception.Message + "\n\n详情已写入 launcher\\crash.log", "BD2Launcher 错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(I18n.T("启动器遇到异常：\n", "Launcher encountered an error:\n") + e.Exception.Message + I18n.T("\n\n详情已写入 launcher\\crash.log", "\n\nDetails written to launcher\\crash.log"), I18n.T("BD2Launcher 错误", "BD2Launcher Error"), MessageBoxButton.OK, MessageBoxImage.Error);
                 e.Handled = true;
                 app.Shutdown(1);
             };
@@ -145,7 +147,7 @@ namespace BD2Launcher
                     File.WriteAllText(Path.Combine(root, "launcher", "crash.log"), ex.ToString(), Encoding.UTF8);
                 }
                 catch { }
-                MessageBox.Show("启动器初始化失败：\n" + ex.ToString(), "BD2Launcher 错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(I18n.T("启动器初始化失败：\n", "Launcher initialization failed:\n") + ex.ToString(), I18n.T("BD2Launcher 错误", "BD2Launcher Error"), MessageBoxButton.OK, MessageBoxImage.Error);
                 return 1;
             }
         }
@@ -167,7 +169,7 @@ namespace BD2Launcher
                 win.Background = Brushes.Transparent;
                 win.SizeToContent = SizeToContent.WidthAndHeight;
                 win.WindowStartupLocation = WindowStartupLocation.Manual;
-                win.FontFamily = new FontFamily("Microsoft YaHei UI");
+                win.FontFamily = I18n.UiFont();
                 win.Cursor = Cursors.Hand;
 
                 Border card = new Border();
@@ -181,7 +183,7 @@ namespace BD2Launcher
                 StackPanel sp = new StackPanel();
                 TextBlock lblTitle = new TextBlock
                 {
-                    Text = title ?? "BD2 改图工作台",
+                    Text = title ?? I18n.T("BD2 改图工作台", "BD2 Mod Studio"),
                     FontSize = 13,
                     FontWeight = FontWeights.Bold,
                     Foreground = Palette.Emerald,

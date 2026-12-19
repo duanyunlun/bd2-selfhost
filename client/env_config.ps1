@@ -18,6 +18,7 @@ function Get-BD2LauncherConfig {
     cache_dir = ''
     python_exe = ''
     skip_hotfix_sync = $false
+    language = ''
   }
   if (Test-Path $Script:BD2LauncherConfigPath) {
     try {
@@ -26,6 +27,7 @@ function Get-BD2LauncherConfig {
       if ($raw.PSObject.Properties['cache_dir'] -and $raw.cache_dir) { $cfg.cache_dir = [string]$raw.cache_dir }
       if ($raw.PSObject.Properties['python_exe'] -and $raw.python_exe) { $cfg.python_exe = [string]$raw.python_exe }
       if ($raw.PSObject.Properties['skip_hotfix_sync']) { $cfg.skip_hotfix_sync = [bool]$raw.skip_hotfix_sync }
+      if ($raw.PSObject.Properties['language'] -and $raw.language) { $cfg.language = [string]$raw.language }
     } catch { }
   }
   return $cfg
@@ -234,8 +236,8 @@ function Get-BD2PythonExe {
 
 function Get-BD2ManifestHashes {
   $res = @{
-    official = '1F4C8DDE'
-    patched  = 'ADFF5F54'
+    official = 'A7041E00'
+    patched  = '970CF012'
   }
   $manifestPath = Join-Path $Script:BD2Root 'client\manifest.json'
   if (Test-Path $manifestPath) {

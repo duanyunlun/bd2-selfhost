@@ -86,6 +86,13 @@ namespace BD2Launcher
         public bool ModStudioAvailable;
         public bool ModStudioRunning;
         public bool ComfyUiRunning;
+        public bool HasAdminSummary;
+        public string SummarySlotNo;
+        public string SummarySlotName;
+        public long SummaryGold;
+        public long SummaryDia;
+        public int SummaryChars;
+        public int SummaryCsts;
         public string SummaryLine;
     }
 }

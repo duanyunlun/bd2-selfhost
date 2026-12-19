@@ -224,6 +224,33 @@ class TestClientAndUpdater(unittest.TestCase):
             k32.CloseHandle(h)
         self.assertNotEqual(r_prune.returncode, 0, f"-KeepTrace 停用插件失败时必须返回非零退出码！stdout={r_prune.stdout}")
 
+    def test_restore_original_preserves_newer_official_dll(self):
+        """切官服时遇到 >10MB 且修改时间晚于旧备份 1 小时以上的未知哈希 DLL（模拟官服大版本更新），绝不得降级覆盖。"""
+        import time as _time
+        ws, game, _prof = self._build_mock_workspace("restore_newer")
+        bak_dll = os.path.join(ws, "backups", "original-managed", "Assembly-CSharp.dll")
+        game_dll = os.path.join(game, "BrownDust II_Data", "Managed", "Assembly-CSharp.dll")
+        # 让旧备份时间戳倒退 24 小时
+        old_ts = _time.time() - 86400
+        os.utime(bak_dll, (old_ts, old_ts))
+        # 在游戏目录写入一个 >10MB 的模拟新版官服 DLL（当前时间戳，且哈希不在 patched_hashes 中）
+        newer_payload = b"NEW-OFFICIAL-CLIENT-DLL" + (b"\x00" * (11 * 1024 * 1024))
+        with open(game_dll, "wb") as f:
+            f.write(newer_payload)
+        # 移走注入产物，确保只验证 DLL 防降级分支
+        shutil.rmtree(os.path.join(game, "BepInEx"), ignore_errors=True)
+        for art in ("winhttp.dll", "doorstop_config.ini", ".doorstop_version", "changelog.txt"):
+            p = os.path.join(game, art)
+            if os.path.exists(p):
+                os.remove(p)
+
+        r = self._run_ps(self.win_ps, os.path.join(ws, "client", "restore_original.ps1"), ["-GameDir", game])
+        self.assertEqual(r.returncode, 0, f"新版官服 DLL 不应被误判失败: stdout={r.stdout} stderr={r.stderr}")
+        self.assertIn("保留新版不降级", r.stdout)
+        with open(game_dll, "rb") as f:
+            head = f.read(23)
+        self.assertEqual(head, b"NEW-OFFICIAL-CLIENT-DLL", "新版官服 DLL 被误降级覆盖！")
+
     def test_mode_switch_creates_missing_profiles_and_writes_switch_state(self):
         """P1-27: 缺少 client\\profiles\\ 目录时切模式不得崩溃，且写入可恢复切换状态机记录。"""
         ws, game, prof = self._build_mock_workspace("profiles")
@@ -357,6 +384,30 @@ class TestClientAndUpdater(unittest.TestCase):
         self.assertIn("_refreshInFlight", launcher_cs, "BD2Launcher 应通过原子标志防止轮询并发重入")
         self.assertIn("WaitForExit(180000)", launcher_cs, "BD2Launcher 子脚本应带超时保护")
         self.assertIn("requireSha256", launcher_cs, "BD2Launcher 热更新应明确要求非空 SHA-256 校验")
+        self.assertIn("BtnToggleLang", launcher_cs, "BD2Launcher 应提供中英语言切换按钮 BtnToggleLang")
+        self.assertIn("I18n.Toggle", launcher_cs, "BD2Launcher 应接入 I18n 语言切换逻辑")
+        self.assertIn("\"language\"", launcher_cs, "BD2Launcher 应持久化 language 字段到 launcher/config.json")
+        self.assertIn("BtnCheckOfficial", launcher_cs, "BD2Launcher 应提供主动查官服更新按钮 BtnCheckOfficial")
+        self.assertIn("CheckOfficialUpdateInfo", launcher_cs, "BD2Launcher 应实现 CheckOfficialUpdateInfo")
+
+        with open(os.path.join(ROOT_DIR, "client", "env_config.ps1"), "r", encoding="utf-8-sig") as f:
+            env_cfg_src = f.read()
+        self.assertIn("language = ''", env_cfg_src, "env_config.ps1 应保留 language 字段避免覆盖")
+
+        with open(os.path.join(ROOT_DIR, "client", "apply_private.ps1"), "r", encoding="utf-8-sig") as f:
+            apply_prv_src = f.read()
+        self.assertIn("autoCreatedOrig", apply_prv_src, "apply_private.ps1 应跟踪自动创建的备份以便失败时清理")
+        self.assertIn("[Version Mismatch]", apply_prv_src, "apply_private.ps1 应输出双语版本不匹配提示")
+
+        import re as _re
+        with open(os.path.join(ROOT_DIR, "client", "patches", "patch_iap.ps1"), "r", encoding="utf-8-sig") as f:
+            patch_iap_src = f.read()
+        self.assertIsNone(
+            _re.search(r"[\u1f00-\u1fff]", patch_iap_src),
+            "patch_iap.ps1 不得硬编码希腊混淆类名/方法名，必须使用结构化查找",
+        )
+        self.assertIn("PlatformRuler - GetProductAsync", patch_iap_src)
+        self.assertIn("PlatformRuler - RetryUnfinishedPurchaseAsync", patch_iap_src)
 
         with open(os.path.join(ROOT_DIR, "launcher", "BD2SelfHostPackStub.cs"), "r", encoding="utf-8") as f:
             stub_cs = f.read()
@@ -427,6 +478,167 @@ class TestClientAndUpdater(unittest.TestCase):
             f"$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('{target_ps}', [ref]$null, [ref]$e); if($e -and $e.Count -gt 0){{ Write-Error ($e[0].Message); exit 1 }}; exit 0\n",
         )
         return p
+
+    def test_launcher_i18n_and_config_roundtrip(self):
+        """启动器 I18n（环境变量/配置文件/切换）与 config.json language 往返不丢失。"""
+        launcher_exe = os.path.join(ROOT_DIR, "BD2Launcher.exe")
+        self.assertTrue(os.path.isfile(launcher_exe), f"缺少 BD2Launcher.exe: {launcher_exe}")
+
+        ws = os.path.join(self.tmp, "i18n_ws")
+        os.makedirs(os.path.join(ws, "launcher"), exist_ok=True)
+        os.makedirs(os.path.join(ws, "client"), exist_ok=True)
+        shutil.copy2(os.path.join(ROOT_DIR, "client", "env_config.ps1"), os.path.join(ws, "client", "env_config.ps1"))
+
+        probe_ps = os.path.join(self.tmp, "probe_i18n.ps1")
+        _write_utf8_bom(
+            probe_ps,
+            "\n".join([
+                "$ErrorActionPreference = 'Stop'",
+                f"$asm = [System.Reflection.Assembly]::LoadFrom('{launcher_exe}')",
+                "$flags = [System.Reflection.BindingFlags]'Public,NonPublic,Static'",
+                "$i18n = $asm.GetType('BD2Launcher.I18n', $true)",
+                "$backend = $asm.GetType('BD2Launcher.Backend', $true)",
+                f"$ws = '{ws}'",
+                "$env:BD2_LAUNCHER_LANG = 'en'",
+                "$i18n.GetMethod('Init', $flags).Invoke($null, @($ws)) | Out-Null",
+                "if ($i18n.GetProperty('LangCode', $flags).GetValue($null) -ne 'en') { throw 'expected env en' }",
+                "$enVal = $i18n.GetMethod('T', $flags).Invoke($null, @('中文', 'English'))",
+                "if ($enVal -ne 'English') { throw 'expected English text' }",
+                "$env:BD2_LAUNCHER_LANG = $null",
+                "$toggled = $i18n.GetMethod('Toggle', $flags).Invoke($null, @())",
+                "if ($toggled -ne 'zh') { throw 'expected toggle zh' }",
+                "$backend.GetMethod('SaveLanguageConfig', $flags).Invoke($null, @($ws, 'en')) | Out-Null",
+                "$i18n.GetMethod('SetLanguage', $flags).Invoke($null, @('zh')) | Out-Null",
+                "$i18n.GetMethod('Init', $flags).Invoke($null, @($ws)) | Out-Null",
+                "if ($i18n.GetProperty('LangCode', $flags).GetValue($null) -ne 'en') { throw 'expected config en after Init' }",
+                ". (Join-Path $ws 'client\\env_config.ps1')",
+                "Save-BD2LauncherConfig -Patch @{ game_dir = 'C:\\FakeBD2' } | Out-Null",
+                "$cfg = Get-BD2LauncherConfig",
+                "if ($cfg.language -ne 'en') { throw ('env_config dropped language: ' + $cfg.language) }",
+                "if ($cfg.game_dir -ne 'C:\\FakeBD2') { throw 'game_dir mismatch' }",
+                "$args6 = [object[]]@($ws, '', '', '', $false, '')",
+                "$load6 = $backend.GetMethods($flags) | Where-Object { $_.Name -eq 'LoadLocalConfig' -and $_.GetParameters().Count -eq 6 } | Select-Object -First 1",
+                "$load6.Invoke($null, $args6) | Out-Null",
+                "if ($args6[1] -ne 'C:\\FakeBD2' -or $args6[5] -ne 'en') { throw ('roundtrip mismatch: ' + $args6[1] + ' / ' + $args6[5]) }",
+                "Write-Host 'I18N_ROUNDTRIP_OK'",
+                "exit 0",
+            ]) + "\n",
+        )
+        r = self._run_ps(self.win_ps, probe_ps)
+        self.assertEqual(r.returncode, 0, f"启动器 I18n 反射往返测试失败: {r.stdout} {r.stderr}")
+        self.assertIn("I18N_ROUNDTRIP_OK", r.stdout)
+
+    def test_launcher_official_update_check_mock(self):
+        """主动官服更新检测：本地 mock MaintenanceInfo + ServerInfo，验证 C# protobuf 解码与版本/DLL 判定。"""
+        import base64
+        import http.server
+        import json as _json
+        import threading
+        import sys as _sys
+
+        srv_dir = os.path.join(ROOT_DIR, "server")
+        if srv_dir not in _sys.path:
+            _sys.path.insert(0, srv_dir)
+        import protocol as _proto
+
+        launcher_exe = os.path.join(ROOT_DIR, "BD2Launcher.exe")
+        self.assertTrue(os.path.isfile(launcher_exe), f"缺少 BD2Launcher.exe: {launcher_exe}")
+
+        ws = os.path.join(self.tmp, "off_chk_ws")
+        game = os.path.join(self.tmp, "off_chk_game")
+        os.makedirs(os.path.join(ws, "server", "config"), exist_ok=True)
+        os.makedirs(os.path.join(ws, "client"), exist_ok=True)
+        os.makedirs(os.path.join(game, "BrownDust II_Data", "Managed"), exist_ok=True)
+        with open(os.path.join(ws, "server", "config", "server.json"), "w", encoding="utf-8") as f:
+            _json.dump({
+                "market": {"client_version": "2.40.16"},
+                "cdn": {"version": "20261202213817", "gamedata_version": "20261209135352"},
+            }, f)
+        with open(os.path.join(ws, "client", "manifest.json"), "w", encoding="utf-8") as f:
+            _json.dump({
+                "files": [{"path": "BrownDust II_Data\\Managed\\Assembly-CSharp.dll", "sha256": "1F4C8DDE" + "0" * 56}],
+                "current_patched": "ADFF5F54",
+            }, f)
+        with open(os.path.join(game, "BrownDust II_Data", "Managed", "Assembly-CSharp.dll"), "wb") as f:
+            f.write(b"fake-new-2.41.13-dll")
+
+        maint_pb = _proto.encode("MaintenanceInfoResponse", {
+            "MarketInfo": {
+                "MarketType": 6,
+                "Version": "2.41.13",
+                "BundleVersion": "20261218115003",
+                "MaintenanceType": 0,
+                "DownloadUrl": "https://www.browndust2.com/",
+            },
+            "ConnectType": 2,
+        })
+        sinfo_pb = _proto.encode("ServerInfoResponse", {
+            "InfoList": [{
+                "GameDataVersion": "20261218122354",
+            }],
+        })
+
+        seen_paths = []
+
+        class _Handler(http.server.BaseHTTPRequestHandler):
+            def do_PUT(self):
+                length = int(self.headers.get("Content-Length") or "0")
+                _ = self.rfile.read(length)
+                seen_paths.append(self.path)
+                if self.path == "/MaintenanceInfo":
+                    b64 = base64.b64encode(maint_pb).decode("ascii")
+                elif self.path == "/ServerInfo":
+                    b64 = base64.b64encode(sinfo_pb).decode("ascii")
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                body = _json.dumps({"errorType": 0, "errorMessage": "", "data": b64}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, fmt, *args):
+                pass
+
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), _Handler)
+        port = httpd.server_address[1]
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        try:
+            probe_ps = os.path.join(self.tmp, "probe_official_chk.ps1")
+            _write_utf8_bom(
+                probe_ps,
+                "\n".join([
+                    "$ErrorActionPreference = 'Stop'",
+                    f"$env:BD2_OFFICIAL_CHECK_URL = 'http://127.0.0.1:{port}'",
+                    f"$asm = [System.Reflection.Assembly]::LoadFrom('{launcher_exe}')",
+                    "$flags = [System.Reflection.BindingFlags]'Public,NonPublic,Static'",
+                    "$backend = $asm.GetType('BD2Launcher.Backend', $true)",
+                    f"$res = $backend.GetMethod('CheckOfficialUpdateInfo', $flags).Invoke($null, @('{ws}', '{game}'))",
+                    "if (-not $res.Checked) { throw ('Checked=false err=' + $res.Error) }",
+                    "if ($res.RemoteClientVersion -ne '2.41.13') { throw ('client ver: ' + $res.RemoteClientVersion) }",
+                    "if ($res.RemoteBundleVersion -ne '20261218115003') { throw ('bundle ver: ' + $res.RemoteBundleVersion) }",
+                    "if ($res.RemoteGameDataVersion -ne '20261218122354') { throw ('gd ver: ' + $res.RemoteGameDataVersion) }",
+                    "if (-not $res.HasClientUpdate) { throw 'expected HasClientUpdate=true' }",
+                    "if (-not $res.HasBundleUpdate) { throw 'expected HasBundleUpdate=true' }",
+                    "if (-not $res.HasGameDataUpdate) { throw 'expected HasGameDataUpdate=true' }",
+                    "if (-not $res.HasHotfixUpdate) { throw 'expected HasHotfixUpdate=true' }",
+                    "if (-not $res.LocalDllDiffersFromManifest) { throw 'expected LocalDllDiffersFromManifest=true' }",
+                    "Write-Host 'OFFICIAL_CHECK_MOCK_OK'",
+                    "exit 0",
+                ]) + "\n",
+            )
+            r = self._run_ps(self.win_ps, probe_ps)
+            self.assertEqual(r.returncode, 0, f"官服更新检测 mock 失败: {r.stdout} {r.stderr}")
+            self.assertIn("OFFICIAL_CHECK_MOCK_OK", r.stdout)
+            self.assertIn("/MaintenanceInfo", seen_paths)
+            self.assertIn("/ServerInfo", seen_paths)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
 
 
 if __name__ == "__main__":

@@ -8,17 +8,20 @@
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://github.com/duanyunlun/bd2-selfhost)
 [![Launcher](https://img.shields.io/badge/.NET%20Framework-4.x%20WPF-512BD4)](./launcher/src/Program.cs)
 
-棕色尘埃 2（Brown Dust II，PC `2.40.16`）单机自建服务端、客户端无损切换工具链、Spine 2D 运行时改图框架与零依赖 WPF 桌面启动器。
+棕色尘埃 2（Brown Dust II，PC `2.41.13`）单机自建服务端、客户端无损切换工具链、Spine 2D 运行时改图框架与零依赖 WPF 桌面启动器。
 
 > **合规与纯净骨架声明**：
 > 1. 本仓库及所有 Release 发行包**完全免费开源，严禁任何商业贩卖、付费打包或二手平台倒卖（若为付费购得，请立即申请退款并举报）**。
 > 2. **严禁且不包含**任何官方游戏客户端 `.exe`、受版权保护的 `.dll`（如 `Assembly-CSharp.dll`）、官方音画资源、**任何 AI 模型权重（`.safetensors` / `.ckpt` / `.gguf` 等）以及任何实际改图 MOD 成品**（仅提供 `BD2ModLoader` 运行时插件与 `BD2 Mod Studio` 工作台骨架，由 `.gitignore` 与 `build_release.ps1` 双重门禁拦截）。使用前需自行安装官方 PC 客户端并按需自备本地 ComfyUI 与模型权重，仅限个人学习与离线研究。
 
+> **项目定位与玩法侧重说明**：
+> 本项目以**单机离线体验**（剧情卡带、角色收集养成、单人玩法、本地 Spine 改图等）为核心，**不侧重多人联网与周期竞技类玩法**（各类赛季、镜中之战/竞技场、角斗场、公会讨伐、排行榜等）。此类玩法仅做了基础协议兼容，**出现 Bug 属于正常现象，后续也大概率不会专门投入精力修复**，使用及反馈前请知悉。
+
 ---
 
 ## 核心特性
 
-- **本地 HTTPS 服务端 + 实时 TCP/UDP 网关**：纯 Python 标准库实现协议分发、AES-256-CBC 加密信封与多槽位 SQLite 状态管理（`:443` + `:9900`），覆盖单机全玩法与好友/助战/公会讨伐/PvP/房聊联机。
+- **本地 HTTPS 服务端 + 实时 TCP/UDP 网关**：纯 Python 标准库实现协议分发、AES-256-CBC 加密信封与多槽位 SQLite 状态管理（`:443` + `:9900`），覆盖单机核心玩法，并附带基础的多人/赛季协议兼容（非维护重点）。
 - **游戏内原生账号系统与 RBAC 控制台**：`BD2AuthBridge` 提供游戏内账号密码登录/注册/记住密码/切换账号原生 UI，并严格按注册账号隔离游戏存档；内置 Web 控制台（`http://127.0.0.1:8899/admin`）支持管理员 RBAC、跨账号代管、邮件/资产发放、Live-Ops 配置、GM 8 项调试面板与**服务端基线快照一键还原**。
 - **官服 / 自建服无损双模式隔离**：基于 `BepInEx`（`BD2HostRewrite` 进程内域名改写、`BD2CacheRedirect` 资源缓存隔离与硬链接复用）与 NTFS Junction 隔离 `LocalLow` 数据，**不修改系统 `hosts` 与代理设置**。
 - **Spine 2D 运行时贴图 MOD 加载器 (`BD2ModLoader`)**：仅在 `private` 模式下启用，切回 `official` 自动停用。支持 `mods\` 目录热监听（约 0.35 秒生效 / `F10` 手动刷新）、Straight-Alpha 像素精准替换、`hidden_slots.txt` 无损 Slot 隐藏，以及 `F9` / `Shift+F9` 游戏内原图导出。

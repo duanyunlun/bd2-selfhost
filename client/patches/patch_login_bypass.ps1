@@ -34,7 +34,9 @@ $before = (Get-FileHash $Dll -Algorithm SHA256).Hash
 Write-Host "DLL: $Dll"
 Write-Host "原哈希: $($before.Substring(0,8))"
 
-Add-Type -Path $Dnlib
+if (-not ([System.Management.Automation.PSTypeName]'dnlib.DotNet.ModuleDefMD').Type) {
+    [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($Dnlib))
+}
 $mod = [dnlib.DotNet.ModuleDefMD]::Load($Dll)
 $nm = $mod.GetTypes() | Where-Object { $_.FullName -eq 'BDNetwork.NetworkManager' }
 if (-not $nm) { throw "找不到 BDNetwork.NetworkManager" }

@@ -81,10 +81,39 @@ if ($running -and -not $Verify) {
 
 # ---------- 1) 文件校验 / 还原 ----------
 Write-Host "`n=== 文件校验 ==="
+$knownPatched = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+if ($m.current_patched) { [void]$knownPatched.Add(([string]$m.current_patched).Trim().ToUpper()) }
+if ($m.patched_hashes) {
+  $offH8 = ''
+  $offEntry = $m.files | Where-Object { $_.path -like '*Assembly-CSharp.dll' } | Select-Object -First 1
+  if ($offEntry -and $offEntry.sha256) { $offH8 = ([string]$offEntry.sha256).Substring(0, 8).ToUpper() }
+  foreach ($prop in $m.patched_hashes.PSObject.Properties) {
+    $k = ([string]$prop.Name).Trim().ToUpper()
+    if ($k.Length -ge 8 -and $k -ne $offH8) { [void]$knownPatched.Add($k.Substring(0, 8)) }
+  }
+}
+$patchedBakPath = Join-Path $Root 'backups\patched-managed\Assembly-CSharp.dll'
+if (Test-Path -LiteralPath $patchedBakPath) {
+  $pbh = HashOf $patchedBakPath
+  if ($pbh.Length -ge 8) { [void]$knownPatched.Add($pbh.Substring(0, 8).ToUpper()) }
+}
+
+function Test-IsNewerOfficialDll([string]$dstPath, [string]$srcPath, [string]$dstHash) {
+  if (-not (Test-Path -LiteralPath $dstPath) -or -not (Test-Path -LiteralPath $srcPath)) { return $false }
+  if (-not $dstHash -or $dstHash.Length -lt 8) { return $false }
+  $h8 = $dstHash.Substring(0, 8).ToUpper()
+  if ($knownPatched.Contains($h8)) { return $false }
+  $dstInfo = Get-Item -LiteralPath $dstPath
+  $srcInfo = Get-Item -LiteralPath $srcPath
+  if ($dstInfo.Length -le 10MB) { return $false }
+  return ($dstInfo.LastWriteTimeUtc -gt $srcInfo.LastWriteTimeUtc.AddHours(1))
+}
+
 $needRestore = @()
 foreach ($f in $m.files) {
   $dst = Join-Path $game $f.path
-  $src = Join-Path $backup (Split-Path $f.path -Leaf)
+  $leaf = Split-Path $f.path -Leaf
+  $src = Join-Path $backup $leaf
   $expectHash = Get-TrustedBackupExpect $f $src
   if (-not (Test-Path $dst)) {
     Write-Host ("  [缺失] {0}" -f $f.path)
@@ -94,6 +123,8 @@ foreach ($f in $m.files) {
   $h = HashOf $dst
   if ($h -eq $expectHash) {
     Write-Host ("  [原版] {0}" -f $f.path)
+  } elseif (($leaf -eq 'Assembly-CSharp.dll') -and (Test-IsNewerOfficialDll $dst $src $h)) {
+    Write-Host ("  [新版官服] 检测到更新的官方原版 Assembly-CSharp.dll ({0})，保留新版不降级" -f $h.Substring(0,8))
   } else {
     Write-Host ("  [已改] {0}  ({1})" -f $f.path, $h.Substring(0,8))
     $needRestore += $f
@@ -205,7 +236,13 @@ foreach ($f in $m.files) {
   $expectHash = Get-TrustedBackupExpect $f $src
   if (-not (Test-Path $dst)) { Write-Host ("  [缺失] {0}" -f $f.path); $allOk = $false; continue }
   $h = HashOf $dst
-  if ($h -ne $expectHash) { Write-Host ("  [!!] {0} {1}" -f $f.path, $h.Substring(0,8)); $allOk = $false }
+  if ($h -ne $expectHash) {
+    if (($leaf -eq 'Assembly-CSharp.dll') -and (Test-IsNewerOfficialDll $dst $src $h)) {
+      Write-Host ("  [保留] {0} 为新版官方原版 ({1})，跳过降级校验" -f $f.path, $h.Substring(0,8))
+    } else {
+      Write-Host ("  [!!] {0} {1}" -f $f.path, $h.Substring(0,8)); $allOk = $false
+    }
+  }
 }
 foreach ($a in $m.injected_artifacts) {
   $p = Join-Path $game $a.path

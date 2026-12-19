@@ -121,10 +121,17 @@ namespace BD2Launcher
 
         public static void LoadLocalConfig(string rootDir, out string gameDir, out string cacheDir, out string pythonExe, out bool skipSync)
         {
+            string language;
+            LoadLocalConfig(rootDir, out gameDir, out cacheDir, out pythonExe, out skipSync, out language);
+        }
+
+        public static void LoadLocalConfig(string rootDir, out string gameDir, out string cacheDir, out string pythonExe, out bool skipSync, out string language)
+        {
             gameDir = "";
             cacheDir = "";
             pythonExe = "";
             skipSync = false;
+            language = "";
             string cfgPath = Path.Combine(rootDir, "launcher", "config.json");
             if (!File.Exists(cfgPath)) return;
             try
@@ -136,22 +143,40 @@ namespace BD2Launcher
                 if (d.ContainsKey("cache_dir") && d["cache_dir"] != null) cacheDir = Convert.ToString(d["cache_dir"]);
                 if (d.ContainsKey("python_exe") && d["python_exe"] != null) pythonExe = Convert.ToString(d["python_exe"]);
                 if (d.ContainsKey("skip_hotfix_sync") && d["skip_hotfix_sync"] != null) skipSync = Convert.ToBoolean(d["skip_hotfix_sync"]);
+                if (d.ContainsKey("language") && d["language"] != null) language = Convert.ToString(d["language"]);
             }
             catch { }
         }
 
-        public static void SaveLocalConfig(string rootDir, string gameDir, string cacheDir, string pythonExe, bool skipSync)
+        public static void SaveLocalConfig(string rootDir, string gameDir, string cacheDir, string pythonExe, bool skipSync, string language = null)
         {
             string dir = Path.Combine(rootDir, "launcher");
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
             string cfgPath = Path.Combine(dir, "config.json");
+            string langToSave = language;
+            if (langToSave == null)
+            {
+                string oGd, oCd, oPy, oLang;
+                bool oSkip;
+                LoadLocalConfig(rootDir, out oGd, out oCd, out oPy, out oSkip, out oLang);
+                langToSave = string.IsNullOrEmpty(oLang) ? I18n.LangCode : oLang;
+            }
             Dictionary<string, object> d = new Dictionary<string, object>();
             d["game_dir"] = gameDir ?? "";
             d["cache_dir"] = cacheDir ?? "";
             d["python_exe"] = pythonExe ?? "";
             d["skip_hotfix_sync"] = skipSync;
+            d["language"] = langToSave ?? "";
             string json = JsonSer.Serialize(d);
             File.WriteAllText(cfgPath, json, new UTF8Encoding(false));
+        }
+
+        public static void SaveLanguageConfig(string rootDir, string language)
+        {
+            string gd, cd, py, oldLang;
+            bool skip;
+            LoadLocalConfig(rootDir, out gd, out cd, out py, out skip, out oldLang);
+            SaveLocalConfig(rootDir, gd, cd, py, skip, language);
         }
 
         public static bool IsPortOpen(string host, int port, int timeoutMs)
@@ -176,9 +201,21 @@ namespace BD2Launcher
             }
         }
 
-        public static string FetchAdminSummaryLine()
+        public static string FormatAdminSummary(LauncherEnv env)
         {
-            if (!IsPortOpen("127.0.0.1", 8899, 250)) return "";
+            if (env == null || !env.HasAdminSummary) return "";
+            string sName = string.IsNullOrEmpty(env.SummarySlotName)
+                ? I18n.T("默认", "Default")
+                : env.SummarySlotName;
+            return I18n.F(
+                "当前存档：#{0}「{1}」  ·  金币 {2:N0}  ·  免费钻 {3:N0}  ·  角色 {4} / 服装 {5}",
+                "Active Save: #{0} \"{1}\"  ·  Gold {2:N0}  ·  Free Dia {3:N0}  ·  Chars {4} / Costumes {5}",
+                env.SummarySlotNo ?? "?", sName, env.SummaryGold, env.SummaryDia, env.SummaryChars, env.SummaryCsts);
+        }
+
+        public static bool FetchAdminSummary(LauncherEnv env)
+        {
+            if (env == null || !IsPortOpen("127.0.0.1", 8899, 250)) return false;
             try
             {
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:8899/admin/summary");
@@ -190,23 +227,31 @@ namespace BD2Launcher
                 {
                     string json = sr.ReadToEnd();
                     Dictionary<string, object> d = JsonSer.DeserializeObject(json) as Dictionary<string, object>;
-                    if (d == null) return "";
+                    if (d == null) return false;
                     Dictionary<string, object> slot = d.ContainsKey("slot") ? d["slot"] as Dictionary<string, object> : null;
                     Dictionary<string, object> user = d.ContainsKey("user") ? d["user"] as Dictionary<string, object> : null;
                     Dictionary<string, object> cnt  = d.ContainsKey("counts") ? d["counts"] as Dictionary<string, object> : null;
-                    string sNo = (slot != null && slot.ContainsKey("slot_no")) ? Convert.ToString(slot["slot_no"]) : "?";
-                    string sName = (slot != null && slot.ContainsKey("slot_name")) ? Convert.ToString(slot["slot_name"]) : "默认";
-                    long gold = (user != null && user.ContainsKey("Gold")) ? Convert.ToInt64(user["Gold"]) : 0;
-                    long dia  = (user != null && user.ContainsKey("FreeJewelry")) ? Convert.ToInt64(user["FreeJewelry"]) : 0;
-                    int chars = (cnt != null && cnt.ContainsKey("characters")) ? Convert.ToInt32(cnt["characters"]) : 0;
-                    int csts  = (cnt != null && cnt.ContainsKey("costumes")) ? Convert.ToInt32(cnt["costumes"]) : 0;
-                    return string.Format("当前存档：#{0}「{1}」  ·  金币 {2:N0}  ·  免费钻 {3:N0}  ·  角色 {4} / 服装 {5}", sNo, sName, gold, dia, chars, csts);
+                    env.SummarySlotNo = (slot != null && slot.ContainsKey("slot_no")) ? Convert.ToString(slot["slot_no"]) : "?";
+                    env.SummarySlotName = (slot != null && slot.ContainsKey("slot_name")) ? Convert.ToString(slot["slot_name"]) : "";
+                    env.SummaryGold = (user != null && user.ContainsKey("Gold")) ? Convert.ToInt64(user["Gold"]) : 0;
+                    env.SummaryDia  = (user != null && user.ContainsKey("FreeJewelry")) ? Convert.ToInt64(user["FreeJewelry"]) : 0;
+                    env.SummaryChars = (cnt != null && cnt.ContainsKey("characters")) ? Convert.ToInt32(cnt["characters"]) : 0;
+                    env.SummaryCsts  = (cnt != null && cnt.ContainsKey("costumes")) ? Convert.ToInt32(cnt["costumes"]) : 0;
+                    env.HasAdminSummary = true;
+                    env.SummaryLine = FormatAdminSummary(env);
+                    return true;
                 }
             }
             catch
             {
-                return "";
+                return false;
             }
+        }
+
+        public static string FetchAdminSummaryLine()
+        {
+            LauncherEnv tmp = new LauncherEnv();
+            return FetchAdminSummary(tmp) ? tmp.SummaryLine : "";
         }
 
         public sealed class UpdateCheckResult
@@ -233,7 +278,7 @@ namespace BD2Launcher
                 }
             }
             catch { }
-            return "1.3.4";
+            return "1.3.5";
         }
 
         public static int CompareSemVer(string a, string b)
@@ -563,7 +608,7 @@ namespace BD2Launcher
                 if (!proc.WaitForExit(180000))
                 {
                     try { proc.Kill(); } catch { }
-                    throw new TimeoutException("PowerShell 脚本执行超时（超过 180 秒）: " + scriptPath);
+                    throw new TimeoutException(I18n.T("PowerShell 脚本执行超时（超过 180 秒）: ", "PowerShell script timed out (>180s): ") + scriptPath);
                 }
                 stdout = outSb.ToString();
                 stderr = errSb.ToString();
@@ -588,7 +633,7 @@ namespace BD2Launcher
                 if (!proc.WaitForExit(180000))
                 {
                     try { proc.Kill(); } catch { }
-                    throw new TimeoutException("PowerShell 脚本执行超时（超过 180 秒）: " + scriptPath);
+                    throw new TimeoutException(I18n.T("PowerShell 脚本执行超时（超过 180 秒）: ", "PowerShell script timed out (>180s): ") + scriptPath);
                 }
                 return proc.ExitCode;
             }
@@ -682,7 +727,7 @@ namespace BD2Launcher
             }
             if (env.ServerRunning)
             {
-                env.SummaryLine = FetchAdminSummaryLine();
+                FetchAdminSummary(env);
             }
             env.ModStudioAvailable = File.Exists(Path.Combine(rootDir, "tools", "mod_studio.py"))
                 && File.Exists(Path.Combine(rootDir, "tools", "mod_studio_ctrl.ps1"));
@@ -730,7 +775,7 @@ namespace BD2Launcher
             string ctrlScript = Path.Combine(rootDir, "tools", "mod_studio_ctrl.ps1");
             if (!File.Exists(studioPy) || !File.Exists(ctrlScript))
             {
-                errDetail = "未找到改图工作台脚本（tools\\mod_studio.py / tools\\mod_studio_ctrl.ps1）。";
+                errDetail = I18n.T("未找到改图工作台脚本（tools\\mod_studio.py / tools\\mod_studio_ctrl.ps1）。", "Mod Studio scripts not found (tools\\mod_studio.py / tools\\mod_studio_ctrl.ps1).");
                 return 2;
             }
 
@@ -749,7 +794,7 @@ namespace BD2Launcher
                     }
                     if (!acquired)
                     {
-                        errDetail = "另一操作正在切换改图工作台状态，请稍后重试。";
+                        errDetail = I18n.T("另一操作正在切换改图工作台状态，请稍后重试。", "Another operation is toggling Mod Studio. Please try again shortly.");
                         return 3;
                     }
 
@@ -779,12 +824,12 @@ namespace BD2Launcher
                     {
                         string tail = ExtractLastNonEmptyLines(allText, 8);
                         errDetail = string.IsNullOrEmpty(tail)
-                            ? string.Format("改图工作台启动失败（退出码 {0}，8199 未监听）。", code)
+                            ? I18n.F("改图工作台启动失败（退出码 {0}，8199 未监听）。", "Failed to start Mod Studio (exit {0}, port 8199 not listening).", code)
                             : tail;
                         return code != 0 ? code : 4;
                     }
 
-                    summary = ExtractSummaryLine(allText, "改图工作台已就绪 (http://127.0.0.1:8199)");
+                    summary = ExtractSummaryLine(allText, I18n.T("改图工作台已就绪 (http://127.0.0.1:8199)", "Mod Studio is ready (http://127.0.0.1:8199)"));
                     if (openBrowser)
                     {
                         try
@@ -793,7 +838,7 @@ namespace BD2Launcher
                         }
                         catch (Exception ex)
                         {
-                            if (onLine != null) onLine("打开浏览器失败: " + ex.Message);
+                            if (onLine != null) onLine(I18n.T("打开浏览器失败: ", "Failed to open browser: ") + ex.Message);
                         }
                     }
                     return 0;
@@ -820,7 +865,7 @@ namespace BD2Launcher
             string ctrlScript = Path.Combine(rootDir, "tools", "mod_studio_ctrl.ps1");
             if (!File.Exists(ctrlScript))
             {
-                errDetail = "未找到改图工作台控制脚本（tools\\mod_studio_ctrl.ps1）。";
+                errDetail = I18n.T("未找到改图工作台控制脚本（tools\\mod_studio_ctrl.ps1）。", "Mod Studio control script not found (tools\\mod_studio_ctrl.ps1).");
                 return 2;
             }
 
@@ -839,7 +884,7 @@ namespace BD2Launcher
                     }
                     if (!acquired)
                     {
-                        errDetail = "另一操作正在切换改图工作台状态，请稍后重试。";
+                        errDetail = I18n.T("另一操作正在切换改图工作台状态，请稍后重试。", "Another operation is toggling Mod Studio. Please try again shortly.");
                         return 3;
                     }
 
@@ -854,12 +899,12 @@ namespace BD2Launcher
                     {
                         string tail = ExtractLastNonEmptyLines(allText, 8);
                         errDetail = string.IsNullOrEmpty(tail)
-                            ? string.Format("停止改图工作台失败（退出码 {0}）。", code)
+                            ? I18n.F("停止改图工作台失败（退出码 {0}）。", "Failed to stop Mod Studio (exit {0}).", code)
                             : tail;
                         return code;
                     }
 
-                    summary = ExtractSummaryLine(allText, "已停止改图工作台与 ComfyUI");
+                    summary = ExtractSummaryLine(allText, I18n.T("已停止改图工作台与 ComfyUI", "Mod Studio and ComfyUI stopped"));
                     return 0;
                 }
                 catch (Exception ex)

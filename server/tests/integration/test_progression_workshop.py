@@ -70,8 +70,8 @@ class TestProgressionWorkshop(IsolatedTestCase):
         awake = repo.get_section(aid, "roster:awake")
         self.assertEqual(len(awake), 88)
         costumes = {co["InvenIndex"]: co for co in projectors.project_costume_info(aid)["CostumeInfo"]}
-        self.assertEqual(len(costumes), 193)
-        self.assertEqual(sum(len(co["PotentialId"]) for co in costumes.values()), 3175)
+        self.assertEqual(len(costumes), 194)
+        self.assertEqual(sum(len(co["PotentialId"]) for co in costumes.values()), 3192)
         for co in costumes.values():
             self.assertEqual(co["Level"], 5)
             group = gamedata.costume_row(co["Id"]).get("CostumeNodeGroupId") or co["Id"]
@@ -88,7 +88,7 @@ class TestProgressionWorkshop(IsolatedTestCase):
                              gamedata.char_imprint_max_levels(uid))
             self.assertEqual(costumes[ch["UseCostume"]]["UseChar"], ch["InvenIndex"])
         skins = repo.get_section(aid, "prestige:skins")
-        self.assertEqual(len(skins), 19)
+        self.assertEqual(len(skins), 21)
         self.assertTrue(skins["296"]["IsSet"])
         self.assertEqual(skins["296"]["TimeValue"], 123)
         rows = gamedata.prestige_skin_rows()
@@ -159,7 +159,7 @@ class TestProgressionWorkshop(IsolatedTestCase):
         items = counts()
         self.assertTrue(all(items[7, iid] == 1 for iid in recipes))
         self.assertEqual(sum(gamedata.resource_row(iid).get("SortType") == 7
-                             for kind, iid in items if kind == 8), 289)
+                             for kind, iid in items if kind == 8), 290)
         self.assertGreaterEqual(projectors.project_login_user(aid)["UserInfo"]["InvenSlot"], len(items) + 100)
 
     def test_equips_max_ranks_copies_and_slots(self):
@@ -169,8 +169,8 @@ class TestProgressionWorkshop(IsolatedTestCase):
 
         self._single("equips", regular_ur4_copies=5, regular_ur3=True)
         rows = projectors.project_equip_info(self.aid)["EquipInfo"]
-        self.assertEqual(len(rows), 281)
-        self.assertEqual(len(economy_repo.list_equips(self.aid)), 281)
+        self.assertEqual(len(rows), 282)
+        self.assertEqual(len(economy_repo.list_equips(self.aid)), 282)
         counts = Counter(row["BaseInfo"]["Id"] for row in rows)
         for group, ids in gamedata.progression_equip_catalog().items():
             self.assertTrue(all(counts[eid] == (3 if group == "regular_ur4" else 1) for eid in ids))
@@ -210,7 +210,7 @@ class TestProgressionWorkshop(IsolatedTestCase):
                 buffs = row.get("CollectionBuffId", 0)
                 expected.update(b for b in (buffs if isinstance(buffs, list) else [buffs]) if b > 0)
         entries, ids = qol._pictorial_collect(aid)
-        self.assertEqual(len(entries), 1231)
+        self.assertEqual(len(entries), 1236)
         self.assertEqual(Counter(ids), expected)
         stats = qol.pictorial_buff_stats(aid)
         self.assertTrue(stats)
@@ -227,9 +227,9 @@ class TestProgressionWorkshop(IsolatedTestCase):
         aid = self.aid
         self._single("cosmetics", titles=False, lobby=False, myroom=False, avatar=False)
         trophies = repo.get_section(aid, "myroom:trophies")
-        self.assertEqual(len(trophies), 320)
+        self.assertEqual(len(trophies), 324)
         bag = {it["Id"]: it["InvenIndex"] for it in economy_repo.list_items(aid) if it["Type"] == 28}
-        self.assertEqual(len(bag), 320)
+        self.assertEqual(len(bag), 324)
         for tid, idx in bag.items():
             self.assertEqual(trophies[str(tid)], {"Id": tid, "InvenIndex": idx, "ContentsType": 0,
                                                   "Season": 0, "UseCount": 0})
@@ -238,7 +238,7 @@ class TestProgressionWorkshop(IsolatedTestCase):
         items = projectors.project_item_info(aid)["ItemInfo"]
         self.assertFalse(any(it["Type"] in (47, 62) for it in items))
         result = self._single("cosmetics", idcards=True)["status"]["cosmetics"]
-        for key, total in dict(titles=351, lobby=592, myroom=353, trophies=320, avatar=348, idcards=1931).items():
+        for key, total in dict(titles=357, lobby=600, myroom=354, trophies=324, avatar=371, idcards=1963).items():
             self.assertEqual(result[key], {"cur": total, "total": total})
         import gamedata
         inter_lobby_ids = {
@@ -246,7 +246,7 @@ class TestProgressionWorkshop(IsolatedTestCase):
             for r in gamedata._load_jsonl(os.path.join(gamedata.COMMON_TABLE_DIR, "LobbySettingItemTable.jsonl"))
             if int(r.get("InteractionId") or 0) > 0
         }
-        self.assertEqual(len(inter_lobby_ids), 23)
+        self.assertEqual(len(inter_lobby_ids), 24)
         owned_lobby_ids = {it["Id"] for it in economy_repo.list_items(aid) if it["Type"] == 25 and it["Count"] > 0}
         self.assertTrue(inter_lobby_ids <= owned_lobby_ids)
         self.assertNotIn(211, owned_lobby_ids)
@@ -293,11 +293,11 @@ class TestProgressionWorkshop(IsolatedTestCase):
         self.assertTrue(set(facilities) <= set(caf["facilities"]))
         self.assertTrue(set(timers) <= set(caf["part_timers"]))
         episodes = repo.get_section(aid, "life:dating")["episodes"]
-        self.assertEqual(sum(ep["LastClearId"] for ep in episodes.values()), 184)
+        self.assertEqual(sum(ep["LastClearId"] for ep in episodes.values()), 194)
         for gid, expected in gamedata.dating_episode_summary().items():
             ep = episodes[str(gid)]
             self.assertEqual((ep["LastClearId"], ep["DatingPoint"]), expected)
-        self.assertEqual(result["results"]["unlocks"]["dating_rewards"], 80)
+        self.assertEqual(result["results"]["unlocks"]["dating_rewards"], 83)
         dating_lobby_ids = {32, 36, 50, 53, 59, 73, 94, 105, 114, 127, 138, 153, 184, 225, 261, 326}
         owned_keys = {(it["Type"], it.get("Id", 0)) for it in economy_repo.list_items(aid) if it["Count"] > 0}
         self.assertTrue(set(gamedata.dating_unlock_rewards()) <= owned_keys)
@@ -464,7 +464,7 @@ class TestProgressionWorkshop(IsolatedTestCase):
                 self.assertTrue(changed["ok"] and changed["backup"]["has_db"])
                 self.assertEqual(changed["summary"]["slot"]["id"], bob["account_id"])
                 self.assertEqual(changed["status"]["roster"]["chars"]["cur"], 88)
-                self.assertEqual(changed["status"]["pictorial"]["core"]["cur"], 1231)
+                self.assertEqual(changed["status"]["pictorial"]["core"]["cur"], 1236)
                 self.assertEqual(request(status_path, target=bob), {"ok": True, **changed["status"]})
                 self.assertEqual(request(status_path, target=alice), before_a)
                 self.assertEqual(request(status_path), {"ok": True, **own["status"]})

@@ -15,9 +15,9 @@ $assets  = Join-Path $Root 'client\assets'
 
 $defs = @(
   [pscustomobject]@{ Mode = 'official'; Name = '棕色尘埃2 官服';   Icon = Join-Path $assets 'official.ico'
-                     Desc = '启动官服：原版 DLL（1F4C8DDE）+ 仅 BD2Trace 抓包' }
+                     Desc = '启动官服：原版 DLL（A7041E00）+ 仅 BD2Trace 抓包' }
   [pscustomobject]@{ Mode = 'private';  Name = '棕色尘埃2 自建服'; Icon = Join-Path $assets 'private.ico'
-                     Desc = '启动自建服：补丁 DLL（98209821）+ 本地服务端 443' }
+                     Desc = '启动自建服：补丁 DLL（970CF012）+ 本地服务端 443' }
 )
 
 $sh = New-Object -ComObject WScript.Shell

@@ -163,17 +163,34 @@ namespace BD2AuthBridge
             PatchProtobufAccessToken(harmony, "Proto.Net.LoginUserRequest", ref _loginAccessTokenProp);
             PatchProtobufAccessToken(harmony, "Proto.Net.JoinUserRequest", ref _joinAccessTokenProp);
 
-            // 2) Secondary hook: obfuscated Session holder property getter
-            string tokTypeName = "\u1f69\u1f63\u1f66\u1f6e\u1f61\u1f6c\u1f66\u1f6e\u1f66\u1f6d\u1f62";
-            string tokPropName = "\u1f6b\u1f65\u1f62\u1f62\u1f63\u1f6a\u1f62\u1f63\u1f63\u1f61\u1f68";
-            string tokGetterFallback = "\u1f6d\u1f65\u1f6d\u1f66\u1f6a\u1f61\u1f6b\u1f63\u1f6d\u1f62\u1f67";
-            Type tokType = AccessTools.TypeByName(tokTypeName);
-            if (tokType != null)
+            // 2) Secondary hook: obfuscated Session holder property getter (2.41.13 first, 2.40.16 fallback)
+            string[][] tokCandidates = new string[][]
             {
-                MethodInfo getter = AccessTools.PropertyGetter(tokType, tokPropName);
+                // 2.41.13
+                new string[]
+                {
+                    "\u1f6a\u1f6e\u1f63\u1f6b\u1f6e\u1f6e\u1f63\u1f69\u1f65\u1f6f\u1f60",
+                    "\u1f6d\u1f6a\u1f6b\u1f6b\u1f6a\u1f67\u1f6c\u1f60\u1f68\u1f6b\u1f63",
+                    "\u1f65\u1f68\u1f69\u1f6b\u1f6b\u1f60\u1f60\u1f60\u1f6c\u1f6f\u1f6b"
+                },
+                // 2.40.16
+                new string[]
+                {
+                    "\u1f69\u1f63\u1f66\u1f6e\u1f61\u1f6c\u1f66\u1f6e\u1f66\u1f6d\u1f62",
+                    "\u1f6b\u1f65\u1f62\u1f62\u1f63\u1f6a\u1f62\u1f63\u1f63\u1f61\u1f68",
+                    "\u1f6d\u1f65\u1f6d\u1f66\u1f6a\u1f61\u1f6b\u1f63\u1f6d\u1f62\u1f67"
+                }
+            };
+            bool patchedTokGetter = false;
+            for (int i = 0; i < tokCandidates.Length; i++)
+            {
+                string[] cand = tokCandidates[i];
+                Type tokType = AccessTools.TypeByName(cand[0]);
+                if (tokType == null) continue;
+                MethodInfo getter = AccessTools.PropertyGetter(tokType, cand[1]);
                 if (getter == null)
                 {
-                    getter = AccessTools.Method(tokType, tokGetterFallback);
+                    getter = AccessTools.Method(tokType, cand[2]);
                 }
                 if (getter != null)
                 {
@@ -182,15 +199,13 @@ namespace BD2AuthBridge
                         postfix: new HarmonyMethod(typeof(AuthBridgePlugin), "AccessTokenGetterPostfix")
                     );
                     Log.LogInfo("Patched AccessToken getter: " + tokType.Name + "." + getter.Name);
-                }
-                else
-                {
-                    Log.LogWarning("BD2AuthBridge: AccessToken getter not found");
+                    patchedTokGetter = true;
+                    break;
                 }
             }
-            else
+            if (!patchedTokGetter)
             {
-                Log.LogWarning("BD2AuthBridge: AccessToken holder type not found");
+                Log.LogWarning("BD2AuthBridge: AccessToken getter not found");
             }
 
             Type platType = AccessTools.TypeByName("gamfs.Platform.PlatformManager");

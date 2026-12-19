@@ -5,9 +5,9 @@
   "files": [
     {
       "path": "BrownDust II_Data\\Managed\\Assembly-CSharp.dll",
-      "sha256": "1F4C8DDE23CDB1F2492A47C16BF81D58E65DC8D485AA8123E579545D659BE361",
-      "size": 54544896,
-      "note": "唯一的游戏逻辑补丁目标"
+      "sha256": "A7041E00131CBB213EAD8193D9FDDFF15A5B79E7B2BCCB4C16588FC9E481C9BA",
+      "size": 54602752,
+      "note": "唯一的游戏逻辑补丁目标 (PC 2.41.13)"
     },
     {
       "path": "launcher.settings",
@@ -55,10 +55,12 @@
     }
   ],
   "patched_hashes": {
-    "1F4C8DDE": "官方原版",
-    "0AEED426": "Neon 短路 + IAP 补丁",
-    "ADFF5F54": "上一版 + 登录兜底（子代理）",
-    "98209821": "当前：Neon 短路 + IAP + 登录 AES key 兜底"
+    "1F4C8DDE": "官方原版 (2.40.16)",
+    "0AEED426": "Neon 短路 + IAP 补丁 (2.40.16)",
+    "ADFF5F54": "上一版 + 登录兜底 (2.40.16)",
+    "98209821": "历史：Neon 短路 + IAP + 登录 AES key 兜底 (2.40.16)",
+    "A7041E00": "官方原版 (2.41.13)",
+    "970CF012": "当前 (2.41.13)：Neon 短路 + IAP + 登录 AES key 兜底"
   },
-  "current_patched": "ADFF5F54"
+  "current_patched": "970CF012"
 }

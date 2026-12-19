@@ -42,10 +42,17 @@ function Get-Hash8([string]$p) {
 }
 
 $curHash = Get-Hash8 $dll
-if (-not (Test-Path $orig) -and $curHash -and ($curHash -ne $expectPatch)) {
+$autoCreatedOrig = $false
+if ($curHash -eq $officialH8 -and (Get-Hash8 $orig) -ne $officialH8) {
+  New-Item -ItemType Directory -Force -Path (Split-Path $orig) | Out-Null
+  Copy-Item $dll $orig -Force
+  Write-BD2OriginalBackupManifest -BackupDir (Split-Path -Parent $orig) -Source 'apply_private_upgrade'
+  Write-Host "  检测到新版官方原版 Assembly-CSharp.dll ($curHash)，已自动更新本地备份"
+} elseif (-not (Test-Path $orig) -and $curHash -and ($curHash -ne $expectPatch)) {
   New-Item -ItemType Directory -Force -Path (Split-Path $orig) | Out-Null
   Copy-Item $dll $orig -Force
   Write-BD2OriginalBackupManifest -BackupDir (Split-Path -Parent $orig) -Source 'apply_private'
+  $autoCreatedOrig = $true
   Write-Host "  已自动备份原版 Assembly-CSharp.dll -> $orig"
 }
 
@@ -80,6 +87,41 @@ if ($curHash -eq $expectPatch) {
     $out | Select-Object -Last 1 | ForEach-Object { "     $_" }
     if ($code -ne 0) {
       $out | Select-Object -Last 6 | ForEach-Object { "     !! $_" }
+      # 立即回滚 DLL，避免在游戏目录残留半成品
+      if (Test-Path $orig) {
+        try {
+          Set-ItemProperty $dll -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue
+          Copy-Item $orig $dll -Force
+          Write-Host "  已从备份回滚 Assembly-CSharp.dll -> $(Get-Hash8 $dll)"
+        } catch {
+          Write-Host "  [!] 回滚 Assembly-CSharp.dll 失败: $($_.Exception.Message)"
+        }
+      }
+      # 若本次自动创建的原版备份本身并非受支持的官服基准，清理之以免污染备份
+      if ($autoCreatedOrig -and (Get-Hash8 $orig) -ne $officialH8) {
+        try {
+          Remove-Item $orig -Force -ErrorAction SilentlyContinue
+          $origManifest = Join-Path (Split-Path -Parent $orig) 'manifest.json'
+          if (Test-Path $origManifest) { Remove-Item $origManifest -Force -ErrorAction SilentlyContinue }
+          Write-Host "  已移除无效的自动原版备份（哈希与官服基准 $officialH8 不符）"
+        } catch { }
+      }
+      $afterRollback = Get-Hash8 $dll
+      if ($afterRollback -ne $officialH8) {
+        $targetVer = '2.41.13'
+        try {
+          $srvJson = Join-Path $Root 'server\config\server.json'
+          if (Test-Path $srvJson) {
+            $sj = Get-Content $srvJson -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($sj.market -and $sj.market.client_version) { $targetVer = [string]$sj.market.client_version }
+          }
+        } catch { }
+        Write-Host ""
+        Write-Host "  [版本不匹配] 当前 Assembly-CSharp.dll 哈希 ($afterRollback) 与本版本支持的 PC $targetVer ($officialH8) 不符。"
+        Write-Host "  官服客户端可能已更新至新版（如 2.41.x），或本地残留了旧补丁。已自动回滚 DLL。"
+        Write-Host "  [Version Mismatch] Current Assembly-CSharp.dll ($afterRollback) does not match supported PC $targetVer ($officialH8)."
+        Write-Host "  The official client may have updated (e.g. 2.41.x) or still has an old patch. DLL has been rolled back."
+      }
       throw "补丁失败(exit=$code): $p（补丁链必须全部成功，否则会静默漏打）"
     }
   }

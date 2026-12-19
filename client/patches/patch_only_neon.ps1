@@ -47,7 +47,9 @@ if ($Restore) {
     exit 0
 }
 
-Add-Type -Path $dnlib
+if (-not ([System.Management.Automation.PSTypeName]'dnlib.DotNet.ModuleDefMD').Type) {
+    [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($dnlib))
+}
 $asm = [dnlib.DotNet.ModuleDefMD]::Load($Original)
 $OP = [dnlib.DotNet.Emit.OpCodes]
 

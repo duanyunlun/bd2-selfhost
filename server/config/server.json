@@ -12,17 +12,17 @@
     "gamedata_url": "https://localhost/GameData"
   },
   "cdn": {
-    "version": "20261202213817",
-    "version_sd": "20261202213817",
+    "version": "20261218115003",
+    "version_sd": "20261218115003",
     "resolution": "HD",
-    "gamedata_version": "20261209135352",
+    "gamedata_version": "20261218133354",
     "root_dir": "D:\\BD2CDN",
     "gamedata_root_dir": "gamedata",
-    "mirror_version": "20261202213817"
+    "mirror_version": "20261218115003"
   },
   "market": {
     "type": 6,
-    "client_version": "2.40.16",
+    "client_version": "2.41.13",
     "language": 5,
     "country": "CN"
   },

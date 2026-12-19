@@ -8,17 +8,20 @@
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://github.com/duanyunlun/bd2-selfhost)
 [![Launcher](https://img.shields.io/badge/.NET%20Framework-4.x%20WPF-512BD4)](./launcher/src/Program.cs)
 
-Self-hosted local server, lossless client mode-switching toolchain, Spine 2D runtime texture modding framework, and zero-dependency WPF launcher for *Brown Dust II* (PC `2.40.16`).
+Self-hosted local server, lossless client mode-switching toolchain, Spine 2D runtime texture modding framework, and zero-dependency WPF launcher for *Brown Dust II* (PC `2.41.13`).
 
 > **Compliance & Skeleton-Only Notice**:
 > 1. This project is **100% free and open-source; commercial use, paid bundling, or reselling on any marketplace is strictly prohibited (if you paid for this software, request a refund immediately)**.
 > 2. This repository and its Release artifacts strictly contain **zero official client executables, proprietary DLLs (e.g. `Assembly-CSharp.dll`), copyrighted game assets, AI model weights (`.safetensors` / `.ckpt` / `.gguf`, etc.), or actual finished MOD images**. Only the `BD2ModLoader` runtime plugin and `BD2 Mod Studio` workbench skeleton are shipped, enforced by `.gitignore` and automated pre-package checks in `build_release.ps1`. Users must provide their own legally installed official PC client and bring their own local ComfyUI/weights if using AI editing. Intended strictly for offline learning and research.
 
+> **Scope & Maintenance Note**:
+> This project focuses on the **offline singleplayer experience** (story packs, character collection/progression, solo modes, local Spine modding, etc.) and **does not prioritize multiplayer or seasonal competitive modes** (seasons, PvP/Mirror Wars, Colosseum, Guild Raids, leaderboards, etc.). Those modes only have basic protocol compatibility; **bugs in them are expected and will most likely not be fixed going forward**.
+
 ---
 
 ## Features
 
-- **Local HTTPS Server + Realtime TCP/UDP Gateway**: Pure-Python protocol router (`:443`) and multiplayer gateway (`:9900`) with AES-256-CBC envelope codec and SQLite persistence, covering singleplayer content as well as friends, supporters, guild raids, PvP, and chat.
+- **Local HTTPS Server + Realtime TCP/UDP Gateway**: Pure-Python protocol router (`:443`) and multiplayer gateway (`:9900`) with AES-256-CBC envelope codec and SQLite persistence, covering core singleplayer content alongside basic protocol compatibility for multiplayer/seasonal modes (not a maintenance priority).
 - **In-Game Account UI & RBAC Admin Console**: `BD2AuthBridge` provides a native in-game Login / Register / Remember Password / Account Switcher UI bound strictly to per-account saves; the Web Console (`http://127.0.0.1:8899/admin`) adds Admin/Player RBAC, cross-account management, mail/item delivery, Live-Ops controls, GM cheats panel, and **one-click server baseline snapshot/restore**.
 - **Lossless Dual-Mode Isolation**: Switches between **Private** and **Official** modes using `BepInEx` (`BD2HostRewrite` in-process URL rewriting, `BD2CacheRedirect` bundle cache isolation with hardlink reuse) and an NTFS Junction over `LocalLow`, **without modifying `hosts` or system proxy settings**.
 - **Spine 2D Runtime Texture Mod Loader (`BD2ModLoader`)**: Active only in `private` mode (automatically disabled in `official` mode). Supports hot-reloading `mods\` (~0.35s watcher / `F10` manual), Straight-Alpha texture hot-swapping, lossless slot hiding via `hidden_slots.txt`, and in-game `F9` / `Shift+F9` original atlas dumping.

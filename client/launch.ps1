@@ -97,8 +97,26 @@ try {
   # ---- 校验切换结果 ----
   $fullH = Get-BD2FileSha256 -Path $dll
   $h = if ($fullH.Length -ge 8) { $fullH.Substring(0, 8) } else { '' }
-  if ($h -ne $expect) { throw ("DLL 哈希不符: 实际 {0}，期望 {1}" -f $h, $expect) }
-  Write-Host ("  DLL = {0}  OK" -f $h)
+  if ($h -ne $expect) {
+    $keepNewOfficial = $false
+    if ($Mode -eq 'official' -and $h -ne $PatchedHash -and (Test-Path -LiteralPath $dll)) {
+      $origBakDll = Join-Path $Root 'backups\original-managed\Assembly-CSharp.dll'
+      if (Test-Path -LiteralPath $origBakDll) {
+        $dstInfo = Get-Item -LiteralPath $dll
+        $srcInfo = Get-Item -LiteralPath $origBakDll
+        if ($dstInfo.Length -gt 10MB -and $dstInfo.LastWriteTimeUtc -gt $srcInfo.LastWriteTimeUtc.AddHours(1)) {
+          $keepNewOfficial = $true
+        }
+      }
+    }
+    if ($keepNewOfficial) {
+      Write-Host ("  DLL = {0}  OK（保留新版官服原版）" -f $h)
+    } else {
+      throw ("DLL 哈希不符: 实际 {0}，期望 {1}" -f $h, $expect)
+    }
+  } else {
+    Write-Host ("  DLL = {0}  OK" -f $h)
+  }
 
   $bepDir = Join-Path $GameDir 'BepInEx'
   $pluginsDir = Join-Path $bepDir 'plugins'

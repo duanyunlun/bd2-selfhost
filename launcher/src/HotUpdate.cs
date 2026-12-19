@@ -79,7 +79,7 @@ namespace BD2Launcher
                 }
                 catch (Exception ex)
                 {
-                    if (onLog != null) onLog("[热更新] 校验清单通道失败 (" + u + "): " + ex.Message);
+                    if (onLog != null) onLog(I18n.T("[热更新] 校验清单通道失败 (", "[HotUpdate] Checksum mirror failed (") + u + "): " + ex.Message);
                 }
             }
             return "";
@@ -89,8 +89,8 @@ namespace BD2Launcher
         {
             try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
             string[] candidates = BuildMirrorCandidates(primaryUrl);
-            if (candidates.Length == 0) throw new ArgumentException("下载地址为空");
-            string lastErr = "下载失败";
+            if (candidates.Length == 0) throw new ArgumentException(I18n.T("下载地址为空", "Download URL is empty"));
+            string lastErr = I18n.T("下载失败", "Download failed");
             string partPath = destPath + ".part";
 
             for (int i = 0; i < candidates.Length; i++)
@@ -98,7 +98,7 @@ namespace BD2Launcher
                 string u = candidates[i];
                 try
                 {
-                    if (onLog != null) onLog("[热更新] 正在从通道 " + (i + 1) + "/" + candidates.Length + " 下载: " + u);
+                    if (onLog != null) onLog(I18n.F("[热更新] 正在从通道 {0}/{1} 下载: {2}", "[HotUpdate] Downloading from mirror {0}/{1}: {2}", i + 1, candidates.Length, u));
                     if (File.Exists(partPath)) File.Delete(partPath);
 
                     HttpWebRequest req = (HttpWebRequest)WebRequest.Create(u);
@@ -135,10 +135,10 @@ namespace BD2Launcher
                 {
                     lastErr = ex.Message;
                     try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
-                    if (onLog != null) onLog("[热更新] 通道失败 (" + u + "): " + ex.Message);
+                    if (onLog != null) onLog(I18n.T("[热更新] 通道失败 (", "[HotUpdate] Mirror failed (") + u + "): " + ex.Message);
                 }
             }
-            throw new IOException("所有下载通道均失败：" + lastErr);
+            throw new IOException(I18n.T("所有下载通道均失败：", "All download mirrors failed: ") + lastErr);
         }
 
         public static void ExtractZipSafe(string zipPath, string destDir)
@@ -155,7 +155,7 @@ namespace BD2Launcher
                     string dest = Path.GetFullPath(Path.Combine(destDir, rel.Replace('/', Path.DirectorySeparatorChar)));
                     if (!dest.StartsWith(baseFull, StringComparison.OrdinalIgnoreCase))
                     {
-                        throw new InvalidDataException("非法归档路径: " + rel);
+                        throw new InvalidDataException(I18n.T("非法归档路径: ", "Invalid archive path: ") + rel);
                     }
                     if (rel.EndsWith("/"))
                     {
@@ -182,21 +182,21 @@ namespace BD2Launcher
         {
             if (string.IsNullOrEmpty(zipPath) || !File.Exists(zipPath))
             {
-                throw new FileNotFoundException("找不到热更新压缩包: " + zipPath);
+                throw new FileNotFoundException(I18n.T("找不到热更新压缩包: ", "Hot-update archive not found: ") + zipPath);
             }
             string expNorm = (expectedSha256 ?? "").Trim();
             if (requireSha256 && expNorm.Length != 64)
             {
-                throw new InvalidDataException("缺少有效的热更新包 SHA-256 校验值，已拒绝安装未校验更新包。");
+                throw new InvalidDataException(I18n.T("缺少有效的热更新包 SHA-256 校验值，已拒绝安装未校验更新包。", "Missing valid SHA-256 checksum; refusing to install unverified update package."));
             }
             string actualSha = ComputeFileSha256(zipPath);
             if (!string.IsNullOrEmpty(expNorm) &&
                 !string.Equals(actualSha, expNorm, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException(
-                    "热更新包 SHA-256 校验失败！\n期望: " + expNorm + "\n实际: " + actualSha);
+                    I18n.F("热更新包 SHA-256 校验失败！\n期望: {0}\n实际: {1}", "Hot-update SHA-256 verification failed!\nExpected: {0}\nActual: {1}", expNorm, actualSha));
             }
-            if (onLog != null) onLog("[热更新] SHA-256 校验通过: " + actualSha);
+            if (onLog != null) onLog(I18n.T("[热更新] SHA-256 校验通过: ", "[HotUpdate] SHA-256 verified: ") + actualSha);
 
             string tmpRoot = Path.Combine(Path.GetTempPath(), "BD2SelfHost-Update-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             string stageDir = Path.Combine(tmpRoot, "staged");
@@ -214,7 +214,7 @@ namespace BD2Launcher
             if (!File.Exists(Path.Combine(effectiveStage, "VERSION")) ||
                 !File.Exists(Path.Combine(effectiveStage, "BD2Launcher.exe")))
             {
-                throw new InvalidDataException("热更新包内容不完整（缺少 VERSION 或 BD2Launcher.exe）。");
+                throw new InvalidDataException(I18n.T("热更新包内容不完整（缺少 VERSION 或 BD2Launcher.exe）。", "Hot-update archive is incomplete (missing VERSION or BD2Launcher.exe)."));
             }
 
             string applySrc = Path.Combine(effectiveStage, "launcher", "apply_update.ps1");
@@ -224,7 +224,7 @@ namespace BD2Launcher
             }
             if (!File.Exists(applySrc))
             {
-                throw new FileNotFoundException("缺少热更新应用脚本 launcher\\apply_update.ps1");
+                throw new FileNotFoundException(I18n.T("缺少热更新应用脚本 launcher\\apply_update.ps1", "Missing hot-update applier script launcher\\apply_update.ps1"));
             }
             string runApply = Path.Combine(tmpRoot, "run_apply.ps1");
             File.Copy(applySrc, runApply, true);
@@ -251,7 +251,7 @@ namespace BD2Launcher
             psi.CreateNoWindow = true;
             psi.WindowStyle = ProcessWindowStyle.Hidden;
 
-            if (onLog != null) onLog("[热更新] 已拉起独立更新器，准备重启完成覆盖...");
+            if (onLog != null) onLog(I18n.T("[热更新] 已拉起独立更新器，准备重启完成覆盖...", "[HotUpdate] Launched external updater; restarting to apply files..."));
             return Process.Start(psi);
         }
 

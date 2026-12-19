@@ -204,7 +204,8 @@ class TestCdnAndHotfixSync(unittest.TestCase):
              mock.patch.object(soh, "PRIVATE_STATE", priv_state), \
              mock.patch.object(soh, "CDN_ROOT", cdn_root), \
              mock.patch.object(soh, "GAME_DIR", os.path.join(fake_root, "game")), \
-             mock.patch.object(soh, "LL_GAME_DIR", os.path.join(fake_root, "nonexistent_ll")):
+             mock.patch.object(soh, "LL_GAME_DIR", os.path.join(fake_root, "nonexistent_ll")), \
+             mock.patch.object(soh, "_read_official_playerprefs_bundle_info", return_value=("HD", "")):
             # 场景 A: 无 file.json 也应成功同时写出 HD 与 SD 目录及 catalog_sound.json
             changed, info = soh._sync_addressables(server_cfg, trace_info, {}, check_only=False, force=False)
             self.assertTrue(changed)
@@ -335,6 +336,7 @@ class TestCdnAndHotfixSync(unittest.TestCase):
              mock.patch.object(soh, "OFFICIAL_BUNDLE_CACHE", off_cache), \
              mock.patch.object(soh, "GAME_DIR", os.path.join(fake_root, "game")), \
              mock.patch.object(soh, "LL_GAME_DIR", os.path.join(fake_root, "nonexistent_ll")), \
+             mock.patch.object(soh, "_read_official_playerprefs_bundle_info", return_value=("HD", "")), \
              mock.patch("os.link", side_effect=_mock_exdev_for_bundle):
             changed, _ = soh._sync_addressables(server_cfg, trace_info, {}, check_only=False, force=False)
             self.assertTrue(changed)

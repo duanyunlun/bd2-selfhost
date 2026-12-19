@@ -45,14 +45,14 @@ namespace BD2Launcher
             _appendLog = appendLog;
             _onRefreshParent = onRefreshParent;
 
-            Title = "路径设置与环境自检";
+            Title = I18n.T("路径设置与环境自检", "Paths & Environment Check");
             Owner = owner;
-            Width = 670;
-            Height = 640;
+            Width = 720;
+            Height = 650;
             ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             Background = Palette.BgWindow;
-            FontFamily = new FontFamily("Microsoft YaHei UI");
+            FontFamily = I18n.UiFont();
             Foreground = Palette.TextMain;
 
             BuildUi(curEnv);
@@ -71,8 +71,8 @@ namespace BD2Launcher
             // Header
             StackPanel head = new StackPanel();
             head.Margin = new Thickness(0, 0, 0, 12);
-            TextBlock h1 = new TextBlock { Text = "BD2 路径配置与环境自检", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = Palette.TextMain };
-            TextBlock h2 = new TextBlock { Text = "安装路径与缓存路径默认支持全盘自动检索（留空即自动识别）；如目录特殊也可在此手动指定。", FontSize = 12, Foreground = Palette.TextMuted, Margin = new Thickness(0, 4, 0, 0) };
+            TextBlock h1 = new TextBlock { Text = I18n.T("BD2 路径配置与环境自检", "BD2 Paths & Environment Check"), FontSize = 18, FontWeight = FontWeights.Bold, Foreground = Palette.TextMain };
+            TextBlock h2 = new TextBlock { Text = I18n.T("安装路径与缓存路径默认支持全盘自动检索（留空即自动识别）；如目录特殊也可在此手动指定。", "Install and cache folders are auto-detected across fixed drives when left blank; override manually if needed."), FontSize = 12, Foreground = Palette.TextMuted, Margin = new Thickness(0, 4, 0, 0) };
             head.Children.Add(h1);
             head.Children.Add(h2);
             Grid.SetRow(head, 0);
@@ -88,20 +88,20 @@ namespace BD2Launcher
             pathCard.Margin = new Thickness(0, 0, 0, 12);
 
             StackPanel pathStack = new StackPanel();
-            pathStack.Children.Add(MakeFieldLabel("BD2 游戏安装路径（含 BrownDust II.exe，留空自动全盘检索）"));
+            pathStack.Children.Add(MakeFieldLabel(I18n.T("BD2 游戏安装路径（含 BrownDust II.exe，留空自动全盘检索）", "BD2 Game Folder (containing BrownDust II.exe; blank = auto-detect)")));
             Grid gRow = new Grid();
             gRow.Margin = new Thickness(0, 4, 0, 10);
             gRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             gRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             _txtGameDir = MakeTextBox(env != null ? env.GameDir : "");
             AutomationProperties.SetAutomationId(_txtGameDir, "TxtGameDir");
-            Button btnBrowseGame = MakeSmallBtn("浏览...", Palette.SlateBtn);
+            Button btnBrowseGame = MakeSmallBtn(I18n.T("浏览...", "Browse..."), Palette.SlateBtn);
             btnBrowseGame.Margin = new Thickness(8, 0, 0, 0);
             btnBrowseGame.Click += delegate
             {
                 using (System.Windows.Forms.FolderBrowserDialog dlg = new System.Windows.Forms.FolderBrowserDialog())
                 {
-                    dlg.Description = "选择包含 BrownDust II.exe 的游戏安装目录";
+                    dlg.Description = I18n.T("选择包含 BrownDust II.exe 的游戏安装目录", "Select the game folder containing BrownDust II.exe");
                     if (Directory.Exists(_txtGameDir.Text)) dlg.SelectedPath = _txtGameDir.Text;
                     if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
                     {
@@ -115,20 +115,20 @@ namespace BD2Launcher
             gRow.Children.Add(btnBrowseGame);
             pathStack.Children.Add(gRow);
 
-            pathStack.Children.Add(MakeFieldLabel("BD2 官服缓存路径（如 D:\\Gamfs_BrownDust II，留空自动全盘检索）"));
+            pathStack.Children.Add(MakeFieldLabel(I18n.T("BD2 官服缓存路径（如 D:\\Gamfs_BrownDust II，留空自动全盘检索）", "BD2 Official Cache Folder (e.g. D:\\Gamfs_BrownDust II; blank = auto-detect)")));
             Grid cRow = new Grid();
             cRow.Margin = new Thickness(0, 4, 0, 10);
             cRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             cRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             _txtCacheDir = MakeTextBox(env != null ? env.CacheDir : "");
             AutomationProperties.SetAutomationId(_txtCacheDir, "TxtCacheDir");
-            Button btnBrowseCache = MakeSmallBtn("浏览...", Palette.SlateBtn);
+            Button btnBrowseCache = MakeSmallBtn(I18n.T("浏览...", "Browse..."), Palette.SlateBtn);
             btnBrowseCache.Margin = new Thickness(8, 0, 0, 0);
             btnBrowseCache.Click += delegate
             {
                 using (System.Windows.Forms.FolderBrowserDialog dlg = new System.Windows.Forms.FolderBrowserDialog())
                 {
-                    dlg.Description = "选择 BD2 官服资源缓存目录（通常名为 Gamfs_BrownDust II）";
+                    dlg.Description = I18n.T("选择 BD2 官服资源缓存目录（通常名为 Gamfs_BrownDust II）", "Select the official BD2 cache folder (usually Gamfs_BrownDust II)");
                     if (Directory.Exists(_txtCacheDir.Text)) dlg.SelectedPath = _txtCacheDir.Text;
                     if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
                     {
@@ -142,18 +142,18 @@ namespace BD2Launcher
             cRow.Children.Add(btnBrowseCache);
             pathStack.Children.Add(cRow);
 
-            pathStack.Children.Add(MakeFieldLabel("Python 3.10+ 运行时（内置便携环境已自动识别，留空即可）"));
+            pathStack.Children.Add(MakeFieldLabel(I18n.T("Python 3.10+ 运行时（内置便携环境已自动识别，留空即可）", "Python 3.10+ Executable (blank = bundled portable runtime)")));
             Grid pRow = new Grid();
             pRow.Margin = new Thickness(0, 4, 0, 10);
             pRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             pRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             _txtPython = MakeTextBox(env != null ? env.PythonExe : "");
-            Button btnBrowsePy = MakeSmallBtn("浏览...", Palette.SlateBtn);
+            Button btnBrowsePy = MakeSmallBtn(I18n.T("浏览...", "Browse..."), Palette.SlateBtn);
             btnBrowsePy.Margin = new Thickness(8, 0, 0, 0);
             btnBrowsePy.Click += delegate
             {
                 Microsoft.Win32.OpenFileDialog dlg = new Microsoft.Win32.OpenFileDialog();
-                dlg.Filter = "python.exe|python.exe|所有文件|*.*";
+                dlg.Filter = I18n.T("python.exe|python.exe|所有文件|*.*", "python.exe|python.exe|All Files|*.*");
                 if (dlg.ShowDialog(this) == true)
                 {
                     _txtPython.Text = dlg.FileName;
@@ -166,7 +166,7 @@ namespace BD2Launcher
             pathStack.Children.Add(pRow);
 
             _chkSync = new CheckBox();
-            _chkSync.Content = "启动自建服前自动同步官服热更内容（推荐开启）";
+            _chkSync.Content = I18n.T("启动自建服前自动同步官服热更内容（推荐开启）", "Auto-sync official hotfixes before launching private client (recommended)");
             _chkSync.IsChecked = env == null || !env.SkipHotfixSync;
             _chkSync.Foreground = Palette.TextMain;
             _chkSync.FontSize = 12;
@@ -199,20 +199,20 @@ namespace BD2Launcher
             _lblStatus = new TextBlock { Text = "", Foreground = Palette.TextMuted, VerticalAlignment = VerticalAlignment.Center, FontSize = 12, TextWrapping = TextWrapping.Wrap };
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal };
 
-            Button btnAutoDetect = MakeSmallBtn("自动检索路径", Palette.SlateBtn);
+            Button btnAutoDetect = MakeSmallBtn(I18n.T("自动检索路径", "Auto-Detect"), Palette.SlateBtn);
             btnAutoDetect.Margin = new Thickness(0, 0, 8, 0);
             btnAutoDetect.Click += delegate { AutoDetectPathsAsync(); };
 
-            Button btnRecheck = MakeSmallBtn("重新检测", Palette.SlateBtn);
+            Button btnRecheck = MakeSmallBtn(I18n.T("重新检测", "Re-check"), Palette.SlateBtn);
             btnRecheck.Margin = new Thickness(0, 0, 8, 0);
             btnRecheck.Click += delegate { SaveAndRecheck(); };
 
-            _btnInit = MakeSmallBtn("一键初始化 / 修复环境", Palette.EmeraldDark);
+            _btnInit = MakeSmallBtn(I18n.T("一键初始化 / 修复环境", "Init / Repair Env"), Palette.EmeraldDark);
             _btnInit.BorderBrush = Palette.Emerald;
             _btnInit.Margin = new Thickness(0, 0, 8, 0);
             _btnInit.Click += delegate { RunInitAsync(); };
 
-            _btnSave = MakeSmallBtn("保存并关闭", Palette.SkyDark);
+            _btnSave = MakeSmallBtn(I18n.T("保存并关闭", "Save & Close"), Palette.SkyDark);
             _btnSave.BorderBrush = Palette.Sky;
             _btnSave.Click += delegate
             {
@@ -237,7 +237,7 @@ namespace BD2Launcher
         private void SaveConfigOnly()
         {
             bool skipSync = _chkSync.IsChecked != true;
-            Backend.SaveLocalConfig(_rootDir, _txtGameDir.Text.Trim(), _txtCacheDir.Text.Trim(), _txtPython.Text.Trim(), skipSync);
+            Backend.SaveLocalConfig(_rootDir, _txtGameDir.Text.Trim(), _txtCacheDir.Text.Trim(), _txtPython.Text.Trim(), skipSync, I18n.LangCode);
             if (_onRefreshParent != null) _onRefreshParent();
         }
 
@@ -248,8 +248,8 @@ namespace BD2Launcher
             {
                 _btnInit.IsEnabled = true;
                 _btnSave.IsEnabled = true;
-                _lblStatus.Text = prefix + "：" + ex.Message;
-                MessageBox.Show(this, prefix + "失败：\n\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                _lblStatus.Text = prefix + I18n.T("：", ": ") + ex.Message;
+                MessageBox.Show(this, prefix + I18n.T("失败：\n\n", " failed:\n\n") + ex.Message, I18n.T("错误", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             }));
         }
 
@@ -258,8 +258,8 @@ namespace BD2Launcher
             _txtGameDir.Text = "";
             _txtCacheDir.Text = "";
             bool skipSync = _chkSync.IsChecked != true;
-            Backend.SaveLocalConfig(_rootDir, "", "", _txtPython.Text.Trim(), skipSync);
-            _lblStatus.Text = "正在全盘检索游戏与缓存目录...";
+            Backend.SaveLocalConfig(_rootDir, "", "", _txtPython.Text.Trim(), skipSync, I18n.LangCode);
+            _lblStatus.Text = I18n.T("正在全盘检索游戏与缓存目录...", "Scanning drives for game & cache folders...");
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
@@ -271,14 +271,16 @@ namespace BD2Launcher
                         if (!string.IsNullOrEmpty(fresh.CacheDir)) _txtCacheDir.Text = fresh.CacheDir;
                         RenderChecks(fresh);
                         _lblStatus.Text = (fresh.GameDirOk && fresh.CacheDirOk)
-                            ? "已自动检索到游戏与缓存路径。"
-                            : (fresh.GameDirOk ? "已检索到游戏路径，缓存目录尚未生成（启动官服更新后生成）。" : "未自动检索到目录，请手动点击「浏览...」指定。");
+                            ? I18n.T("已自动检索到游戏与缓存路径。", "Detected both game and cache folders.")
+                            : (fresh.GameDirOk
+                                ? I18n.T("已检索到游戏路径，缓存目录尚未生成（启动官服更新后生成）。", "Game folder found; cache folder will appear after launching the official client.")
+                                : I18n.T("未自动检索到目录，请手动点击「浏览...」指定。", "Folders not found automatically. Click 'Browse...' to select manually."));
                         if (_onRefreshParent != null) _onRefreshParent();
                     }));
                 }
                 catch (Exception ex)
                 {
-                    ReportSettingsFailure("自动检索路径", ex);
+                    ReportSettingsFailure(I18n.T("自动检索路径", "Auto-Detect Paths"), ex);
                 }
             });
         }
@@ -286,7 +288,7 @@ namespace BD2Launcher
         private void SaveAndRecheck()
         {
             SaveConfigOnly();
-            _lblStatus.Text = "正在检测环境...";
+            _lblStatus.Text = I18n.T("正在检测环境...", "Checking environment...");
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
@@ -295,13 +297,15 @@ namespace BD2Launcher
                     Dispatcher.BeginInvoke(new Action(delegate
                     {
                         RenderChecks(fresh);
-                        _lblStatus.Text = fresh.AllReady ? "所有检查项已就绪。" : "存在待修复项，可点击「一键初始化 / 修复环境」。";
+                        _lblStatus.Text = fresh.AllReady
+                            ? I18n.T("所有检查项已就绪。", "All checks passed.")
+                            : I18n.T("存在待修复项，可点击「一键初始化 / 修复环境」。", "Some items need attention. Click 'Init / Repair Env'.");
                         if (_onRefreshParent != null) _onRefreshParent();
                     }));
                 }
                 catch (Exception ex)
                 {
-                    ReportSettingsFailure("环境检测", ex);
+                    ReportSettingsFailure(I18n.T("环境检测", "Environment Check"), ex);
                 }
             });
         }
@@ -311,7 +315,7 @@ namespace BD2Launcher
             SaveConfigOnly();
             _btnInit.IsEnabled = false;
             _btnSave.IsEnabled = false;
-            _lblStatus.Text = "正在初始化环境（如弹出 UAC 提示请点允许）...";
+            _lblStatus.Text = I18n.T("正在初始化环境（如弹出 UAC 提示请点允许）...", "Initializing environment (approve UAC prompt if shown)...");
 
             string gd = _txtGameDir.Text.Trim();
             string cd = _txtCacheDir.Text.Trim();
@@ -340,22 +344,22 @@ namespace BD2Launcher
                         RenderChecks(fresh);
                         if (code == 0 && fresh.AllReady)
                         {
-                            _lblStatus.Text = "环境初始化完成，全部检查通过！";
+                            _lblStatus.Text = I18n.T("环境初始化完成，全部检查通过！", "Environment initialized. All checks passed!");
                         }
                         else if (code == 0)
                         {
-                            _lblStatus.Text = "初始化已执行，请确认游戏目录与 Python 项状态。";
+                            _lblStatus.Text = I18n.T("初始化已执行，请确认游戏目录与 Python 项状态。", "Setup ran. Please confirm game folder and Python status.");
                         }
                         else
                         {
-                            _lblStatus.Text = "初始化失败（退出码 " + code + "），请查看主窗口运行日志。";
+                            _lblStatus.Text = I18n.F("初始化失败（退出码 {0}），请查看主窗口运行日志。", "Setup failed (exit {0}). Check the main log drawer.", code);
                         }
                         if (_onRefreshParent != null) _onRefreshParent();
                     }));
                 }
                 catch (Exception ex)
                 {
-                    ReportSettingsFailure("环境初始化", ex);
+                    ReportSettingsFailure(I18n.T("环境初始化", "Environment Init"), ex);
                 }
             });
         }
@@ -364,13 +368,14 @@ namespace BD2Launcher
         {
             _checksPanel.Children.Clear();
             if (env == null) return;
-            AddCheckRow("1. 游戏客户端目录", env.GameDirOk, env.GameDirOk ? env.GameDir : "未找到 BrownDust II.exe");
-            AddCheckRow("2. 官服资源缓存目录", env.CacheDirOk, env.CacheDirOk ? env.CacheDir : ("尚未检测到（" + (string.IsNullOrEmpty(env.CacheDir) ? "自动识别失败时可手动浏览指定" : env.CacheDir) + "）"));
-            AddCheckRow("3. Python 运行时", env.PythonOk, env.PythonOk ? ("Python " + env.PythonVersion + " (" + Path.GetFileName(env.PythonExe) + ")") : "未找到 Python 3.10+");
-            AddCheckRow("4. 本地 HTTPS 证书", env.CertOk, env.CertOk ? "已加入受信任的根证书" : "尚未导入（点击一键初始化自动安装）");
-            AddCheckRow("5. 双模式存档隔离", env.StateJunctionOk, env.StateJunctionOk ? ("已映射 -> " + env.StateTarget) : "尚未隔离 LocalLow 数据目录");
-            AddCheckRow("6. 游戏目录完整性权限", env.IntegrityOk, "当前级别：" + (string.IsNullOrEmpty(env.IntegrityLevel) ? "未知" : env.IntegrityLevel) + (env.IntegrityOk ? "（正常）" : "（需设为 Medium）"));
-            AddCheckRow("7. hosts 文件纯净度", env.HostsOk, env.HostsOk ? "干净（不劫持官服域名）" : "检测到 bd2.pmang.cloud 本地重定向残留");
+            AddCheckRow(I18n.T("1. 游戏客户端目录", "1. Game Client Folder"), env.GameDirOk, env.GameDirOk ? env.GameDir : I18n.T("未找到 BrownDust II.exe", "BrownDust II.exe not found"));
+            AddCheckRow(I18n.T("2. 官服资源缓存目录", "2. Official Cache Folder"), env.CacheDirOk, env.CacheDirOk ? env.CacheDir : (I18n.T("尚未检测到（", "Not detected (") + (string.IsNullOrEmpty(env.CacheDir) ? I18n.T("自动识别失败时可手动浏览指定", "click Browse to specify manually") : env.CacheDir) + I18n.T("）", ")")));
+            AddCheckRow(I18n.T("3. Python 运行时", "3. Python Runtime"), env.PythonOk, env.PythonOk ? ("Python " + env.PythonVersion + " (" + Path.GetFileName(env.PythonExe) + ")") : I18n.T("未找到 Python 3.10+", "Python 3.10+ not found"));
+            AddCheckRow(I18n.T("4. 本地 HTTPS 证书", "4. Local HTTPS Cert"), env.CertOk, env.CertOk ? I18n.T("已加入受信任的根证书", "Trusted in Root store") : I18n.T("尚未导入（点击一键初始化自动安装）", "Not installed (click Init / Repair Env)"));
+            AddCheckRow(I18n.T("5. 双模式存档隔离", "5. Save Mode Isolation"), env.StateJunctionOk, env.StateJunctionOk ? (I18n.T("已映射 -> ", "Linked -> ") + env.StateTarget) : I18n.T("尚未隔离 LocalLow 数据目录", "LocalLow data directory not isolated yet"));
+            string lvl = string.IsNullOrEmpty(env.IntegrityLevel) ? I18n.T("未知", "Unknown") : env.IntegrityLevel;
+            AddCheckRow(I18n.T("6. 游戏目录完整性权限", "6. Folder Integrity"), env.IntegrityOk, I18n.T("当前级别：", "Level: ") + lvl + (env.IntegrityOk ? I18n.T("（正常）", " (OK)") : I18n.T("（需设为 Medium）", " (needs Medium)")));
+            AddCheckRow(I18n.T("7. hosts 文件纯净度", "7. hosts File Clean"), env.HostsOk, env.HostsOk ? I18n.T("干净（不劫持官服域名）", "Clean (no official host redirects)") : I18n.T("检测到 bd2.pmang.cloud 本地重定向残留", "Leftover bd2.pmang.cloud redirect detected"));
         }
 
         private void AddCheckRow(string label, bool ok, string detail)
@@ -383,7 +388,7 @@ namespace BD2Launcher
 
             Grid g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(165) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(195) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             TextBlock icon = new TextBlock
