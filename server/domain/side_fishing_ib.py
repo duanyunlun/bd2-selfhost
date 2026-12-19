@@ -38,6 +38,37 @@ def _default_rod_inven() -> int:
     return 2514379
 
 
+def _clamp_fishing_state(st: dict) -> bool:
+    max_lv = max(1, int(gamedata.fishing_char_max_level() or 35))
+    max_boat = max(1, int(gamedata.fishing_unlock_catalog().get("boat_max_level") or 5))
+    old_lv = int(st.get("level") or 1)
+    old_exp = int(st.get("exp") or 0)
+    old_boat = int(st.get("boat_level") or 1)
+    lv = max(1, min(max_lv, old_lv))
+    exp = 0 if lv >= max_lv else max(0, old_exp)
+    boat_lv = max(1, min(max_boat, old_boat))
+    changed = (lv != old_lv) or (exp != old_exp) or (boat_lv != old_boat)
+    if changed:
+        st["level"] = lv
+        st["exp"] = exp
+        st["boat_level"] = boat_lv
+    return changed
+
+
+def sanitize_fishing_state(account_id: int) -> bool:
+    """自动修复旧存档中超出配表上限的钓鱼等级与船只等级。"""
+    raw = repo.get_section(account_id, SEC_FISHING)
+    if not isinstance(raw, dict) or not raw:
+        return False
+    st = copy.deepcopy(raw)
+    if not _clamp_fishing_state(st):
+        return False
+    with UnitOfWork(account_id):
+        repo.save_section(account_id, SEC_FISHING, st)
+    print(f"[Fishing] account={account_id} 自动修复越界钓鱼等级: lv {raw.get('level')}->{st['level']}, boat {raw.get('boat_level')}->{st['boat_level']}")
+    return True
+
+
 def _fish_state(account_id: int) -> dict:
     st = _load_dict(account_id, SEC_FISHING)
     now = _now_ms()
@@ -57,15 +88,28 @@ def _fish_state(account_id: int) -> dict:
     st.setdefault("shop_buys", {})
     st.setdefault("active_bite", None)
     st.setdefault("voyage_map", 1)
+    _clamp_fishing_state(st)
     return st
 
 
 def _add_fish_exp(st: dict, delta: int) -> tuple[int, int]:
-    exp = int(st.get("exp") or 0) + max(0, int(delta or 0))
-    lv = int(st.get("level") or 1)
-    while exp >= lv * 100:
-        exp -= lv * 100
+    max_lv = max(1, int(gamedata.fishing_char_max_level() or 35))
+    lv = max(1, min(max_lv, int(st.get("level") or 1)))
+    if lv >= max_lv:
+        st["level"] = max_lv
+        st["exp"] = 0
+        return max_lv, 0
+    exp = max(0, int(st.get("exp") or 0)) + max(0, int(delta or 0))
+    while lv < max_lv:
+        row = gamedata.fishing_char_row(lv) or {}
+        need = int(row.get("LevelupExp") or (lv * 100))
+        if need <= 0 or exp < need:
+            break
+        exp -= need
         lv += 1
+    if lv >= max_lv:
+        lv = max_lv
+        exp = 0
     st["exp"] = exp
     st["level"] = lv
     return lv, exp
@@ -302,23 +346,29 @@ def fishing_trap_info(account_id: int) -> dict:
             "AfterLevel": int(st.get("level") or 1),
             "AfterExp": 0,
         }
+    max_lv = max(1, int(gamedata.fishing_char_max_level() or 35))
+    at_max = int(st["level"]) >= max_lv
     rows = gamedata.fishing_fish_rows()[:3]
     traps = [{"FishId": int(r.get("Id") or 1), "Size": int(r.get("MinSize") or 20)} for r in rows] or [{"FishId": 1, "Size": 25}]
     return {
         "TrapRewardReceiptTime": int(st.get("trap_time") or _now_ms()),
         "FishTrapInfo": traps,
-        "TotalAddExp": 30,
-        "AfterLevel": int(st["level"]),
-        "AfterExp": int(st["exp"]),
+        "TotalAddExp": 0 if at_max else 30,
+        "AfterLevel": max_lv if at_max else int(st["level"]),
+        "AfterExp": 0 if at_max else int(st["exp"]),
     }
 
 
 def fishing_trap_claim(account_id: int, upgrade_boat: bool = False) -> dict:
+    max_lv = max(1, int(gamedata.fishing_char_max_level() or 35))
+    max_boat = max(1, int(gamedata.fishing_unlock_catalog().get("boat_max_level") or 5))
     with UnitOfWork(account_id):
         st = _fish_state(account_id)
         if upgrade_boat:
-            st["boat_level"] = int(st.get("boat_level") or 1) + 1
-        lv, exp = _add_fish_exp(st, 50)
+            st["boat_level"] = min(max_boat, int(st.get("boat_level") or 1) + 1)
+        at_max = int(st.get("level") or 1) >= max_lv
+        add_exp = 0 if at_max else 50
+        lv, exp = _add_fish_exp(st, add_exp)
         now = _now_ms()
         st["trap_time"] = now
         repo.save_section(account_id, SEC_FISHING, st)
@@ -326,7 +376,7 @@ def fishing_trap_claim(account_id: int, upgrade_boat: bool = False) -> dict:
         out = {
             "TrapRewardReceiptTime": now,
             "RewardInfo": bundle,
-            "TotalAddExp": 50,
+            "TotalAddExp": add_exp,
         }
         if upgrade_boat:
             out["Level"] = int(st["boat_level"])

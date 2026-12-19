@@ -18,6 +18,14 @@ from .roster import base_char_for_unique, playable_costumes
 from .world import _pack_table
 
 
+# 官方客户端 catalog_alpha.json 中不存在对应 .prefab 资源且无任何奖励引用的废弃大厅条目
+UNSHIPPED_LOBBY_SETTING_IDS: frozenset[int] = frozenset({211})
+
+
+def unshipped_lobby_setting_ids() -> frozenset[int]:
+    return UNSHIPPED_LOBBY_SETTING_IDS
+
+
 def _clean_item_name(name: str) -> str:
     s = str(name or "").strip()
     if not s or "不使用" in s or "虚拟" in s or s == "0":
@@ -457,7 +465,7 @@ def _build_mail_catalog() -> dict[str, list[dict]]:
             })
     for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "LobbySettingItemTable.jsonl")):
         rid = int(r.get("Id") or 0)
-        if rid <= 0:
+        if rid <= 0 or rid in UNSHIPPED_LOBBY_SETTING_IDS:
             continue
         nm = _clean_item_name(_pick_text(int(r.get("ItemNameTextId") or 0), prefer_name=True))
         inter_id = int(r.get("InteractionId") or 0)

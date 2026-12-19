@@ -181,6 +181,7 @@ def login_user(req: Request) -> Response:
     from domain import singleplayer_qol as qol_dom
     from domain import social_life as sl_dom
     from domain import world_quest as world_dom
+    from domain import side_fishing_ib
     acct = _resolve_login_account(req, "LoginUser")
     if acct is None:
         return Response(build_envelope("LoginUser", obj={}, error_type=2), dict(JSON_HDR))
@@ -189,6 +190,8 @@ def login_user(req: Request) -> Response:
     sl_dom.backfill_friendship_episode_event_rewards(aid)
     qol_dom.sync_costume_prestige_designs(aid)
     economy_dom.sync_prestige_skin_lobby_items(aid)
+    economy_dom.sanitize_unshipped_lobby_items(aid)
+    side_fishing_ib.sanitize_fishing_state(aid)
     economy_dom.unpack_stale_wrapper_boxes(aid)
     mail_dom.sanitize_unsafe_mail_items(aid)
     world_dom.sync_unlocked_next_packs(aid)

@@ -451,8 +451,11 @@ def _unlock_fishing(account_id: int) -> int:
     ]
     owned_rod_invens = [int(it['InvenIndex']) for it in owned_rods]
     fish = side_fishing_ib._fish_state(account_id)
-    _raise_to(fish, 'level', 50)
-    _raise_to(fish, 'boat_level', data['boat_max_level'])
+    max_lv = max(1, int(data.get('char_max_level') or 35))
+    fish['level'] = max_lv
+    fish['exp'] = 0
+    max_boat = max(1, int(data.get('boat_max_level') or 5))
+    fish['boat_level'] = max_boat
     _merge_ids(fish, 'maps', data['map_ids'])
     _merge_ids(fish, 'skins', data['boat_skin_ids'])
     if owned_rod_invens and int(fish.get('rod_inven') or 0) not in owned_rod_invens:

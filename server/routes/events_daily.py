@@ -109,8 +109,7 @@ def daily_story_clear(req: Request) -> Response:
 
 @route("DailyChallengeInfo")
 def daily_challenge_info(req: Request) -> Response:
-    obj = fill_defaults("DailyChallengeInfoResponse")
-    return reply(req, "DailyChallengeInfo", obj)
+    return reply(req, "DailyChallengeInfo", ed_dom.daily_challenge_info(account_id_of(req)))
 
 
 @route("EventMissionInfo")

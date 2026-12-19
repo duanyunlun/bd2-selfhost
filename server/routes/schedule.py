@@ -107,14 +107,55 @@ def event_schedule_info(req: Request) -> Response:
     return reply(req, ep, obj)
 
 
-def _roll(cur: dict, now: int) -> bool:
-    start, end = _signed(cur.get("StartTime")), _signed(cur.get("EndTime"))
-    if not start or not end or now <= end:
+INF_THRESHOLD = 200_000_000_000_000
+DAY_MS = 86_400_000
+DEFAULT_CALC_MS = 32_400_000
+
+
+def _align_schedule_item(item: dict, now: int, calc_ms: int) -> bool:
+    cur = item.get("CurrentSeason")
+    if not isinstance(cur, dict):
         return False
-    span = max(end - start, 86400000)
-    cur["Season"] = int(cur.get("Season") or 0) + 1
-    cur["StartTime"] = end + 1
-    cur["EndTime"] = end + span
+    start, end = _signed(cur.get("StartTime")), _signed(cur.get("EndTime"))
+    if start <= 0 or end <= start or end >= INF_THRESHOLD:
+        return False
+    span = max(end - start, DAY_MS)
+    cur_needs_align = not (start <= now < end)
+
+    nxt = item.get("NextSeason")
+    is_real_nxt = False
+    nxt_start = 0
+    nxt_end = 0
+    if isinstance(nxt, dict):
+        nxt_start = _signed(nxt.get("StartTime"))
+        nxt_end = _signed(nxt.get("EndTime"))
+        is_real_nxt = 0 < nxt_start < INF_THRESHOLD and int(nxt.get("Season") or 0) < 999999
+    nxt_needs_align = (
+        isinstance(nxt, dict)
+        and is_real_nxt
+        and (nxt_start <= end + calc_ms or nxt_start <= now or nxt_end <= nxt_start)
+    )
+    if not cur_needs_align and not nxt_needs_align:
+        return False
+
+    if cur_needs_align:
+        steps = (now - start) // span
+        new_start = start + steps * span
+        new_end = new_start + span
+        if new_end - now < 60_000:
+            new_start = now - span // 2
+            new_end = new_start + span
+        cur["StartTime"] = new_start
+        cur["EndTime"] = new_end
+    else:
+        new_end = end
+
+    if isinstance(nxt, dict) and is_real_nxt:
+        raw_gap = nxt_start - end if nxt_start > end else calc_ms + 3_600_000
+        gap = min(max(calc_ms + 60_000, raw_gap), 7 * DAY_MS)
+        nxt_span = max(nxt_end - nxt_start, span)
+        nxt["StartTime"] = new_end + gap
+        nxt["EndTime"] = nxt["StartTime"] + nxt_span
     return True
 
 
@@ -124,18 +165,10 @@ def schedule_info(req: Request) -> Response:
     raw = templates.raw_bytes(ep)
     obj = copy.deepcopy(templates.obj(ep) or {"ScheduleInfo": []})
     now = now_ms()
+    calc_ms = int(obj.get("ScheduleCalculateMileSeconds") or DEFAULT_CALC_MS)
     changed = False
     for item in obj.get("ScheduleInfo") or []:
-        cur = item.get("CurrentSeason")
-        if isinstance(cur, dict) and _roll(cur, now):
-            changed = True
-        nxt = item.get("NextSeason")
-        if isinstance(nxt, dict) and _signed(nxt.get("EndTime")) < now:
-            span = max(_signed(nxt.get("EndTime")) - _signed(nxt.get("StartTime")), 86400000)
-            nxt["Season"] = int(nxt.get("Season") or 0) + max(
-                1, (now - _signed(nxt.get("EndTime"))) // span + 1)
-            nxt["StartTime"] = _signed(nxt.get("EndTime")) + 1
-            nxt["EndTime"] = _signed(nxt.get("StartTime")) + span
+        if _align_schedule_item(item, now, calc_ms):
             changed = True
     if raw is not None and not changed:
         return reply_raw(req, ep, raw)

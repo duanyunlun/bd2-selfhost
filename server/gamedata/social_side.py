@@ -313,6 +313,17 @@ def _unlock_ids(filename: str) -> list[int]:
     return sorted(_load_id_map(os.path.join(COMMON_TABLE_DIR, filename)))
 
 
+def fishing_char_row(level: int) -> dict | None:
+    tbl: dict = _cached_table("fish_char", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "FishingCharTable.jsonl")))
+    r = tbl.get(int(level or 1))
+    return dict(r) if r else None
+
+
+def fishing_char_max_level() -> int:
+    tbl: dict = _cached_table("fish_char", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "FishingCharTable.jsonl")))
+    return max((int(k) for k in tbl), default=1)
+
+
 def fishing_unlock_catalog() -> dict:
     def _build():
         maps = _load_jsonl(os.path.join(COMMON_TABLE_DIR, "FishingMapTable.jsonl"))
@@ -322,6 +333,7 @@ def fishing_unlock_catalog() -> dict:
         return {
             "map_ids": list(range(1, last_map + 1)),
             "boat_max_level": max(boats, default=0),
+            "char_max_level": fishing_char_max_level(),
             "boat_skin_ids": sorted(skins),
             "rod_ids": _unlock_ids("FishingRodTable.jsonl"),
             "fishing_item_ids": _unlock_ids("FishingItemTable.jsonl"),
@@ -400,6 +412,17 @@ def ib_dungeon_row(dungeon_id: int) -> dict | None:
 def ib_equip_rows() -> list[dict]:
     rows: list = _cached_table("ib_eq", lambda: _load_jsonl(os.path.join(COMMON_TABLE_DIR, "IBEquipItemTable.jsonl")))
     return [dict(r) for r in rows]
+
+
+def ib_season_dungeons(season: int) -> list[int]:
+    tbl: dict = _cached_table("ib_season", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "IBSeasonTable.jsonl")))
+    if not tbl:
+        return []
+    row = tbl.get(int(season or 1))
+    if row is None:
+        keys = sorted(int(k) for k in tbl)
+        row = tbl.get(keys[0]) if int(season or 1) < keys[0] else tbl.get(keys[-1])
+    return [int(x) for x in ((row or {}).get("DungeonId") or []) if int(x) > 0]
 
 
 def mg_bingo_row(bid: int) -> dict | None:

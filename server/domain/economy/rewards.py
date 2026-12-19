@@ -583,6 +583,22 @@ def sync_prestige_skin_lobby_items(account_id: int) -> list[dict]:
     return added
 
 
+def sanitize_unshipped_lobby_items(account_id: int) -> int:
+    """自动移除旧存档中官方客户端缺失资源的大厅条目 (Type=25, 如 Id=211)。"""
+    bad_ids = sorted(gamedata.unshipped_lobby_setting_ids())
+    if not bad_ids:
+        return 0
+    removed = 0
+    with UnitOfWork(account_id):
+        for lid in bad_ids:
+            if economy_repo.item_count(account_id, REWARD_TYPE_LOBBY_DECO, lid) > 0:
+                economy_repo.delete_item(account_id, REWARD_TYPE_LOBBY_DECO, lid)
+                removed += 1
+    if removed:
+        print(f"[rewards] account={account_id} 自动清理官方缺失资源的大厅条目 {removed} 项")
+    return removed
+
+
 def unpack_stale_wrapper_boxes(account_id: int) -> int:
     """将旧存档中误入背包的商店打包壳 RandomBox (Type=9, is_direct_random_box=False) 自动拆包成实际道具。"""
     converted = 0

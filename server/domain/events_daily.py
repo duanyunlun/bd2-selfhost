@@ -580,3 +580,65 @@ def daily_story_clear(account_id: int, story_id: int) -> dict:
         else:
             bundle = economy.empty_bundle()
         return {"RewardInfoBundle": bundle, "ClearInfo": sid}
+
+
+def daily_challenge_info(account_id: int) -> dict:
+    """汇总每日结算「挑战玩法」标签页所需的各玩法当前状态。"""
+    from store.repos import multiplayer_repo
+
+    from . import endgame, guild, pvp_arena, side_fishing_ib
+
+    pvp_res = pvp_arena.pvp_battle_user_info(account_id)
+    pvp_base = pvp_res.get("BaseInfo") or {}
+
+    col_res = pvp_arena.colosseum_user_info(account_id)
+    col_base = col_res.get("BaseInfo") or {}
+
+    mh_res = endgame.mh_user_info(account_id)
+
+    g, _ = multiplayer_repo.get_member_guild(account_id)
+    gr_res = guild.guild_raid_main_info(account_id)
+
+    rl_res = endgame.rl_info(account_id)
+
+    ib_res = side_fishing_ib.ib_main_info(account_id)
+    ib_play = ib_res.get("PlayInfo") or {}
+    ib_season = int(ib_play.get("Season") or ib_res.get("RegularSeason") or 1)
+
+    return {
+        "Pvp": {
+            "Vp": int(pvp_base.get("Vp") or 1000),
+            "Rank": int(pvp_base.get("Rank") or 0),
+        },
+        "Colosseum": {
+            "Vp": int(col_base.get("Vp") or 1000),
+            "Rank": int(col_base.get("Rank") or 0),
+            "TopPercent": float(col_base.get("TopPercent") or 0.0),
+        },
+        "MonsterHunt": {
+            "Rank": int(mh_res.get("Rank") or 0),
+            "Score": 0.0,
+            "TopPercent": float(mh_res.get("RankTopPercent") or 0.0),
+        },
+        "GuildRaid": {
+            "IsJoinedGuild": g is not None,
+            "HighestClearLevel": 0,
+            "ContributionScore": int(gr_res.get("UserScore") or 0),
+        },
+        "RogueLike": {
+            "AllUserTotalScore": int(rl_res.get("HighestCrystalDamage") or 0),
+        },
+        "TacticsBingo": {
+            "GroupId": 1,
+            "ClearStage": [],
+            "TotalStageCount": 25,
+        },
+        "Ib": {
+            "DungeonId": int(ib_play.get("DungeonId") or 0),
+            "StageId": int(ib_play.get("StageId") or 0),
+            "ClearedDungeonId": [int(x) for x in (ib_res.get("ClearedDungeonId") or [])],
+            "SeasonDungeonId": gamedata.ib_season_dungeons(ib_season),
+        },
+        "EvilCastle": {"Point": 0},
+        "TotalWar": {"MaxScore": 0},
+    }

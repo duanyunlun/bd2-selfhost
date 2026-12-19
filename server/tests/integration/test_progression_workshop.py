@@ -238,7 +238,7 @@ class TestProgressionWorkshop(IsolatedTestCase):
         items = projectors.project_item_info(aid)["ItemInfo"]
         self.assertFalse(any(it["Type"] in (47, 62) for it in items))
         result = self._single("cosmetics", idcards=True)["status"]["cosmetics"]
-        for key, total in dict(titles=351, lobby=593, myroom=353, trophies=320, avatar=348, idcards=1931).items():
+        for key, total in dict(titles=351, lobby=592, myroom=353, trophies=320, avatar=348, idcards=1931).items():
             self.assertEqual(result[key], {"cur": total, "total": total})
         import gamedata
         inter_lobby_ids = {
@@ -249,6 +249,7 @@ class TestProgressionWorkshop(IsolatedTestCase):
         self.assertEqual(len(inter_lobby_ids), 23)
         owned_lobby_ids = {it["Id"] for it in economy_repo.list_items(aid) if it["Type"] == 25 and it["Count"] > 0}
         self.assertTrue(inter_lobby_ids <= owned_lobby_ids)
+        self.assertNotIn(211, owned_lobby_ids)
         self.assertGreaterEqual(projectors.project_login_user(aid)["UserInfo"]["InvenSlot"],
                                 len(economy_repo.list_items(aid)) + 100)
 
@@ -304,7 +305,8 @@ class TestProgressionWorkshop(IsolatedTestCase):
         self.assertEqual(self.progression.max_unlocks(aid, {"dating": True})["dating_rewards"], 0)
         fish = repo.get_section(aid, "side:fishing")
         catalog = gamedata.fishing_unlock_catalog()
-        self.assertEqual((fish["level"], fish["boat_level"]), (50, 5))
+        self.assertEqual(catalog["char_max_level"], 35)
+        self.assertEqual((fish["level"], fish["boat_level"]), (catalog["char_max_level"], catalog["boat_max_level"]))
         self.assertEqual(fish["maps"], catalog["map_ids"])
         self.assertTrue(set(catalog["boat_skin_ids"]) <= set(fish["skins"]))
         for kind, field in ((57, "rod_ids"), (58, "fishing_item_ids")):
