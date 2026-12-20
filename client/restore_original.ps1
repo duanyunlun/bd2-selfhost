@@ -110,17 +110,32 @@ function Test-IsNewerOfficialDll([string]$dstPath, [string]$srcPath, [string]$ds
 }
 
 $needRestore = @()
+$repairedBackup = $false
 foreach ($f in $m.files) {
   $dst = Join-Path $game $f.path
   $leaf = Split-Path $f.path -Leaf
   $src = Join-Path $backup $leaf
-  $expectHash = Get-TrustedBackupExpect $f $src
+  $manifestOfficialHash = if ($f.sha256) { ([string]$f.sha256).Trim().ToUpper() } else { '' }
   if (-not (Test-Path $dst)) {
+    $null = Get-TrustedBackupExpect $f $src
     Write-Host ("  [缺失] {0}" -f $f.path)
     $needRestore += $f
     continue
   }
   $h = HashOf $dst
+  if (($leaf -eq 'Assembly-CSharp.dll') -and $manifestOfficialHash -and ($h -eq $manifestOfficialHash)) {
+    Write-Host ("  [原版] {0}" -f $f.path)
+    $bakHash = if (Test-Path -LiteralPath $src) { HashOf $src } else { '' }
+    if ((-not $Verify) -and ($bakHash -ne $manifestOfficialHash)) {
+      New-Item -ItemType Directory -Force -Path $backup | Out-Null
+      Copy-Item -LiteralPath $dst -Destination $src -Force
+      Write-BD2OriginalBackupManifest -BackupDir $backup -Source 'restore_auto_repair'
+      $repairedBackup = $true
+      Write-Host ("  [修复备份] 已用游戏目录纯净官服 {0} ({1}) 重建本地原版备份" -f $leaf, $h.Substring(0,8))
+    }
+    continue
+  }
+  $expectHash = Get-TrustedBackupExpect $f $src
   if ($h -eq $expectHash) {
     Write-Host ("  [原版] {0}" -f $f.path)
   } elseif (($leaf -eq 'Assembly-CSharp.dll') -and (Test-IsNewerOfficialDll $dst $src $h)) {
@@ -129,6 +144,9 @@ foreach ($f in $m.files) {
     Write-Host ("  [已改] {0}  ({1})" -f $f.path, $h.Substring(0,8))
     $needRestore += $f
   }
+}
+if ($repairedBackup -and (Test-Path -LiteralPath $BakManifestPath)) {
+  $BakManifest = Get-Content -LiteralPath $BakManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 }
 
 # ---------- 2) 注入产物 ----------

@@ -300,6 +300,58 @@ class OfficialTemplatesSyncTest(unittest.TestCase):
         self.assertIn("fishing_max_level", st["unlocks"])
         self.assertGreaterEqual(st["unlocks"]["fishing_max_level"], 35)
 
+    def test_custom_dirs_and_check_flag_do_not_mutate_live_ops(self):
+        from unittest import mock
+
+        live_ops.upsert_gacha_banner({"GroupId": 77777, "Name": "custom-keep"})
+        self.assertIn(77777, [b["GroupId"] for b in live_ops.get_all()["gacha"]["schedules"]])
+        with open(self.ops_path, "r", encoding="utf-8") as f:
+            before_ops = f.read()
+
+        uk = "0123456789abcdef0123456789abcdef"
+        trace_dir = os.path.join(self.tmp_dir, "official-20261220-120000")
+        os.makedirs(trace_dir, exist_ok=True)
+        now_ms = 1800000000000
+        events = [
+            {
+                "kind": "resp", "status": 200,
+                "url": "https://api.bd2.pmang.cloud/LoginUser",
+                "body": _enc_env("LoginUser", {"UserInfo": {"OwnerIndex": 1, "UserKey": uk}}, protocol.FIXED_KEY, packet_code=1),
+            },
+            {
+                "kind": "resp", "status": 200,
+                "url": "https://api.bd2.pmang.cloud/GachaInfo",
+                "body": _enc_env("GachaInfo", {
+                    "ScheduleInfo": [{"GroupId": 216, "StartTime": now_ms, "EndTime": now_ms + 86400000}],
+                    "StepUpScheduleInfo": [],
+                }, uk, packet_code=10),
+            },
+        ]
+        with open(os.path.join(trace_dir, "traffic.jsonl"), "w", encoding="utf-8") as f:
+            for ev in events:
+                f.write(json.dumps(ev) + "\n")
+
+        res = sot.sync_from_official_trace(
+            trace_dir,
+            profile_dir=self.profile_dir,
+            templates_dir=self.templates_dir,
+            update_live_ops=True,
+        )
+        self.assertTrue(res["ok"])
+        self.assertIsNone(res["live_ops"])
+        with open(self.ops_path, "r", encoding="utf-8") as f:
+            after_custom = f.read()
+        self.assertEqual(after_custom, before_ops)
+        self.assertIn(77777, [b["GroupId"] for b in live_ops.get_all()["gacha"]["schedules"]])
+
+        with mock.patch.object(sys, "argv", ["sync_official_templates.py", "--check", "--sync-live-ops-only"]):
+            rc = sot.main()
+        self.assertEqual(rc, 0)
+        with open(self.ops_path, "r", encoding="utf-8") as f:
+            after_check = f.read()
+        self.assertEqual(after_check, before_ops)
+        self.assertIn(77777, [b["GroupId"] for b in live_ops.get_all()["gacha"]["schedules"]])
+
 
 if __name__ == "__main__":
     unittest.main()

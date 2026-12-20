@@ -563,8 +563,8 @@ def sync_from_official_trace(
         )
         if is_default_dirs:
             templates.reload()
-        if update_live_ops:
-            live_ops_res = _sync_live_ops_safe(use_baseline=is_default_dirs)
+            if update_live_ops:
+                live_ops_res = _sync_live_ops_safe(use_baseline=True)
 
     return {
         "ok": True,
@@ -590,6 +590,9 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.sync_live_ops_only:
+        if args.check:
+            print("[TemplatesSync] [CHECK] --sync-live-ops-only 仅检测，未写入 live_ops.json")
+            return 0
         res = _sync_live_ops_safe(use_baseline=True)
         print(f"[TemplatesSync] live_ops.json 已同步: {json.dumps(res.get('summary'), ensure_ascii=False)}")
         return 0

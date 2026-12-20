@@ -640,6 +640,74 @@ class TestClientAndUpdater(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
 
+    def test_apply_private_cleans_invalid_backup_on_ps51_patch_stderr(self):
+        """Issue #9: PS 5.1 下补丁脚本输出 stderr 并失败时，必须回滚并清理无效原版备份与 backup_manifest.json。"""
+        ws, game, _prof = self._build_mock_workspace("apply_ps51_stderr")
+        shutil.copy2(os.path.join(ROOT_DIR, "client", "apply_private.ps1"), os.path.join(ws, "client", "apply_private.ps1"))
+        bak_dir = os.path.join(ws, "backups", "original-managed")
+        shutil.rmtree(bak_dir, ignore_errors=True)
+        game_dll = os.path.join(game, "BrownDust II_Data", "Managed", "Assembly-CSharp.dll")
+        with open(game_dll, "wb") as f:
+            f.write(b"THIRD-PARTY-REPACK-DLL-009")
+
+        patch_dir = os.path.join(ws, "client", "patches")
+        _write_utf8_bom(
+            os.path.join(patch_dir, "patch_only_neon.ps1"),
+            "param([string]$GameDir,[string]$Original,[string]$Dnlib)\n"
+            "[Console]::Error.WriteLine('找不到平台登录门方法（IntroUI 结构可能变了）')\n"
+            "exit 1\n",
+        )
+        for p in ("patch_iap.ps1", "patch_login_bypass.ps1"):
+            _write_utf8_bom(os.path.join(patch_dir, p), "param([string]$Dll,[string]$Dnlib)\nexit 0\n")
+
+        r = self._run_ps(self.win_ps, os.path.join(ws, "client", "apply_private.ps1"), ["-GameDir", game])
+        self.assertNotEqual(r.returncode, 0, f"补丁失败必须返回非零: stdout={r.stdout} stderr={r.stderr}")
+        combined = (r.stdout or "") + "\n" + (r.stderr or "")
+        self.assertIn("[Version Mismatch]", combined, f"应输出双语版本不匹配诊断: {combined}")
+        with open(game_dll, "rb") as f:
+            self.assertEqual(f.read(), b"THIRD-PARTY-REPACK-DLL-009")
+        self.assertFalse(os.path.exists(os.path.join(bak_dir, "Assembly-CSharp.dll")), "无效原版备份 DLL 应被清理")
+        self.assertFalse(os.path.exists(os.path.join(bak_dir, "backup_manifest.json")), "无效 backup_manifest.json 应被清理")
+
+    def test_restore_original_auto_repairs_poisoned_backup_for_verified_official_dll(self):
+        """Issue #9: 游戏目录已是 manifest 认证的官服原版 DLL 时，不得用被污染旧备份覆写，且应自动修复备份。"""
+        import hashlib
+        ws, game, _prof = self._build_mock_workspace("restore_autorepair")
+        game_dll = os.path.join(game, "BrownDust II_Data", "Managed", "Assembly-CSharp.dll")
+        official_bytes = b"MOCK-OFFICIAL-DLL-CONTENT-001"
+        official_sha = hashlib.sha256(official_bytes).hexdigest().upper()
+        with open(game_dll, "rb") as f:
+            self.assertEqual(f.read(), official_bytes)
+
+        bak_dir = os.path.join(ws, "backups", "original-managed")
+        bak_dll = os.path.join(bak_dir, "Assembly-CSharp.dll")
+        poisoned = b"POISONED-THIRD-PARTY-DLL"
+        poisoned_sha = hashlib.sha256(poisoned).hexdigest().upper()
+        with open(bak_dll, "wb") as f:
+            f.write(poisoned)
+        with open(os.path.join(bak_dir, "backup_manifest.json"), "w", encoding="utf-8") as f:
+            json.dump({
+                "manifest_version": 1,
+                "game_version": "mock",
+                "files": {
+                    "Assembly-CSharp.dll": {
+                        "sha256": poisoned_sha,
+                        "size": len(poisoned),
+                        "source": "poisoned",
+                    }
+                },
+            }, f, ensure_ascii=False, indent=2)
+
+        r = self._run_ps(self.win_ps, os.path.join(ws, "client", "restore_original.ps1"), ["-GameDir", game])
+        self.assertEqual(r.returncode, 0, f"纯净官服 DLL 不应被污染备份覆写失败: stdout={r.stdout} stderr={r.stderr}")
+        with open(game_dll, "rb") as f:
+            self.assertEqual(f.read(), official_bytes)
+        with open(bak_dll, "rb") as f:
+            self.assertEqual(f.read(), official_bytes, "backups\\original-managed\\Assembly-CSharp.dll 应已自动修复")
+        with open(os.path.join(bak_dir, "backup_manifest.json"), "r", encoding="utf-8-sig") as f:
+            bm = json.load(f)
+        self.assertEqual(bm["files"]["Assembly-CSharp.dll"]["sha256"], official_sha)
+
 
 if __name__ == "__main__":
     unittest.main()

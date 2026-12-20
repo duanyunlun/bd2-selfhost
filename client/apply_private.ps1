@@ -82,8 +82,14 @@ if ($curHash -eq $expectPatch) {
     } else {
       $patchArgs += @('-Dll', $dll, '-Dnlib', $dnlibNet45)
     }
-    $out  = & $PsExe @patchArgs 2>&1
-    $code = $LASTEXITCODE
+    $prevEA = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+      $out  = @(& $PsExe @patchArgs 2>&1)
+      $code = $LASTEXITCODE
+    } finally {
+      $ErrorActionPreference = $prevEA
+    }
     $out | Select-Object -Last 1 | ForEach-Object { "     $_" }
     if ($code -ne 0) {
       $out | Select-Object -Last 6 | ForEach-Object { "     !! $_" }
@@ -97,13 +103,15 @@ if ($curHash -eq $expectPatch) {
           Write-Host "  [!] 回滚 Assembly-CSharp.dll 失败: $($_.Exception.Message)"
         }
       }
-      # 若本次自动创建的原版备份本身并非受支持的官服基准，清理之以免污染备份
-      if ($autoCreatedOrig -and (Get-Hash8 $orig) -ne $officialH8) {
+      # 若原版备份本身并非受支持的官服基准，清理之以免污染备份导致后续死锁
+      if (($autoCreatedOrig -or $p -eq 'patch_only_neon.ps1') -and (Get-Hash8 $orig) -ne $officialH8) {
         try {
           Remove-Item $orig -Force -ErrorAction SilentlyContinue
-          $origManifest = Join-Path (Split-Path -Parent $orig) 'manifest.json'
-          if (Test-Path $origManifest) { Remove-Item $origManifest -Force -ErrorAction SilentlyContinue }
-          Write-Host "  已移除无效的自动原版备份（哈希与官服基准 $officialH8 不符）"
+          foreach ($mfName in @('backup_manifest.json', 'manifest.json')) {
+            $origManifest = Join-Path (Split-Path -Parent $orig) $mfName
+            if (Test-Path $origManifest) { Remove-Item $origManifest -Force -ErrorAction SilentlyContinue }
+          }
+          Write-Host "  已移除无效的原版备份（哈希与官服基准 $officialH8 不符）"
         } catch { }
       }
       $afterRollback = Get-Hash8 $dll
@@ -117,10 +125,10 @@ if ($curHash -eq $expectPatch) {
           }
         } catch { }
         Write-Host ""
-        Write-Host "  [版本不匹配] 当前 Assembly-CSharp.dll 哈希 ($afterRollback) 与本版本支持的 PC $targetVer ($officialH8) 不符。"
-        Write-Host "  官服客户端可能已更新至新版（如 2.41.x），或本地残留了旧补丁。已自动回滚 DLL。"
-        Write-Host "  [Version Mismatch] Current Assembly-CSharp.dll ($afterRollback) does not match supported PC $targetVer ($officialH8)."
-        Write-Host "  The official client may have updated (e.g. 2.41.x) or still has an old patch. DLL has been rolled back."
+        Write-Host "  [版本不匹配] 当前游戏目录 ($game) 的 Assembly-CSharp.dll 哈希 ($afterRollback) 与本版本支持的 PC $targetVer ($officialH8) 不符。"
+        Write-Host "  可能是第三方整合包残留、启动器游戏目录仍指向旧目录，或官服客户端已更新至新版（如 2.41.x）。已自动回滚并清理无效备份。"
+        Write-Host "  [Version Mismatch] Current Assembly-CSharp.dll ($afterRollback) at ($game) does not match supported PC $targetVer ($officialH8)."
+        Write-Host "  This may be leftover from a third-party repack, an outdated game directory path, or a newer official client. DLL has been rolled back and invalid backup removed."
       }
       throw "补丁失败(exit=$code): $p（补丁链必须全部成功，否则会静默漏打）"
     }

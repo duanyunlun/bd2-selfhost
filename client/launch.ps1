@@ -111,6 +111,8 @@ try {
     }
     if ($keepNewOfficial) {
       Write-Host ("  DLL = {0}  OK（保留新版官服原版）" -f $h)
+    } elseif ($Mode -eq 'official') {
+      throw ("DLL 哈希不符: 实际 {0}，期望 {1}（当前游戏目录 {2} 可能是旧版或第三方整合包残留；请确认启动器游戏目录指向纯净官服客户端，并删除 backups\original-managed 后重试）" -f $h, $expect, $GameDir)
     } else {
       throw ("DLL 哈希不符: 实际 {0}，期望 {1}" -f $h, $expect)
     }
@@ -144,9 +146,32 @@ try {
     }
     Write-Host ("  插件 = {0}  OK" -f ($plugins -join ', '))
 
-    $listen = Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue
-    if (-not $listen) { throw '自建服 443 没有监听，服务端没起来' }
-    Write-Host ("  服务端 443 = PID {0}  OK" -f $listen[0].OwningProcess)
+    $up443 = $false
+    try {
+      foreach ($ep in [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()) {
+        if ($ep.Port -eq 443) { $up443 = $true; break }
+      }
+    } catch { }
+    if (-not $up443) {
+      $tc = $null
+      try {
+        $tc = New-Object System.Net.Sockets.TcpClient
+        $iar = $tc.BeginConnect('127.0.0.1', 443, $null, $null)
+        if ($iar.AsyncWaitHandle.WaitOne(200, $false) -and $tc.Connected) {
+          $tc.EndConnect($iar)
+          $up443 = $true
+        }
+      } catch { } finally {
+        if ($tc) { try { $tc.Close() } catch { } }
+      }
+    }
+    if (-not $up443) { throw '自建服 443 没有监听，服务端没起来' }
+    $pid443 = ''
+    try {
+      $listen = Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue
+      if ($listen) { $pid443 = "PID $($listen[0].OwningProcess)  " }
+    } catch { }
+    Write-Host ("  服务端 443 = {0}OK" -f $pid443)
   }
 
   Write-Host ''
