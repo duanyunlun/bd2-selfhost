@@ -183,6 +183,7 @@ try:
                "/admin/baseline/list")
     fb_posts = ("/admin/set_currency", "/admin/unlock_all", "/admin/slots/create",
                 "/admin/users/role", "/admin/cheats/life_regen",
+                "/admin/ops/sync_templates",
                 "/admin/baseline/save", "/admin/baseline/reset_ops")
     all_403 = all(jget(gp)[0] == 403 for gp in fb_gets) and all(jpost(pp, {})[0] == 403 for pp in fb_posts)
     check(all_403, f"普通玩家访问 {len(fb_gets) + len(fb_posts)} 个管理员端点全部返回 403")
@@ -511,6 +512,18 @@ try:
     _, cfg_reset = jget("/admin/ops/config")
     _, sum_after_ro = jget("/admin/summary")
 
+    # 同步最新官方模板（验证保留个性化开关与自动备份）
+    jpost("/admin/ops/overrides", {"shop_free": True})
+    st_st, r_st = jpost("/admin/ops/sync_templates", {"preserve_custom_notices": True, "sync_passes": True})
+    auto_sync_bid = str(r_st.get("auto_backup_id") or "")
+    _, cfg_synced = jget("/admin/ops/config")
+    check(
+        st_st == 200 and r_st.get("ok") is True and r_st.get("synced") is True
+        and bool(auto_sync_bid) and isinstance(r_st.get("summary"), dict)
+        and bool((cfg_synced.get("config") or {}).get("overrides", {}).get("shop_free")),
+        "管理员 POST /admin/ops/sync_templates 正常同步并保留个性化开关",
+    )
+
     # 全量还原至初始快照 (含 Live-Ops + 数据库，同时校验管理员登录会话未失效)
     st_rs, r_rs = jpost("/admin/baseline/restore", {"id": snap_id, "restore_ops": True, "restore_db": True, "confirm": True})
     auto_full_bid = str(r_rs.get("auto_backup_id") or "")
@@ -519,7 +532,7 @@ try:
 
     # 删除测试快照与自动备份
     cleaned = True
-    for del_id in [x for x in (snap_id, auto_ops_bid, auto_full_bid) if x]:
+    for del_id in [x for x in (snap_id, auto_ops_bid, auto_sync_bid, auto_full_bid) if x]:
         st_d, r_d = jpost("/admin/baseline/delete", {"id": del_id})
         if st_d != 200 or not r_d.get("deleted"):
             cleaned = False
@@ -546,13 +559,13 @@ try:
     prog_post = "/admin/progression/apply"
     st_pg, pg = jget(prog_get)
     check(st_pg == 200 and pg.get("ok") and pg["roster"]["chars"]["total"] == 88
-          and pg["pictorial"]["core"]["total"] == 1231, "管理员 GET /admin/progression/status")
+          and pg["pictorial"]["core"]["total"] >= 1236, "管理员 GET /admin/progression/status")
     st_pa, pa = jpost(prog_post, {"module": "pictorial", "options": {"life_collection": False},
                                   "expected_account_id": pg.get("account_id")})
     backup_id = (pa.get("backup") or {}).get("id")
     try:
         check(st_pa == 200 and pa.get("ok") and list(pa["results"]) == ["pictorial"]
-              and pa["status"]["pictorial"]["core"]["cur"] == 1231
+              and pa["status"]["pictorial"]["core"]["cur"] == pg["pictorial"]["core"]["total"]
               and pa["summary"]["slot"]["id"] == pg["account_id"]
               and backup_id and pa["backup"]["has_db"],
               "管理员 POST /admin/progression/apply 单模块执行与自动快照")

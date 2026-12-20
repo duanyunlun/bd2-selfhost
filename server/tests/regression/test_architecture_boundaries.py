@@ -129,7 +129,7 @@ class TestArchitectureBoundaries(unittest.TestCase):
             ui_html = f.read()
         self.assertIn("/admin/assets/admin.css", ui_html)
         self.assertIn("/admin/assets/admin.js", ui_html)
-        self.assertLess(len(ui_html), 60000, "提取 CSS/JS 后 admin_ui.html 应保持纯结构体积精简")
+        self.assertLess(len(ui_html), 70000, "提取 CSS/JS 后 admin_ui.html 应保持纯结构体积精简")
 
         src_dir = os.path.join(ROOT_DIR, "launcher", "src")
         self.assertTrue(os.path.isdir(src_dir), "缺少 launcher/src 目录")

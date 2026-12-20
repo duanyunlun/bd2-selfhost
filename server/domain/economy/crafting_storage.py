@@ -135,19 +135,49 @@ def alchemy(account_id: int, char_inven: int, alchemy_id: int, count: int = 1) -
     return ([produced], add_exp)
 
 
+_TIMED_FIELD_TALENT_TYPES = frozenset({2, 6, 12, 13, 17})
+
+
 def talent_skill_use(account_id: int, char_inven: int, object_ids: list[int] | None = None,
-                     pack_id: int = 0) -> dict:
-    """使用地图天赋技能：扣减特效药、增加天赋经验并可拾取目标交互物。"""
+                     pack_id: int = 0, food_index: int = 0) -> dict:
+    """使用地图天赋技能：扣减特效药、增加天赋经验、计算持续时间/冷却并可拾取目标交互物。"""
+    from store import repo
     with UnitOfWork(account_id):
-        ch = _find_char(account_id, char_inven)
+        ch = _find_char(account_id, char_inven) if char_inven > 0 else None
+        if not ch and food_index > 0:
+            economy_repo.consume_item_by_inven(account_id, int(food_index), 1)
         tgroup = gamedata.cooking_talent_group_for_char(int(ch["Id"])) if ch else 101
         tlv = max(1, int(ch.get("TalentLevel") or 1)) if ch else 1
-        cat_cost, add_exp = gamedata.talent_skill_catalyst(tgroup, tlv)
+        cat_cost, add_exp = gamedata.talent_skill_catalyst(tgroup, tlv) if ch else (0, 0)
         if cat_cost > 0:
             consume_currency(account_id, REWARD_TYPE_CATALYST, cat_cost)
         if ch and add_exp > 0:
             ch["TalentExp"] = int(ch.get("TalentExp") or 0) + add_exp
             roster_repo.upsert_char(account_id, ch)
+
+        end_time_ms = 0
+        cool_time = 0
+        skill_row = gamedata.talent_skill_row(tgroup, tlv)
+        if skill_row:
+            ctype = int(skill_row.get("ClassType") or 0)
+            vlist = skill_row.get("ValueList") or []
+            if ctype in _TIMED_FIELD_TALENT_TYPES and len(vlist) >= 2 and float(vlist[1] or 0.0) > 0:
+                dur_sec = max(1, int(round(float(vlist[1]))))
+                end_time_ms = _now_ms() + dur_sec * 1000
+                cool_time = dur_sec
+
+        sec = dict(repo.get_section(account_id, "talent:skills") or {})
+        rec = dict(sec.get(str(tgroup)) or {})
+        use_count = int(rec.get("UseCount") or 0) + 1
+        rec.update({
+            "GroupId": tgroup,
+            "EndTime": end_time_ms,
+            "CoolTime": cool_time,
+            "UseCount": use_count,
+        })
+        sec[str(tgroup)] = rec
+        repo.save_section(account_id, "talent:skills", sec)
+
         items: list[dict] = []
         if object_ids and pack_id > 0:
             for oid in object_ids:
@@ -156,7 +186,12 @@ def talent_skill_use(account_id: int, char_inven: int, object_ids: list[int] | N
                     b = grant_rewards(account_id, entries, source=f"talent_skill pack{pack_id}/{oid}")
                     items.extend(b.get("ItemInfo") or [])
         return {
-            "TalentSkillInfo": {"GroupId": tgroup, "EndTime": 0, "CoolTime": 0, "UseCount": 1},
+            "TalentSkillInfo": {
+                "GroupId": tgroup,
+                "EndTime": end_time_ms,
+                "CoolTime": cool_time,
+                "UseCount": use_count,
+            },
             "ItemInfo": items,
             "AddTalentExp": add_exp,
             "IsSuccess": True,

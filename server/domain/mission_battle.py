@@ -40,8 +40,32 @@ def battle_enter(account_id: int, req_data: dict) -> dict:
     pack_id = world_quest.current_pack(account_id)
     deck_id = int(req_data.get("BattleDeck") or 0)
     monster_id = int(req_data.get("MonsterId") or 0)
+    phase_group_id = gamedata.field_monster_phase_group_id(pack_id, monster_id) if monster_id else 0
+    phase_index = 0
+    phase_id = 0
+    if phase_group_id > 0:
+        phases = gamedata.phase_battle_rows(pack_id, phase_group_id)
+        if phases:
+            if not deck_id:
+                deck_id = int(phases[0].get("BattleDeckTableId") or 0)
+            phase_id = int(phases[0].get("Id") or 1)
+            for idx, pr in enumerate(phases):
+                if int(pr.get("BattleDeckTableId") or 0) == deck_id:
+                    phase_index = idx
+                    phase_id = int(pr.get("Id") or 1)
+                    break
     if not deck_id and monster_id:
         deck_id = gamedata.field_monster_deck_id(pack_id, monster_id)
+    if phase_group_id <= 0 and deck_id > 0:
+        pg, pid = gamedata.phase_group_for_deck(pack_id, deck_id)
+        if pg > 0:
+            phase_group_id = pg
+            phases = gamedata.phase_battle_rows(pack_id, phase_group_id)
+            phase_id = pid
+            for idx, pr in enumerate(phases):
+                if int(pr.get("Id") or 0) == pid:
+                    phase_index = idx
+                    break
     if deck_id:
         obj["BattleDeck"] = deck_id
     obj.setdefault("EngineType", 1)
@@ -52,17 +76,148 @@ def battle_enter(account_id: int, req_data: dict) -> dict:
     with UnitOfWork(account_id):
         mail_mission_repo.save_battle(account_id, ACTIVE_BATTLE_SLOT, 1, {
             "BattleDeck": saved_deck,
+            "InitialBattleDeck": saved_deck,
             "MonsterId": monster_id,
             "GroupId": int(req_data.get("GroupId") or 0),
             "BattleMode": int(req_data.get("BattleMode") or 0),
             "PackId": pack_id,
+            "PhaseGroupId": phase_group_id,
+            "PhaseIndex": phase_index,
+            "PhaseId": phase_id,
+            "TurnCount": 0,
         })
     return obj
 
 
-def battle_start(account_id: int) -> dict:
+def battle_start(account_id: int, req_data: dict | None = None) -> dict:
     seed = int(config.get("battle.random_seed", 123456789))
+    if isinstance(req_data, dict) and (req_data.get("BlueCharInfo") or req_data.get("BattleIndex")):
+        saved = mail_mission_repo.get_battle(account_id) or {}
+        payload = dict(saved.get("payload") or {})
+        if req_data.get("BattleIndex"):
+            payload["BattleDeck"] = int(req_data["BattleIndex"])
+        blue_chars = req_data.get("BlueCharInfo")
+        if isinstance(blue_chars, list) and blue_chars and not payload.get("InitialBlueCharInfo"):
+            payload["InitialBlueCharInfo"] = copy.deepcopy(blue_chars)
+        with UnitOfWork(account_id):
+            mail_mission_repo.save_battle(account_id, ACTIVE_BATTLE_SLOT, int(saved.get("status") or 1), payload)
     return {"BattleRandomSeed": seed}
+
+
+def battle_phase_change(account_id: int) -> dict:
+    """多阶段战斗切换（如 Pack 22 塔纳 1阶段 -> 2阶段）。"""
+    saved = mail_mission_repo.get_battle(account_id) or {}
+    payload = dict(saved.get("payload") or {})
+    pack_id = int(payload.get("PackId") or 0) or world_quest.current_pack(account_id)
+    cur_deck = int(payload.get("BattleDeck") or 0)
+    phase_group_id = int(payload.get("PhaseGroupId") or 0)
+    cur_idx = int(payload.get("PhaseIndex") or 0)
+    turn_count = int(payload.get("TurnCount") or 0)
+
+    if phase_group_id <= 0 and cur_deck > 0:
+        phase_group_id, _ = gamedata.phase_group_for_deck(pack_id, cur_deck)
+        if phase_group_id > 0:
+            phases_tmp = gamedata.phase_battle_rows(pack_id, phase_group_id)
+            for idx, pr in enumerate(phases_tmp):
+                if int(pr.get("BattleDeckTableId") or 0) == cur_deck:
+                    cur_idx = idx
+                    break
+
+    phases = gamedata.phase_battle_rows(pack_id, phase_group_id) if phase_group_id > 0 else []
+    if phases:
+        next_idx = min(cur_idx + 1, len(phases) - 1)
+        next_phase = phases[next_idx]
+        next_phase_id = int(next_phase.get("Id") or (next_idx + 1))
+        next_deck = int(next_phase.get("BattleDeckTableId") or cur_deck or 1)
+    else:
+        next_idx = cur_idx
+        next_phase_id = int(payload.get("PhaseId") or 1)
+        next_deck = cur_deck
+
+    payload.update({
+        "PackId": pack_id,
+        "BattleDeck": next_deck,
+        "PhaseGroupId": phase_group_id,
+        "PhaseIndex": next_idx,
+        "PhaseId": next_phase_id,
+        "TurnCount": turn_count,
+    })
+    with UnitOfWork(account_id):
+        mail_mission_repo.save_battle(account_id, ACTIVE_BATTLE_SLOT, 1, payload)
+
+    print(f"[BattlePhaseChange] account={account_id} pack={pack_id} group={phase_group_id} "
+          f"phaseId={next_phase_id} deck={next_deck}")
+    return {
+        "CurrentPhaseGroupId": phase_group_id,
+        "CurrentPhaseId": next_phase_id,
+        "BattleResult": "",
+        "BlueTeamSkillBubbleCount": 0,
+        "TurnCount": turn_count,
+        "IsBattleVerifyOn": False,
+        "BattleIndex": next_deck,
+    }
+
+
+def battle_retry(account_id: int, req_data: dict | None = None) -> dict:
+    """战斗重开：阶段战回退到 1 阶段初始编队，返回 BattleIndex 与初始队伍状态。"""
+    saved = mail_mission_repo.get_battle(account_id) or {}
+    payload = dict(saved.get("payload") or {})
+    pack_id = int(payload.get("PackId") or 0) or world_quest.current_pack(account_id)
+    req_deck = int((req_data or {}).get("BattleIndex") or 0)
+    phase_group_id = int(payload.get("PhaseGroupId") or 0)
+    init_deck = int(payload.get("InitialBattleDeck") or payload.get("BattleDeck") or req_deck or 0)
+    phases = gamedata.phase_battle_rows(pack_id, phase_group_id) if phase_group_id > 0 else []
+    if phases:
+        target_deck = int(phases[0].get("BattleDeckTableId") or init_deck)
+        payload["PhaseIndex"] = 0
+        payload["PhaseId"] = int(phases[0].get("Id") or 1)
+    else:
+        target_deck = init_deck
+    payload["BattleDeck"] = target_deck
+    payload["TurnCount"] = 0
+    with UnitOfWork(account_id):
+        mail_mission_repo.save_battle(account_id, ACTIVE_BATTLE_SLOT, 1, payload)
+    from . import endgame
+    mh = endgame.mh_user_info(account_id).get("MonsterHuntUserInfo") or {}
+    blue_chars = list(payload.get("InitialBlueCharInfo") or [])
+    return {
+        "BattleIndex": target_deck,
+        "BlueCharInfo": blue_chars,
+        "MonsterHuntUserInfo": mh,
+    }
+
+
+def battle_retry_previous_turn(account_id: int, req_data: dict | None = None) -> dict:
+    from . import endgame
+    saved = mail_mission_repo.get_battle(account_id) or {}
+    payload = dict(saved.get("payload") or {})
+    cur_deck = int(payload.get("BattleDeck") or (req_data or {}).get("BattleIndex") or 0)
+    turn_count = int(payload.get("TurnCount") or 0)
+    mh = endgame.mh_user_info(account_id).get("MonsterHuntUserInfo") or {}
+    return {
+        "BattleIndex": cur_deck,
+        "TurnCount": turn_count,
+        "BattleResult": "",
+        "BlueTeamSkillBubbleCount": 0,
+        "RedTeamSkillBubbleCount": 0,
+        "MonsterHuntUserInfo": mh,
+    }
+
+
+def battle_give_up(account_id: int) -> dict:
+    import projectors
+    from store import repo
+    from . import endgame
+    saved = mail_mission_repo.get_battle(account_id) or {}
+    payload = dict(saved.get("payload") or {})
+    with UnitOfWork(account_id):
+        mail_mission_repo.save_battle(account_id, ACTIVE_BATTLE_SLOT, 2, payload)
+        repo.save_section(account_id, "battle:active", {})
+    mh = endgame.mh_user_info(account_id).get("MonsterHuntUserInfo") or {}
+    return {
+        "UserInfo": projectors._user_db_info(account_id),
+        "MonsterHuntUserInfo": mh,
+    }
 
 
 def battle_end(account_id: int, req_data: dict) -> dict:

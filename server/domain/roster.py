@@ -29,9 +29,172 @@ def sanitize_char_levels(account_id: int) -> int:
     return fixed
 
 
+def _equip_opt_stat_value(opt: dict | None, eq_level: int, ranks: list[int], *, is_sub: bool = False) -> tuple[int, float]:
+    """返回 (stat_id, stat_value)，严格对齐客户端 EquipmentOptionTable 计算公式。"""
+    if not isinstance(opt, dict):
+        return (0, 0.0)
+    oid = int(opt.get("Id") or 0)
+    gid = int(opt.get("GroupId") or 0)
+    if oid not in (1, 2) or gid <= 0:
+        return (0, 0.0)
+    row = gamedata.equip_option_row(gid, oid)
+    if not row:
+        return (0, 0.0)
+    default_val = float(row.get("DefaultValue") or 0.0)
+    if is_sub:
+        return (oid, default_val)
+    growth_val = float(row.get("GrowthValue") or 0.0)
+    lv_vals = row.get("LevelValue") or []
+    lv_bonus = 0.0
+    if lv_vals:
+        idx = max(0, min(int(eq_level or 0), len(lv_vals) - 1))
+        lv_bonus = float(lv_vals[idx] or 0.0)
+    rk_bonus = 0.0
+    for slot in range(3):
+        rk_vals = row.get(f"RankValue{slot + 1}") or []
+        rk = int(ranks[slot]) if slot < len(ranks) else 0
+        if rk > 0 and rk_vals:
+            ridx = max(0, min(rk - 1, len(rk_vals) - 1))
+            rk_bonus += float(rk_vals[ridx] or 0.0)
+    return (oid, growth_val * (lv_bonus + rk_bonus) + default_val)
+
+
+def _hp_calc_context(account_id: int) -> dict:
+    """预加载批量计算角色 MaxHP 所需的装备、服装潜能、图鉴 Buff 与觉醒数据，避免 N+1。"""
+    from store import repo
+    from . import singleplayer_qol
+
+    equips_by_char: dict[int, list[dict]] = {}
+    for eq in economy_repo.list_equips(account_id):
+        uc = int(eq.get("UseChar") or 0)
+        if uc > 0:
+            equips_by_char.setdefault(uc, []).append(eq)
+
+    costumes_by_uid: dict[int, list[dict]] = {}
+    for co in roster_repo.list_costumes(account_id):
+        coid = int(co.get("Id") or 0)
+        crow = gamedata.costume_row(coid) or {}
+        uid = int(crow.get("UseUniqueCharId") or 0)
+        if uid > 0:
+            costumes_by_uid.setdefault(uid, []).append(co)
+
+    pic_flat = 0.0
+    pic_pct = 0.0
+    for bs in singleplayer_qol.pictorial_buff_stats(account_id):
+        st = int(bs.get("StatType") or 0)
+        sv = float(bs.get("StatValue") or 0.0)
+        if st == 1:
+            pic_flat += sv
+        elif st == 2:
+            pic_pct += sv
+
+    awake_map = repo.get_section(account_id, "roster:awake") or {}
+    return {
+        "equips_by_char": equips_by_char,
+        "costumes_by_uid": costumes_by_uid,
+        "pic_flat": pic_flat,
+        "pic_pct": pic_pct,
+        "awake_map": awake_map if isinstance(awake_map, dict) else {},
+    }
+
+
+def calc_char_max_hp(account_id: int, ch: dict, *, ctx: dict | None = None) -> int:
+    """按客户端 StatCalc 公式计算角色真实 MaxHP（等级 + 装备 + 图鉴 + 潜能 + 觉醒/刻印）。"""
+    cid = int(ch.get("Id") or 0)
+    lv = max(1, int(ch.get("Level") or 1))
+    crow = gamedata.char_row(cid) or {}
+    raw_base_hp = float(crow.get("HealthValue") or 100.0)
+    lg_id = int(crow.get("CharGrowthId") or 0)
+    lv_row = gamedata.char_level_row(lg_id, lv) if lg_id > 0 else None
+    hp_growth = float((lv_row or {}).get("Health") or 0.0)
+    base_hp = round(raw_base_hp * (1.0 + hp_growth))
+
+    if ctx is None:
+        ctx = _hp_calc_context(account_id)
+
+    flat_add = 0.0
+    pct_add = 0.0
+    inven = int(ch.get("InvenIndex") or 0)
+
+    # 1) 装备（PrivateOption / MainOption / SubOption）
+    for eq in ctx["equips_by_char"].get(inven, []):
+        binfo = eq.get("BaseInfo") or {}
+        eq_lv = int(binfo.get("Level") or 0)
+        ranks = list(binfo.get("Rank") or [])
+        for opt in ([binfo.get("PrivateOption")] + list(binfo.get("MainOption") or [])):
+            oid, val = _equip_opt_stat_value(opt, eq_lv, ranks, is_sub=False)
+            if oid == 1:
+                flat_add += val
+            elif oid == 2:
+                pct_add += val
+        for opt in (binfo.get("SubOption") or []):
+            oid, val = _equip_opt_stat_value(opt, eq_lv, ranks, is_sub=True)
+            if oid == 1:
+                flat_add += val
+            elif oid == 2:
+                pct_add += val
+
+    # 2) 图鉴 Buff 与服装潜能（仅非临时角色 Type==0）
+    uid = int(crow.get("UniqueCharId") or 0)
+    if int(crow.get("Type") or 0) == 0:
+        flat_add += float(ctx["pic_flat"])
+        pct_add += float(ctx["pic_pct"])
+        for co in ctx["costumes_by_uid"].get(uid, []):
+            pids = co.get("PotentialId") or []
+            if not pids:
+                continue
+            co_row = gamedata.costume_row(int(co.get("Id") or 0)) or {}
+            ng_id = int(co_row.get("CostumeNodeGroupId") or co.get("Id") or 0)
+            for nid in pids:
+                nrow = gamedata.costume_node_row(ng_id, int(nid or 0))
+                if not nrow:
+                    continue
+                st = int(nrow.get("StatType") or 0)
+                sv = float(nrow.get("StatValue") or 0.0)
+                if st == 1:
+                    flat_add += sv
+                elif st == 2:
+                    pct_add += sv
+
+    # 3) 觉醒与刻印
+    awake_entry = ctx["awake_map"].get(str(uid)) if uid > 0 else None
+    if isinstance(awake_entry, dict):
+        awake_row = gamedata.char_awake_row(uid) or {}
+        if awake_entry.get("IsAwake"):
+            for gid in (awake_row.get("GrowthId") or []):
+                grow = gamedata.char_awake_growth_row(int(gid or 0))
+                if grow:
+                    st = int(grow.get("StatType") or 0)
+                    sv = float(grow.get("StatValue") or 0.0)
+                    if st == 1:
+                        flat_add += sv
+                    elif st == 2:
+                        pct_add += sv
+        for slot in (1, 2, 3):
+            slv = int(awake_entry.get(f"ImprintSlot{slot}Level") or 0)
+            if slv <= 0:
+                continue
+            imp_id = int(awake_row.get(f"ImprintSlot{slot}") or 0)
+            imp_row = gamedata.char_imprint_row(imp_id) if imp_id > 0 else None
+            gids = (imp_row or {}).get("GrowthId") or []
+            if 0 < slv <= len(gids):
+                grow = gamedata.char_awake_growth_row(int(gids[slv - 1] or 0))
+                if grow:
+                    st = int(grow.get("StatType") or 0)
+                    sv = float(grow.get("StatValue") or 0.0)
+                    if st == 1:
+                        flat_add += sv
+                    elif st == 2:
+                        pct_add += sv
+
+    total = round((base_hp + flat_add) * (1.0 + pct_add))
+    return max(int(total), int(round(base_hp)), 100)
+
+
 def revive_chars(account_id: int, char_indices: list[int] | None = None, pack_id: int = 0) -> list[dict]:
     targets = {int(x) for x in (char_indices or []) if int(x)}
     chars = roster_repo.list_chars(account_id)
+    ctx = _hp_calc_context(account_id)
     revived: list[dict] = []
     changed = 0
     with UnitOfWork(account_id):
@@ -39,16 +202,15 @@ def revive_chars(account_id: int, char_indices: list[int] | None = None, pack_id
             inven = int(ch.get("InvenIndex") or 0)
             if targets and inven not in targets:
                 continue
-            row = gamedata.char_row(int(ch.get("Id") or 0))
-            base_hp = int(round(float(row["HealthValue"]))) if (row and row.get("HealthValue")) else 100
-            full_hp = max(base_hp, int(ch.get("Hp") or 0), 100)
+            max_hp = calc_char_max_hp(account_id, ch, ctx=ctx)
+            full_hp = max(max_hp, int(ch.get("Hp") or 0), 100)
             if int(ch.get("Hp") or 0) != full_hp:
                 roster_repo.update_char_fields(account_id, inven, hp=full_hp)
                 ch["Hp"] = full_hp
                 changed += 1
             revived.append(ch)
     if changed:
-        print(f"[CharAllRevival] account={account_id} pack={pack_id} 恢复 {len(revived)} 个角色满血")
+        print(f"[CharAllRevival] account={account_id} pack={pack_id} 恢复 {changed}/{len(revived)} 个角色满血")
     return revived
 
 
@@ -482,7 +644,9 @@ def eat_food(account_id: int, char_inven: int, items: list[dict]) -> list[dict]:
                 frow = gamedata.food_row(iid) or {}
                 heal += max(1, int(frow.get("RecoveryPoint") or 50)) * cnt
         if heal > 0:
-            ch["Hp"] = max(100, int(ch.get("Hp") or 0) + heal)
+            cur_hp = int(ch.get("Hp") or 0)
+            max_hp = calc_char_max_hp(account_id, ch)
+            ch["Hp"] = min(max(cur_hp, max_hp), max(100, cur_hp + heal))
             ch = roster_repo.upsert_char(account_id, ch)
         return [ch]
 
@@ -600,13 +764,13 @@ def char_healing(account_id: int, caster_inven: int, char_invens: list[int],
     with UnitOfWork(account_id):
         if food_index:
             economy_repo.consume_item_by_inven(account_id, int(food_index), 1)
+        ctx = _hp_calc_context(account_id)
         for cinv in targets:
             ch = roster_repo.get_char(account_id, cinv)
             if not ch:
                 continue
-            crow = gamedata.char_row(int(ch.get("Id") or 0)) or {}
-            max_hp = max(100, int(round(float(crow.get("HealthValue") or 100))))
-            ch["Hp"] = max_hp
+            max_hp = calc_char_max_hp(account_id, ch, ctx=ctx)
+            ch["Hp"] = max(max_hp, int(ch.get("Hp") or 0))
             healed.append(roster_repo.upsert_char(account_id, ch))
         if caster_inven:
             caster = roster_repo.get_char(account_id, int(caster_inven))
@@ -634,13 +798,13 @@ def deck_char_auto_revive(account_id: int, casting_inven: int) -> dict:
         fdeck = roster_repo.list_deck(account_id, "field")
         revived_invens: list[int] = []
         revived_chars: list[dict] = []
+        ctx = _hp_calc_context(account_id)
         for row in deck:
             cinv = int(row.get("CharInvenIndex") or 0)
             ch = roster_repo.get_char(account_id, cinv) if cinv else None
             if not ch:
                 continue
-            crow = gamedata.char_row(int(ch.get("Id") or 0)) or {}
-            max_hp = max(100, int(round(float(crow.get("HealthValue") or 100))))
+            max_hp = calc_char_max_hp(account_id, ch, ctx=ctx)
             if int(ch.get("Hp") or 0) <= 0:
                 ch["Hp"] = max_hp
                 ch = roster_repo.upsert_char(account_id, ch)

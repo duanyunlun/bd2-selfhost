@@ -86,10 +86,17 @@ if (-not $SkipSync) {
 
 if (-not $NoServer) {
   Write-Host '=== 5) 启动服务端 443 ==='
-  & $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'server\server_ctrl.ps1') -Action start 2>&1 |
-    ForEach-Object { "  $_" }
-  if ($LASTEXITCODE -ne 0) {
-    Write-Host '  [!] 服务端启动检查未通过，请查看 server\logs\stderr443.log' -ForegroundColor Yellow
+  $prevEA = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    & $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'server\server_ctrl.ps1') -Action start 2>&1 |
+      ForEach-Object { "  $_" }
+    $srvExit = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $prevEA
+  }
+  if ($srvExit -ne 0) {
+    Write-Host ("  [!] 服务端启动检查未通过 (exit={0})，请查看 server\logs\stderr443.log" -f $srvExit) -ForegroundColor Yellow
   }
 }
 

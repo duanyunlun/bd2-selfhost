@@ -115,7 +115,7 @@
                 <span class="chip" onclick="setGachaCat('ov','costume',this)">服装池</span>
                 <span class="chip" onclick="setGachaCat('ov','equip',this)">专武池</span>
               </div>
-              <button class="sm primary" onclick="switchTab('gacha')">配置 387 卡池 →</button>
+              <button class="sm primary" onclick="switchTab('gacha')">配置 <span id="ovGachaCatCnt">-</span> 卡池 →</button>
             </div>
           </div>
           <div class="row" style="margin-bottom:8px;flex-shrink:0">
@@ -375,7 +375,10 @@
             <label>5★/UR倍率 <input id="opGachaMult" size="5" value="1.0"></label>
             <label>fixed角色Id <input id="opGachaFixedCid" size="6" value="6090"></label>
           </div>
-          <button class="primary" onclick="saveGachaConfig()">保存全局抽卡设置</button>
+          <div class="row">
+            <button class="sm" onclick="syncOpsTemplates()" title="从最新官方模板同步卡池排期/活动/EventHub/通行证/公告，保留你的免费抽与全局开关">同步官方模板</button>
+            <button class="primary" onclick="saveGachaConfig()">保存全局抽卡设置</button>
+          </div>
         </div>
       </div>
 
@@ -412,7 +415,7 @@
 
         <div class="card">
           <div class="card-head">
-            <h2 class="card-title">官方卡池目录 (387 池)</h2>
+            <h2 class="card-title">官方卡池目录 (<span id="gcCatCnt">-</span> 池)</h2>
             <div class="row">
               <div class="chips" id="gcCatChips">
                 <span class="chip active" onclick="setGachaCat('gc','all',this)">全部</span>
@@ -464,10 +467,13 @@
             <b style="color:#9fd0ff">活动体系管理</b>
             <div class="chips" id="evSubTabs">
               <span class="chip active" onclick="switchEventSub('schedule',this)">单功能活动排期 (EventSchedule)</span>
-              <span class="chip" onclick="switchEventSub('hub',this)">赛季大活动中心 (EventHub · 65套)</span>
+              <span class="chip" onclick="switchEventSub('hub',this)">赛季大活动中心 (EventHub · <span id="evHubCatCnt">-</span>套)</span>
             </div>
           </div>
-          <span class="muted" id="evSubHint">按官方 Define_EventType (0~25) 与 PackEventHubTable 管理活动全周期（新增/编辑/启停/延期/删除）</span>
+          <div class="row">
+            <span class="muted" id="evSubHint">按官方 Define_EventType (0~25) 与 PackEventHubTable 管理活动全周期（新增/编辑/启停/延期/删除）</span>
+            <button class="sm" onclick="syncOpsTemplates()" title="从最新官方模板同步卡池排期/活动/EventHub/通行证/公告，保留你的个性化开关">同步官方模板</button>
+          </div>
         </div>
       </div>
 
@@ -744,7 +750,7 @@
       <div class="card" style="flex:1;min-height:0">
         <div class="card-head" style="margin-bottom:6px">
           <div class="row">
-            <h2 class="card-title">功能开放节点目录 (90 门禁 · ContentOpenTable)</h2>
+            <h2 class="card-title">功能开放节点目录 (<span id="unlockCatCnt">-</span> 门禁 · ContentOpenTable)</h2>
             <div class="chips" id="unlockCatChips">
               <span class="chip active" onclick="setUnlockCat('all',this)">全部</span>
               <span class="chip" onclick="setUnlockCat('core_ui',this)">核心功能 UI</span>
@@ -801,15 +807,15 @@
             <button type="button" class="sm" data-prog-run disabled onclick="applySingleProgression('roster')">独立执行</button>
           </div>
           <div class="row">
-            <label><input type="checkbox" name="chars" checked>补齐 88 名角色</label>
+            <label><input type="checkbox" name="chars" checked>补齐 <span data-prog-total="chars">—</span> 名角色</label>
             <label><input type="checkbox" name="level_star" checked>满星满级</label>
             <label><input type="checkbox" name="talent" checked>满天赋</label>
             <label><input type="checkbox" name="solidarity" checked>满羁绊 Lv.10</label>
             <label><input type="checkbox" name="awake_imprint" checked>全觉醒与三槽刻印 Lv.10</label>
-            <label><input type="checkbox" name="costumes" checked>193 件服装 +5</label>
-            <label><input type="checkbox" name="potential" checked>3175 个潜能节点</label>
-            <label><input type="checkbox" name="prestige_skins" checked>19 款至臻皮肤与配套大厅</label>
-            <label><input type="checkbox" name="exclusive_equips" checked>88 件专属 UR IV +9 / SSS</label>
+            <label><input type="checkbox" name="costumes" checked><span data-prog-total="costumes">—</span> 件服装 +5</label>
+            <label><input type="checkbox" name="potential" checked><span data-prog-total="potential">—</span> 个潜能节点</label>
+            <label><input type="checkbox" name="prestige_skins" checked><span data-prog-total="prestige_skins">—</span> 款至臻皮肤与配套大厅</label>
+            <label><input type="checkbox" name="exclusive_equips" checked><span data-prog-total="exclusive_equips">—</span> 件专属 UR IV +9 / SSS</label>
           </div>
           <div class="muted prog-stats"></div>
         </div>
@@ -825,7 +831,7 @@
             <label><input type="checkbox" name="coin" checked>玩法代币与生活货币</label>
             <label>保底档位 <select name="preset" id="progCurPreset"><option value="standard">标准保底</option><option value="rich">奢华保底</option></select></label>
           </div>
-          <div class="muted">覆盖 35 种货币、体力与代币。余额高于保底值时保留原值，不重复累加。</div>
+          <div class="muted">覆盖 <span data-prog-total="currencies_total">—</span> 种货币、体力与代币。余额高于保底值时保留原值，不重复累加。</div>
           <div class="muted prog-stats"></div>
         </div>
         <div class="card" data-prog="items">
@@ -835,9 +841,9 @@
             <button type="button" class="sm" data-prog-run disabled onclick="applySingleProgression('items')">独立执行</button>
           </div>
           <div class="row">
-            <label><input type="checkbox" name="core_materials" checked>86 种核心材料与票券</label>
-            <label><input type="checkbox" name="food_and_recipes">194 种料理与食谱</label>
-            <label><input type="checkbox" name="costume_patterns">289 种服装图样</label>
+            <label><input type="checkbox" name="core_materials" checked><span data-prog-total="items_core">—</span> 种核心材料与票券</label>
+            <label><input type="checkbox" name="food_and_recipes"><span data-prog-total="items_food">—</span> 种料理与食谱</label>
+            <label><input type="checkbox" name="costume_patterns"><span data-prog-total="items_patterns">—</span> 种服装图样</label>
             <label>每种数量 <input type="number" name="count" value="9999" min="1" max="99999" required></label>
           </div>
           <div class="muted">排除功能开关、任务道具、随机箱、过期券、历史活动币、Type=63 增益与 602 删除项。洗分券、改名券、食谱分别最多补至 99、10、1。</div>
@@ -850,10 +856,10 @@
             <button type="button" class="sm" data-prog-run disabled onclick="applySingleProgression('equips')">独立执行</button>
           </div>
           <div class="row">
-            <label><input type="checkbox" name="exclusive" checked>88 件专属 UR IV +9 / SSS</label>
-            <label><input type="checkbox" name="regular_ur4" checked>30 种普通 UR IV</label>
+            <label><input type="checkbox" name="exclusive" checked><span data-prog-total="equips_exclusive">—</span> 件专属 UR IV +9 / SSS</label>
+            <label><input type="checkbox" name="regular_ur4" checked><span data-prog-total="equips_regular_ur4">—</span> 种普通 UR IV</label>
             <label>每种普通 UR IV <select name="regular_ur4_copies"><option value="1">1 件</option><option value="2">2 件</option><option value="3">3 件</option></select></label>
-            <label><input type="checkbox" name="regular_ur3">103 件活动 UR III</label>
+            <label><input type="checkbox" name="regular_ur3"><span data-prog-total="equips_regular_ur3">—</span> 件活动 UR III</label>
             <label><input type="checkbox" name="upgrade_existing" checked>强化已有同款</label>
           </div>
           <div class="muted">强化 +9，补齐主词条、3 条副词条与最高 Rank。专属装备与角色模块共用，不重复发放。</div>
@@ -866,9 +872,9 @@
             <button type="button" class="sm" data-prog-run disabled onclick="applySingleProgression('pictorial')">独立执行</button>
           </div>
           <div class="row">
-            <label><input type="checkbox" name="core_books" checked>8 大图鉴共 1231 项</label>
-            <label><input type="checkbox" name="fishing_collection" checked>钓鱼图鉴 84 项</label>
-            <label><input type="checkbox" name="life_collection" checked>生活图鉴 45 项</label>
+            <label><input type="checkbox" name="core_books" checked>9 大图鉴共 <span data-prog-total="pictorial_core">—</span> 项</label>
+            <label><input type="checkbox" name="fishing_collection" checked>钓鱼图鉴 <span data-prog-total="pictorial_fishing">—</span> 项</label>
+            <label><input type="checkbox" name="life_collection" checked>生活图鉴 <span data-prog-total="pictorial_life">—</span> 项</label>
           </div>
           <div class="muted">图鉴解锁与实际持有取并集，增益不重复结算，不向背包添加低星装备。</div>
           <div class="muted prog-stats"></div>
@@ -880,12 +886,12 @@
             <button type="button" class="sm" data-prog-run disabled onclick="applySingleProgression('cosmetics')">独立执行</button>
           </div>
           <div class="row">
-            <label><input type="checkbox" name="titles" checked>称号 351</label>
-            <label><input type="checkbox" name="lobby" checked>大厅/心契之约 593</label>
-            <label><input type="checkbox" name="myroom" checked>小屋家具 353</label>
-            <label><input type="checkbox" name="trophies" checked>奖杯 320</label>
-            <label><input type="checkbox" name="avatar" checked>形象与动作 348</label>
-            <label class="prog-caution"><input type="checkbox" name="idcards">名片 1931（海量物品）</label>
+            <label><input type="checkbox" name="titles" checked>称号 <span data-prog-total="cos_titles">—</span></label>
+            <label><input type="checkbox" name="lobby" checked>大厅/心契之约 <span data-prog-total="cos_lobby">—</span></label>
+            <label><input type="checkbox" name="myroom" checked>小屋家具 <span data-prog-total="cos_myroom">—</span></label>
+            <label><input type="checkbox" name="trophies" checked>奖杯 <span data-prog-total="cos_trophies">—</span></label>
+            <label><input type="checkbox" name="avatar" checked>形象与动作 <span data-prog-total="cos_avatar">—</span></label>
+            <label class="prog-caution"><input type="checkbox" name="idcards">名片 <span data-prog-total="cos_idcards">—</span>（海量物品）</label>
           </div>
           <div class="muted prog-stats"></div>
         </div>
@@ -896,18 +902,18 @@
             <button type="button" class="sm" data-prog-run disabled onclick="applySingleProgression('unlocks')">独立执行</button>
           </div>
           <div class="row">
-            <label><input type="checkbox" name="content_tickets" checked>开放 90 个门禁节点</label>
-            <label><input type="checkbox" name="packs" checked>52 张非隐藏卡带</label>
+            <label><input type="checkbox" name="content_tickets" checked>开放 <span data-prog-total="unlock_tickets">—</span> 个门禁节点</label>
+            <label><input type="checkbox" name="packs" checked><span data-prog-total="unlock_packs">—</span> 张非隐藏卡带</label>
             <label><input type="checkbox" name="expand_slots" checked>扩容背包、仓库与预设槽</label>
             <label><input type="checkbox" name="account_level" checked>账号 Lv.60</label>
           </div>
           <div class="row">
             <span class="badge warn">可选直通 · 可能跳过剧情</span>
             <label><input type="checkbox" name="cafeteria">餐厅 Lv.30 与全设施</label>
-            <label class="prog-caution"><input type="checkbox" name="dating">有缘之客 184 话 + 心契之约</label>
-            <label><input type="checkbox" name="fishing_max">钓鱼 Lv.35 (满级) 与船只、钓具</label>
-            <label><input type="checkbox" name="life_max">生活全 25 区块、技能、工具与 72 件神器</label>
-            <label class="prog-risk"><input type="checkbox" name="skip_tutorials">跳过 156 项引导</label>
+            <label class="prog-caution"><input type="checkbox" name="dating">有缘之客 <span data-prog-total="unlock_dating">—</span> 话 + 心契之约</label>
+            <label><input type="checkbox" name="fishing_max">钓鱼 Lv.<span data-prog-total="unlock_fishing_max">—</span> (满级) 与船只、钓具</label>
+            <label><input type="checkbox" name="life_max">生活全 <span data-prog-total="unlock_chunks">—</span> 区块、技能、工具与 <span data-prog-total="unlock_artifacts">—</span> 件神器</label>
+            <label class="prog-risk"><input type="checkbox" name="skip_tutorials">跳过 <span data-prog-total="unlock_tutorials">—</span> 项引导</label>
           </div>
           <div class="muted prog-stats"></div>
         </div>
@@ -1029,6 +1035,7 @@
             <div class="sub" id="baselineDirHint">快照保存目录：server/state/backups（还原前自动备份）</div>
           </div>
           <div class="row">
+            <button class="sm primary" onclick="syncOpsTemplates()" title="从最新官方模板同步卡池/活动/EventHub/通行证/公告，保留你的免费抽/全局开关等个性化配置（同步前自动备份）">同步最新官方模板</button>
             <button class="sm danger" onclick="resetOpsBaseline()" title="将 live_ops.json 还原至默认纯净基线，不改动玩家存档">一键重置运营基线 (Live-Ops)</button>
             <button class="sm" onclick="loadBaselines()">刷新列表</button>
           </div>

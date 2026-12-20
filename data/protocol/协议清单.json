@@ -9617,27 +9617,28 @@
   "fields": [
    [
     1,
-    "BlessType",
-    "int32",
-    "int"
+    "BlessSortOrder",
+    "int32"
    ],
    [
     2,
-    "Id",
-    "int32",
-    "int"
+    "BlessType",
+    "int32"
    ],
    [
     3,
-    "RelicId",
-    "int32",
-    "int"
+    "Id",
+    "int32"
    ],
    [
     4,
+    "RelicId",
+    "int32"
+   ],
+   [
+    5,
     "UsePoint",
-    "int32",
-    "int"
+    "int32"
    ]
   ]
  },
@@ -9648,272 +9649,242 @@
    [
     1,
     "BlessGuideTutorial",
-    "int32",
-    "int"
+    "int32"
    ],
    [
     2,
     "ColosseumTutorial",
-    "int32",
-    "int"
+    "int32"
    ],
    [
     3,
-    "VPMin",
-    "int32",
-    "int"
+    "VPFixLoseScore",
+    "int32"
    ],
    [
     4,
-    "ApAddCostCurrencyCount",
-    "int32",
-    "int"
+    "VPFixWinScore",
+    "int32"
    ],
    [
     5,
-    "ApAddCostCurrencyId",
-    "int32",
-    "int"
+    "VPMin",
+    "int32"
    ],
    [
     6,
-    "ApAddCostCurrencyType",
-    "int32",
-    "int"
+    "VPScoreFix",
+    "int32"
    ],
    [
     7,
-    "BattleEndTurn",
-    "int32",
-    "int"
+    "ApAddCostCurrencyCount",
+    "int32"
    ],
    [
     8,
-    "BattleHistoryHour",
-    "int32",
-    "int"
+    "ApAddCostCurrencyId",
+    "int32"
    ],
    [
     9,
-    "BattleHistoryLimitCount",
-    "int32",
-    "int"
+    "ApAddCostCurrencyType",
+    "int32"
    ],
    [
     10,
-    "BattleHistoryRefreshCoolTime",
-    "int32",
-    "int"
+    "BattleEndTurn",
+    "int32"
    ],
    [
     11,
-    "BattleMapId",
-    "int32",
-    "int"
+    "BattleHistoryHour",
+    "int32"
    ],
    [
     12,
-    "CareCount",
-    "int32",
-    "int"
+    "BattleHistoryLimitCount",
+    "int32"
    ],
    [
     13,
-    "CareLose",
-    "int32",
-    "int"
+    "BattleHistoryRefreshCoolTime",
+    "int32"
    ],
    [
     14,
-    "CarePointMax",
-    "int32",
-    "int"
+    "BattleMapId",
+    "int32"
    ],
    [
     15,
-    "CareWin",
-    "int32",
-    "int"
+    "CareCount",
+    "int32"
    ],
    [
     16,
-    "ChangeDefaultVP",
-    "int32",
-    "int"
+    "CareLose",
+    "int32"
    ],
    [
     17,
-    "ChangeMaxVP",
-    "int32",
-    "int"
+    "CarePointMax",
+    "int32"
    ],
    [
     18,
-    "ChangeMinVP",
-    "int32",
-    "int"
+    "CareWin",
+    "int32"
    ],
    [
     19,
-    "ChangeVpVariableValue",
-    "int32",
-    "int"
+    "ChangeDefaultVP",
+    "int32"
    ],
    [
     20,
-    "CostDefault",
-    "int32",
-    "int"
+    "ChangeMaxVP",
+    "int32"
    ],
    [
     21,
-    "CostRankBoundary1",
-    "int32",
-    "int"
+    "ChangeMinVP",
+    "int32"
    ],
    [
     22,
-    "CostRankBoundary2",
-    "int32",
-    "int"
+    "ChangeVpVariableValue",
+    "int32"
    ],
    [
     23,
-    "CostRankBoundary3",
-    "int32",
-    "int"
+    "CostDefault",
+    "int32"
    ],
    [
     24,
-    "CostRankBoundary4",
-    "int32",
-    "int"
+    "CostRankBoundary1",
+    "int32"
    ],
    [
     25,
-    "CostRankValue1",
-    "int32",
-    "int"
+    "CostRankBoundary2",
+    "int32"
    ],
    [
     26,
-    "CostRankValue2",
-    "int32",
-    "int"
+    "CostRankBoundary3",
+    "int32"
    ],
    [
     27,
-    "CostRankValue3",
-    "int32",
-    "int"
+    "CostRankBoundary4",
+    "int32"
    ],
    [
     28,
-    "CostRankValue4",
-    "int32",
-    "int"
+    "CostRankValue1",
+    "int32"
    ],
    [
     29,
-    "EventMissionGroupId",
-    "int32",
-    "int"
+    "CostRankValue2",
+    "int32"
    ],
    [
     30,
-    "Id",
-    "int32",
-    "int"
+    "CostRankValue3",
+    "int32"
    ],
    [
     31,
-    "MatchExcludeCount",
-    "int32",
-    "int"
+    "CostRankValue4",
+    "int32"
    ],
    [
     32,
-    "MatchVpRange",
-    "repeated int32",
-    "RepeatedField<int>"
+    "EventMissionGroupId",
+    "int32"
    ],
    [
     33,
-    "NewbieCare",
-    "int32",
-    "int"
+    "Id",
+    "int32"
    ],
    [
     34,
-    "PopularCostumeMinRankGroupId",
-    "int32",
-    "int"
+    "MatchExcludeCount",
+    "int32"
    ],
    [
     35,
-    "QuestNameTextId",
-    "int32",
-    "int"
+    "MatchVpRange",
+    "repeated int32"
    ],
    [
     36,
-    "QuestSkipTextId",
-    "int32",
-    "int"
+    "NewbieCare",
+    "int32"
    ],
    [
     37,
-    "QuestTitleQuestTextId",
-    "int32",
-    "int"
+    "PopularCostumeMinRankGroupId",
+    "int32"
    ],
    [
     38,
-    "RepeatBattleInterval",
-    "int32",
-    "int"
+    "QuestNameTextId",
+    "int32"
    ],
    [
     39,
-    "RepeatBattleMax",
-    "int32",
-    "int"
+    "QuestSkipTextId",
+    "int32"
    ],
    [
     40,
-    "SearchingPoolCount",
-    "int32",
-    "int"
+    "QuestTitleQuestTextId",
+    "int32"
    ],
    [
     41,
-    "SkipActivationCount",
-    "int32",
-    "int"
+    "RepeatBattleInterval",
+    "int32"
    ],
    [
     42,
-    "StartTimelineName",
-    "string",
-    "string"
+    "RepeatBattleMax",
+    "int32"
    ],
    [
     43,
-    "StartVisualNovelDialogId",
-    "int32",
-    "int"
+    "SearchingPoolCount",
+    "int32"
    ],
    [
     44,
-    "TopRankBoundary",
-    "int32",
-    "int"
+    "SkipActivationCount",
+    "int32"
    ],
    [
     45,
+    "StartTimelineName",
+    "string"
+   ],
+   [
+    46,
+    "StartVisualNovelDialogId",
+    "int32"
+   ],
+   [
+    47,
+    "TopRankBoundary",
+    "int32"
+   ],
+   [
+    48,
     "TopRankMatchVpRange",
-    "repeated int32",
-    "RepeatedField<int>"
+    "repeated int32"
    ]
   ]
  },
@@ -29070,74 +29041,67 @@
    [
     1,
     "ActionType",
-    "string",
     "string"
    ],
    [
     2,
     "BgCharIllustName",
-    "string",
     "string"
    ],
    [
     3,
     "BgIllustName",
-    "string",
     "string"
    ],
    [
     4,
     "EndDateType",
-    "int32",
-    "int"
+    "int32"
    ],
    [
     5,
     "EventHubContentIconName",
-    "string",
     "string"
    ],
    [
     6,
     "GroupId",
-    "int32",
-    "int"
+    "int32"
    ],
    [
     7,
     "HubContentId",
-    "int32",
-    "int"
+    "int32"
    ],
    [
     8,
     "HubContentLocalTextId",
-    "int32",
-    "int"
+    "int32"
    ],
    [
     9,
     "HubContentType",
-    "int32",
-    "int"
+    "int32"
    ],
    [
     10,
     "Id",
-    "int32",
-    "int"
+    "int32"
    ],
    [
     11,
     "SlotIndex",
-    "int32",
-    "int"
+    "int32"
    ],
    [
     12,
     "SortId",
-    "int32",
-    "int"
+    "int32"
+   ],
+   [
+    13,
+    "VariantCostumeId",
+    "int32"
    ]
   ]
  },
@@ -30845,51 +30809,48 @@
   "fields": [
    [
     1,
-    "ConditionCharId",
-    "int32",
-    "int"
+    "BuffType",
+    "int32"
    ],
    [
     2,
-    "ElementType",
-    "repeated int32",
-    "RepeatedField<int>"
+    "ConditionCharId",
+    "int32"
    ],
    [
     3,
-    "Id",
-    "int32",
-    "int"
+    "ElementType",
+    "repeated int32"
    ],
    [
     4,
-    "MenuIcon",
-    "string",
-    "string"
+    "Id",
+    "int32"
    ],
    [
     5,
-    "MenuTitleLocalTextId",
-    "int32",
-    "int"
+    "MenuIcon",
+    "string"
    ],
    [
     6,
-    "PictorialOrder",
-    "int32",
-    "int"
+    "MenuTitleLocalTextId",
+    "int32"
    ],
    [
     7,
-    "Type",
-    "int32",
-    "int"
+    "PictorialOrder",
+    "int32"
    ],
    [
     8,
+    "Type",
+    "int32"
+   ],
+   [
+    9,
     "UseBlind",
-    "int32",
-    "int"
+    "int32"
    ]
   ]
  },
@@ -65772,32 +65733,32 @@
    [
     1,
     "Id",
-    "int32",
-    "int"
+    "int32"
    ],
    [
     2,
     "ResourceId",
-    "int32",
-    "int"
+    "int32"
    ],
    [
     3,
     "ResourceType",
-    "int32",
-    "int"
+    "int32"
    ],
    [
     4,
-    "UseIllustVariant",
-    "int32",
-    "int"
+    "UseCutscene",
+    "int32"
    ],
    [
     5,
+    "UseIllustVariant",
+    "int32"
+   ],
+   [
+    6,
     "VariantLoopPrefab",
-    "repeated int32",
-    "RepeatedField<int>"
+    "repeated int32"
    ]
   ]
  },
@@ -357440,6 +357401,37 @@
     "MovePoint",
     "int32",
     "int"
+   ]
+  ]
+ },
+ {
+  "ns": "Proto.Design.common",
+  "type": "IdCardpictorialBookTable",
+  "fields": [
+   [
+    1,
+    "FilterId",
+    "int32"
+   ],
+   [
+    2,
+    "FilterNameTextId",
+    "int32"
+   ],
+   [
+    3,
+    "Id",
+    "int32"
+   ],
+   [
+    4,
+    "ItemAcquireSourceLocalTextId",
+    "int32"
+   ],
+   [
+    5,
+    "Type",
+    "int32"
    ]
   ]
  }

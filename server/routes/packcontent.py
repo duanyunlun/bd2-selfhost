@@ -2,6 +2,7 @@
 """按"当前卡带"生成的内容与探索接口（薄路由适配层）。"""
 from __future__ import annotations
 
+import gamedata
 import packdata
 import projectors
 from domain import economy as economy_dom
@@ -22,12 +23,16 @@ def monster_info(req: Request) -> Response:
     rows = packdata.table_rows(pack, "FieldMonsterTable")
     out = []
     for r in rows:
+        mid = int(r.get("Id") or 0)
         battle_deck = r.get("BattleDeckId")
         if isinstance(battle_deck, list):
             battle_deck = battle_deck[0] if battle_deck else 0
+        bd_int = int(battle_deck or 0)
+        if bd_int <= 0 and int(r.get("PhaseBattleGroupId") or 0) > 0:
+            bd_int = gamedata.field_monster_deck_id(pack, mid)
         out.append({
-            "MonsterId": int(r.get("Id") or 0),
-            "BattleDeck": int(battle_deck or 0),
+            "MonsterId": mid,
+            "BattleDeck": bd_int,
             "ActiveFlag": False,
         })
     print(f"[MonsterInfo] pack={pack} -> {len(out)} 只 {[m['MonsterId'] for m in out][:10]}")

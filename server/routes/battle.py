@@ -23,7 +23,27 @@ def battle_enter(req: Request) -> Response:
 
 @route("BattleStart")
 def battle_start(req: Request) -> Response:
-    return reply(req, "BattleStart", mb_dom.battle_start(account_id_of(req)))
+    return reply(req, "BattleStart", mb_dom.battle_start(account_id_of(req), _req("BattleStart", req)))
+
+
+@route("BattlePhaseChange")
+def battle_phase_change(req: Request) -> Response:
+    return reply(req, "BattlePhaseChange", mb_dom.battle_phase_change(account_id_of(req)))
+
+
+@route("BattleRetry")
+def battle_retry(req: Request) -> Response:
+    return reply(req, "BattleRetry", mb_dom.battle_retry(account_id_of(req), _req("BattleRetry", req)))
+
+
+@route("BattleRetryPreviousTurn")
+def battle_retry_previous_turn(req: Request) -> Response:
+    return reply(req, "BattleRetryPreviousTurn", mb_dom.battle_retry_previous_turn(account_id_of(req), _req("BattleRetryPreviousTurn", req)))
+
+
+@route("BattleGiveUp")
+def battle_give_up(req: Request) -> Response:
+    return reply(req, "BattleGiveUp", mb_dom.battle_give_up(account_id_of(req)))
 
 
 @route("BattleEnd")

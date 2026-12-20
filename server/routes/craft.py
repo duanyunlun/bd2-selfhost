@@ -66,8 +66,15 @@ def talent_skill_use(req: Request) -> Response:
     r = parse_req_strict("TalentSkillUse", req)
     inven = int(r.get("InvenIndex") or 0)
     obj_ids = [int(x) for x in (r.get("ObjectId") or []) if int(x)]
+    food_index = int(r.get("FoodIndex") or 0)
     try:
-        res = economy_dom.talent_skill_use(account_id_of(req), inven, obj_ids, pack_id=packdata.current_pack())
+        res = economy_dom.talent_skill_use(
+            account_id_of(req),
+            inven,
+            obj_ids,
+            pack_id=packdata.current_pack(),
+            food_index=food_index,
+        )
     except ValueError as e:
         print(f"[TalentSkillUse] 失败: {e}")
         return reply(req, "TalentSkillUse", {"IsSuccess": False}, error_type=1)

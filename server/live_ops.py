@@ -361,6 +361,47 @@ def reset_to_default() -> dict:
         return _save_locked(data)
 
 
+def sync_from_templates(preserve_custom_notices: bool = True, sync_passes: bool = True) -> dict:
+    """热重载官方模板后刷新排期/EventHub/通行证/公告，保留个性化开关与全局覆盖。"""
+    with _lock:
+        templates.reload()
+        data = copy.deepcopy(_ensure_loaded())
+        fresh = _default_data()
+
+        data["gacha"]["schedules"] = fresh["gacha"]["schedules"]
+        data["events"]["schedules"] = fresh["events"]["schedules"]
+        data["events"]["hubs"] = fresh["events"]["hubs"]
+
+        notice_mode = str(data["notices"].get("mode") or "").strip().lower()
+        preserved_custom = bool(preserve_custom_notices and notice_mode == "custom")
+        if not preserved_custom:
+            data["notices"]["items"] = fresh["notices"]["items"]
+            _bump_notice_seq(data["notices"])
+
+        if sync_passes:
+            tpl_pass = templates.obj("PassInfo") or {}
+            pass_ids = sorted({
+                int(row.get("Id") or 0)
+                for row in (tpl_pass.get("PassInfo") or [])
+                if isinstance(row, dict) and int(row.get("Id") or 0) > 0
+            })
+            if pass_ids:
+                data["passes"]["active_ids"] = pass_ids
+
+        saved = _save_locked(data)
+        return {
+            "ops": saved,
+            "summary": {
+                "gacha_schedules": len(saved["gacha"]["schedules"]),
+                "event_schedules": len(saved["events"]["schedules"]),
+                "event_hubs": len(saved["events"]["hubs"]),
+                "pass_ids": list(saved["passes"]["active_ids"]),
+                "notices": len(saved["notices"]["items"]),
+                "notices_preserved_custom": preserved_custom,
+            },
+        }
+
+
 def get_all() -> dict:
     with _lock:
         return copy.deepcopy(_ensure_loaded())

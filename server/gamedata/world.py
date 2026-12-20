@@ -40,6 +40,7 @@ def _pack_field_tables(pack_id: int) -> dict:
             "battle_deck": _load_id_map(os.path.join(pdir, "BattleDeckTable.jsonl")),
             "field_monster": _load_id_map(os.path.join(pdir, "FieldMonsterTable.jsonl")),
             "hunting_ground": _load_id_map(os.path.join(pdir, "HuntingGroundTable.jsonl")),
+            "phase_battle": _load_jsonl(os.path.join(pdir, "PhaseBattleTable.jsonl")),
         }
         _core._pack_field_cache[pid] = data
         return data
@@ -129,14 +130,57 @@ def battle_deck_rewards(pack_id: int, deck_id: int) -> tuple[list[dict], int]:
     return (entries, max(0, int(row.get("Exp") or 0)))
 
 
+def phase_battle_rows(pack_id: int, group_id: int) -> list[dict]:
+    """查询指定卡带 PhaseBattleTable 中某 GroupId 的全部阶段（按 Id 升序）。"""
+    gid = int(group_id or 0)
+    if gid <= 0:
+        return []
+    rows = [
+        dict(r)
+        for r in (_pack_field_tables(pack_id).get("phase_battle") or [])
+        if int(r.get("GroupId") or 0) == gid
+    ]
+    rows.sort(key=lambda r: int(r.get("Id") or 0))
+    return rows
+
+
+def field_monster_phase_group_id(pack_id: int, monster_id: int) -> int:
+    row = _pack_field_tables(pack_id)["field_monster"].get(int(monster_id or 0))
+    if not row:
+        return 0
+    return int(row.get("PhaseBattleGroupId") or 0)
+
+
+def phase_group_for_deck(pack_id: int, deck_id: int) -> tuple[int, int]:
+    """根据 BattleDeckTableId 反查 (PhaseBattleGroupId, PhaseId)。未命中返回 (0, 0)。"""
+    did = int(deck_id or 0)
+    if did <= 0:
+        return (0, 0)
+    for r in (_pack_field_tables(pack_id).get("phase_battle") or []):
+        if int(r.get("BattleDeckTableId") or 0) == did:
+            return (int(r.get("GroupId") or 0), int(r.get("Id") or 0))
+    return (0, 0)
+
+
 def field_monster_deck_id(pack_id: int, monster_id: int) -> int:
     row = _pack_field_tables(pack_id)["field_monster"].get(int(monster_id or 0))
     if not row:
         return 0
     decks = row.get("BattleDeckId")
     if isinstance(decks, list) and decks:
-        return int(decks[0] or 0)
-    return int(decks or 0) if decks else 0
+        did = int(decks[0] or 0)
+        if did > 0:
+            return did
+    elif decks:
+        did = int(decks or 0)
+        if did > 0:
+            return did
+    pgid = int(row.get("PhaseBattleGroupId") or 0)
+    if pgid > 0:
+        phases = phase_battle_rows(pack_id, pgid)
+        if phases:
+            return int(phases[0].get("BattleDeckTableId") or 0)
+    return 0
 
 
 def _npc_quiz_table() -> dict[tuple[int, int], dict]:

@@ -60,6 +60,25 @@ def _talent_skill_table() -> dict[tuple[int, int], dict]:
         return _core._talent_skill_cache
 
 
+def talent_skill_row(group_id: int, talent_level: int = 1) -> dict | None:
+    """按 (GroupId, Id) 查询 TalentSkillTable，等级越界时回退到同组最大可用等级或 Id=1。"""
+    ts = _talent_skill_table()
+    gid = int(group_id or 0)
+    if gid <= 0:
+        return None
+    lv = max(1, int(talent_level or 1))
+    row = ts.get((gid, lv))
+    if row:
+        return dict(row)
+    cands = [r for (g, _), r in ts.items() if g == gid]
+    if not cands:
+        return None
+    lower = [r for r in cands if int(r.get("Id") or 0) <= lv]
+    if lower:
+        return dict(max(lower, key=lambda r: int(r.get("Id") or 0)))
+    return dict(min(cands, key=lambda r: int(r.get("Id") or 0)))
+
+
 def talent_skill_catalyst(group_id: int, talent_level: int = 1) -> tuple[int, int]:
     """返回 (CatalystValue, GetExp)，按 TalentSkillTable 查询。"""
     ts = _talent_skill_table()
@@ -324,6 +343,18 @@ def roll_equip_option(group_id: int) -> dict | None:
         weights = [1] * len(rows)
     picked = random.choices(rows, weights=weights, k=1)[0]
     return {"GroupId": gid, "Id": int(picked["Id"])}
+
+
+def equip_option_row(group_id: int, option_id: int) -> dict | None:
+    """按 (GroupId, Id) 查询 EquipmentOptionTable 行。"""
+    gid, oid = int(group_id or 0), int(option_id or 0)
+    if gid <= 0 or oid <= 0:
+        return None
+    tbl: dict = _cached_table("equip_opt", lambda: _load_group_list_map("EquipmentOptionTable.jsonl"))
+    for row in tbl.get(gid, []):
+        if int(row.get("Id") or 0) == oid:
+            return dict(row)
+    return None
 
 
 def equip_option_valid(group_id: int, option_id: int) -> bool:

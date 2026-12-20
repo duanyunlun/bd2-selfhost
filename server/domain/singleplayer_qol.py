@@ -1051,6 +1051,7 @@ def _pictorial_collect(account_id: int) -> tuple[list[dict], list[int]]:
         for v in prestige.values()
         if isinstance(v, dict)
     }
+    owned_id_cards = {int(i.get("Id") or 0) for i in items if int(i.get("Type") or 0) == 47}
 
     entries: list[dict] = []
     seen: set[tuple[int, int]] = set()
@@ -1144,6 +1145,15 @@ def _pictorial_collect(account_id: int) -> tuple[list[dict], list[int]]:
         eid = int(r.get("Id") or 0)
         if eid in saved_skins or any(sid in owned_skins for sid in _ints(r.get("PrestigeSkin"))):
             _add(8, eid, int(r.get("CollectionBuffId") or 0))
+
+    # 9: IdCard (贴纸图鉴，IdCardpictorialBookTable Type=4 对应物品 Type=47)
+    saved_id_cards = _saved_ids("id_card")
+    for r in books.get("id_card", []):
+        if int(r.get("Type") or 0) != 4:
+            continue
+        eid = int(r.get("Id") or 0)
+        if eid in saved_id_cards or eid in owned_id_cards:
+            _add(9, eid)
 
     return entries, buff_ids
 

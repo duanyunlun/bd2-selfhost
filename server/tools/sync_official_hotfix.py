@@ -1238,6 +1238,48 @@ def _sync_private_client_state(
     return changed, info
 
 
+def _check_official_cache_freshness(server_cfg: dict) -> tuple[bool, str]:
+    """防止用旧版（如 2.40.16）官服缓存覆盖新版（如 2.41.13）自建服资源导致 UI（如珍藏集）闪退。"""
+    off_addr_cat = os.path.join(OFFICIAL_STATE, "com.unity.addressables", "catalog_alpha.json")
+    sa_cat = os.path.join(GAME_DIR, "BrownDust II_Data", "StreamingAssets", "aa", "catalog.json")
+    if os.path.isfile(off_addr_cat) and os.path.isfile(sa_cat):
+        try:
+            # StreamingAssets/aa/catalog.json 随本体更新；若官服缓存 catalog_alpha.json 明显更旧且更小，提示先开官服热更
+            if os.path.getsize(off_addr_cat) < os.path.getsize(sa_cat) and (
+                os.path.getmtime(sa_cat) - os.path.getmtime(off_addr_cat) > 86400
+            ):
+                return False, (
+                    "检测到 client\\state\\official\\com.unity.addressables\\catalog_alpha.json 早于游戏本体 "
+                    "StreamingAssets\\aa\\catalog.json；请先以【官服】模式启动一次游戏完成热更下载，再切回自建服，"
+                    "避免旧版 UI 预制体（如珍藏集）与新版客户端不匹配导致闪退。"
+                )
+        except OSError:
+            pass
+    off_common = os.path.join(OFFICIAL_STATE, "Data", "t", hashlib.sha1(b"common_v1").hexdigest().upper())
+    if os.path.isfile(off_common) and os.path.isfile(sa_cat):
+        try:
+            if str(server_cfg.get("market", {}).get("client_version") or "").startswith("2.41.") and (
+                os.path.getmtime(sa_cat) - os.path.getmtime(off_common) > 86400 * 2
+            ):
+                common_plain = os.path.join(ANALYSIS_DB_DIR, "common.db")
+                if os.path.isfile(common_plain):
+                    conn = sqlite3.connect(common_plain)
+                    try:
+                        has_idcard_pb = conn.execute(
+                            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='IdCardpictorialBookTable'"
+                        ).fetchone()
+                    finally:
+                        conn.close()
+                    if not has_idcard_pb:
+                        return False, (
+                            "检测到 client\\state\\official\\Data\\t 仍为旧版配置表（缺少 2.41.13 新增表 IdCardpictorialBookTable）；"
+                            "请先以【官服】模式启动一次完成热更下载，再切回自建服以免珍藏集 UI 异常退出。"
+                        )
+        except Exception:
+            pass
+    return True, "OK"
+
+
 def _restart_server_if_running() -> None:
     if not os.path.isfile(SERVER_CTRL_PS1):
         return
@@ -1267,6 +1309,7 @@ def main() -> int:
     ap.add_argument("--force", action="store_true", help="强制全量重新解密与打包")
     ap.add_argument("--sync-cache", action="store_true", help="强制扫描并硬链去重自建服 BundleCache")
     ap.add_argument("--restart-server", action="store_true", help="若有同步变更且 443 正在运行则重启服务端")
+    ap.add_argument("--skip-templates", action="store_true", help="跳过从最新 official-* 抓包同步运营模板")
     ap.add_argument("--quiet", action="store_true", help="无变更时不输出冗余信息")
     args = ap.parse_args()
 
@@ -1274,6 +1317,11 @@ def main() -> int:
     ok, guard_msg = _check_client_dll_guard(server_cfg)
     if not ok:
         print(f"[Sync] [!] {guard_msg}")
+        return EXIT_DLL_MISMATCH
+
+    fresh_ok, fresh_msg = _check_official_cache_freshness(server_cfg)
+    if not fresh_ok:
+        print(f"[Sync] [!] {fresh_msg}")
         return EXIT_DLL_MISMATCH
 
     trace_info = _inspect_latest_official_trace()
@@ -1357,7 +1405,36 @@ def main() -> int:
         stage_errors.append(f"ClientState: {e}")
         print(f"[ClientState] [!] 同步失败: {e}")
 
-    any_changed = gd_changed or cdn_changed or sd_changed or bc_changed or cs_changed
+    tpl_changed = False
+    tpl_session = str(prev_state.get("templates_trace_session") or "")
+    if not args.skip_templates:
+        try:
+            from tools import sync_official_templates  # type: ignore
+            latest_tpl_dir = sync_official_templates.find_latest_official_trace(TRACE_ROOT)
+            if latest_tpl_dir:
+                cand_session = os.path.basename(os.path.abspath(latest_tpl_dir))
+                if args.force or cand_session != tpl_session:
+                    if args.check:
+                        print(f"[Templates] 待同步: 发现新官服抓包会话 {cand_session}（上次={tpl_session or '无'}）")
+                        tpl_changed = True
+                    else:
+                        tres = sync_official_templates.sync_from_official_trace(
+                            latest_tpl_dir,
+                            check_only=False,
+                            update_live_ops=True,
+                        )
+                        if tres.get("ok") and tres.get("updated"):
+                            tpl_changed = True
+                            tpl_session = cand_session
+                            print(
+                                f"[Templates] 已从 {cand_session} 同步 {len(tres['updated'])} 个脱敏运营模板"
+                                f" (失败={len(tres.get('failed') or [])})"
+                            )
+        except Exception as e:
+            stage_errors.append(f"Templates: {e}")
+            print(f"[Templates] [!] 运营模板同步失败（不阻塞资源同步）: {e}")
+
+    any_changed = gd_changed or cdn_changed or sd_changed or bc_changed or cs_changed or tpl_changed
     if not any_changed and not stage_errors:
         if not args.quiet:
             print(
@@ -1386,16 +1463,17 @@ def main() -> int:
             "client_state_bundle_ver": cs_info["bundle_ver"],
             "client_state_catalog_hash": cs_info["catalog_hash"],
             "trace_session": trace_info.get("session") or "",
+            "templates_trace_session": tpl_session,
             "db_hashes": gd_info["hashes"],
             "sound_synced_files": sd_count,
         }
         _write_json(SYNC_STATE_PATH, new_state)
         print(
             f"[Sync] 同步完成: gamedata={gd_info['version']}, "
-            f"bundle={cdn_info['version']}, sound_files={sd_count}"
+            f"bundle={cdn_info['version']}, sound_files={sd_count}, templates={tpl_session or 'unchanged'}"
         )
 
-    if args.restart_server and (gd_changed or cdn_changed):
+    if args.restart_server and (gd_changed or cdn_changed or tpl_changed):
         _restart_server_if_running()
     return 1 if stage_errors else 0
 

@@ -29,11 +29,11 @@ namespace BD2Trace
     /// 不再全局 patch Convert.ToBase64String/FromBase64String：
     /// 那样会命中进程内所有 base64（贴图、存档、SDK），既慢又干扰判断；
     /// 加密后的请求/响应体本身已经完整包含在 req/resp 的 body 里。
-    [BepInPlugin(Guid, "BD2 Trace", "2.0.0")]
+    [BepInPlugin(Guid, "BD2 Trace", "2.0.1")]
     public class TracePlugin : BaseUnityPlugin
     {
         public const string Guid = "com.bd2.trace";
-        public const string Version = "2.0.0";
+        public const string Version = "2.0.1";
 
         private static readonly object Gate = new object();
         private static StreamWriter _w;
@@ -41,7 +41,8 @@ namespace BD2Trace
         private static int _seq;
 
         private const int MaxBody = 262144;      // 256 KB
-        private const int MaxSessions = 20;
+        private const int MaxOfficialSessions = 10;
+        private const int MaxPrivateSessions = 20;
 
         private void Awake()
         {
@@ -136,17 +137,54 @@ namespace BD2Trace
             catch { return ""; }
         }
 
+        private static void PruneBucket(List<DirectoryInfo> dirs, int limit)
+        {
+            if (dirs.Count <= limit) return;
+            dirs.Sort((a, b) =>
+            {
+                int cmp = a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc);
+                if (cmp != 0) return cmp;
+                cmp = a.CreationTimeUtc.CompareTo(b.CreationTimeUtc);
+                if (cmp != 0) return cmp;
+                return string.CompareOrdinal(a.Name, b.Name);
+            });
+            int removeCount = dirs.Count - limit;
+            for (int i = 0; i < removeCount; i++)
+            {
+                try { dirs[i].Delete(true); } catch { }
+            }
+        }
+
         private static void PruneOldSessions(string root)
         {
             try
             {
-                var dirs = new List<DirectoryInfo>(new DirectoryInfo(root).GetDirectories());
-                if (dirs.Count <= MaxSessions) return;
-                dirs.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
-                for (int i = 0; i < dirs.Count - MaxSessions; i++)
+                string currentFull = "";
+                if (!string.IsNullOrEmpty(_sessionDir))
                 {
-                    try { dirs[i].Delete(true); } catch { }
+                    try { currentFull = Path.GetFullPath(_sessionDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar); }
+                    catch { currentFull = _sessionDir; }
                 }
+
+                var officialDirs = new List<DirectoryInfo>();
+                var otherDirs = new List<DirectoryInfo>();
+                foreach (var d in new DirectoryInfo(root).GetDirectories())
+                {
+                    string dFull = d.FullName.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    if (!string.IsNullOrEmpty(currentFull) &&
+                        string.Equals(dFull, currentFull, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    if (d.Name.StartsWith("official-", StringComparison.OrdinalIgnoreCase))
+                        officialDirs.Add(d);
+                    else
+                        otherDirs.Add(d);
+                }
+
+                // 当前会话已排除，因此历史目录最多保留 limit - 1 个（总计不超过 limit）
+                PruneBucket(officialDirs, Math.Max(0, MaxOfficialSessions - 1));
+                PruneBucket(otherDirs, Math.Max(0, MaxPrivateSessions - 1));
             }
             catch { }
         }

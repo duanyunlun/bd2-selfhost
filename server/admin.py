@@ -714,6 +714,12 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/admin/cheats/client_log_clear":
             cheats_dom.clear_client_custom_logs(account_id=aid)
             return self._json({"ok": True, "state": cheats_dom.get_cheat_state(aid)})
+        if p == "/admin/ops/sync_templates":
+            res = baseline_dom.sync_ops_from_templates(
+                preserve_custom_notices=bool(b.get("preserve_custom_notices", True)),
+                sync_passes=bool(b.get("sync_passes", True)),
+            )
+            return self._json({"ok": True, **res})
         # 服务端基线与快照一键还原 POST 接口
         if p == "/admin/baseline/save":
             res = baseline_dom.save_baseline(

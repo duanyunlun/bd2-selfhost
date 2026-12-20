@@ -35,7 +35,7 @@ def maintenance_info(req: Request) -> Response:
     market = obj.get("MarketInfo") or {}
     market.update({
         "MarketType": int(config.get("market.type", 6)),
-        "Version": str(config.get("market.client_version", "2.40.16")),
+        "Version": str(config.get("market.client_version", "2.41.13")),
         "BundleVersion": str(config.get("cdn.version", "")),
         "BundleVersionSd": str(config.get("cdn.version_sd", "")),
         "MaintenanceType": 0,

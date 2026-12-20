@@ -745,7 +745,6 @@ def main() -> None:
     print(f"  GameData: {gd_stats} | 模板={len(templates.objects)}  已注册路由={len(load_routes())}")
     print(f"  日志: {REC.path}")
     _log_save_slots()
-    _backup_on_boot()
     print("=" * 74)
 
     srv = ThreadingHTTPServer((host, port), Handler)
@@ -761,6 +760,7 @@ def main() -> None:
         start_admin()
     except Exception as e:
         print(f"  Debug 控制台启动失败: {e}")
+    threading.Thread(target=_backup_on_boot, name="boot-backup", daemon=True).start()
     try:
         from domain import update_check
         update_check.warm_async()

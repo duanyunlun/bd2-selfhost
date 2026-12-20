@@ -59,13 +59,57 @@ function Test-IsWorkspaceServerProc {
   return $false
 }
 
+function Test-PortListening {
+  param([Parameter(Mandatory = $true)][int]$Port)
+  try {
+    $listeners = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+    foreach ($ep in $listeners) {
+      if ($ep.Port -eq $Port) { return $true }
+    }
+  } catch { }
+  # 兜底：短超时 loopback TCP 探活，避免 WMI / 监听器列表异常导致误报
+  $client = $null
+  try {
+    $client = New-Object System.Net.Sockets.TcpClient
+    $iar = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+    if ($iar.AsyncWaitHandle.WaitOne(200, $false) -and $client.Connected) {
+      $client.EndConnect($iar)
+      return $true
+    }
+  } catch { } finally {
+    if ($client) { try { $client.Close() } catch { } }
+  }
+  return $false
+}
+
+function Get-PortOwnerPids {
+  param([Parameter(Mandatory = $true)][int]$Port)
+  $pids = @()
+  try {
+    foreach ($c in @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue)) {
+      if ([int]$c.OwningProcess -gt 0) { $pids += [int]$c.OwningProcess }
+    }
+  } catch { }
+  if ($pids.Count -eq 0 -and (Test-PortListening -Port $Port)) {
+    try {
+      $ns = & netstat.exe -ano -p tcp 2>$null
+      foreach ($line in $ns) {
+        if ($line -match "^\s*TCP\s+\S+:$Port\s+\S+\s+LISTENING\s+(\d+)\s*$") {
+          $owner = [int]$Matches[1]
+          if ($owner -gt 0) { $pids += $owner }
+        }
+      }
+    } catch { }
+  }
+  @($pids | Sort-Object -Unique)
+}
+
 function Get-ServerProcs {
   $listenPids = @()
   foreach ($port in @(443, 8899)) {
-    foreach ($c in @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)) {
-      if ([int]$c.OwningProcess -gt 0) { $listenPids += [int]$c.OwningProcess }
-    }
+    $listenPids += @(Get-PortOwnerPids -Port $port)
   }
+  $listenPids = @($listenPids | Sort-Object -Unique)
   @(Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
     Where-Object { Test-IsWorkspaceServerProc -Proc $_ -ListenPids $listenPids })
 }
@@ -76,9 +120,7 @@ function Stop-Bd2Server {
     $targetPids += [int]$p.ProcessId
   }
   foreach ($port in @(443, 8899)) {
-    $conns = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue
-    foreach ($c in $conns) {
-      $owner = [int]$c.OwningProcess
+    foreach ($owner in (Get-PortOwnerPids -Port $port)) {
       if ($owner -gt 0 -and ($targetPids -notcontains $owner)) {
         $cim = Get-CimInstance Win32_Process -Filter "ProcessId=$owner" -ErrorAction SilentlyContinue
         if ($cim -and (Test-IsWorkspaceServerProc -Proc $cim -ListenPids @($owner))) {
@@ -98,10 +140,10 @@ function Stop-Bd2Server {
       Write-Host ("正在停止服务端 PID={0}..." -f $tpid)
       Stop-Process -Id $tpid -Force -ErrorAction SilentlyContinue
     }
-    for ($i = 0; $i -lt 20; $i++) {
-      $l443 = Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue
-      $l8899 = Get-NetTCPConnection -State Listen -LocalPort 8899 -ErrorAction SilentlyContinue
-      if (-not $l443 -and -not $l8899 -and (Get-ServerProcs).Count -eq 0) { break }
+    for ($i = 0; $i -lt 25; $i++) {
+      $up443 = Test-PortListening -Port 443
+      $up8899 = Test-PortListening -Port 8899
+      if (-not $up443 -and -not $up8899 -and (Get-ServerProcs).Count -eq 0) { break }
       Start-Sleep -Milliseconds 300
     }
   }
@@ -171,18 +213,32 @@ function Test-ServerStale {
   return @{ Stale = $false; Reason = ''; RunningVer = $runningVer }
 }
 
+function Get-StdErrTail {
+  if (Test-Path -LiteralPath $StdErr) {
+    try {
+      $lines = @(Get-Content -LiteralPath $StdErr -Tail 15 -Encoding UTF8 -ErrorAction SilentlyContinue)
+      if ($lines.Count -gt 0) {
+        return ($lines -join "`n")
+      }
+    } catch { }
+  }
+  return ''
+}
+
 function Start-Bd2Server {
-  $l443 = @(Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue)
-  $l8899 = @(Get-NetTCPConnection -State Listen -LocalPort 8899 -ErrorAction SilentlyContinue)
-  if ($l443.Count -gt 0 -and $l8899.Count -gt 0) {
-    $listenPid = [int]$l443[0].OwningProcess
+  $up443 = Test-PortListening -Port 443
+  $up8899 = Test-PortListening -Port 8899
+  if ($up443 -and $up8899) {
+    $pids443 = @(Get-PortOwnerPids -Port 443)
+    $listenPid = if ($pids443.Count -gt 0) { [int]$pids443[0] } else { 0 }
     $staleInfo = Test-ServerStale -ListenPid $listenPid
     if ($staleInfo.Stale) {
       Write-Host ("检测到运行中的服务端 PID={0} 已过期（{1}），正在自动重启加载最新代码..." -f $listenPid, $staleInfo.Reason)
       Stop-Bd2Server
     } else {
       $verTag = if ($staleInfo.RunningVer) { " v$($staleInfo.RunningVer)" } else { '' }
-      Write-Host ("服务端已在运行：443/8899 监听 PID={0}{1}" -f $listenPid, $verTag)
+      $pidTag = if ($listenPid -gt 0) { "PID=$listenPid" } else { 'PID=unknown' }
+      Write-Host ("服务端已在运行：443/8899 监听 {0}{1}" -f $pidTag, $verTag)
       return
     }
   }
@@ -201,31 +257,60 @@ function Start-Bd2Server {
   if ($res.ReturnValue -ne 0) {
     throw ("Win32_Process.Create 启动失败，ReturnValue={0}" -f $res.ReturnValue)
   }
+  $launcherPid = [int]$res.ProcessId
 
-  for ($i = 0; $i -lt 25; $i++) {
-    Start-Sleep -Milliseconds 400
-    $l443 = Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue
-    $l8899 = Get-NetTCPConnection -State Listen -LocalPort 8899 -ErrorAction SilentlyContinue
-    if ($l443 -and $l8899) { break }
+  $up443 = $false
+  $up8899 = $false
+  for ($i = 0; $i -lt 100; $i++) {
+    Start-Sleep -Milliseconds 300
+    $up443 = Test-PortListening -Port 443
+    $up8899 = Test-PortListening -Port 8899
+    if ($up443 -and $up8899) { break }
+    # 等待满 2.1s 后检查子进程是否已提前崩溃退出，避免白等满 30s
+    if ($i -ge 6) {
+      $cmdAlive = [bool](Get-Process -Id $launcherPid -ErrorAction SilentlyContinue)
+      if (-not $cmdAlive -and (Get-ServerProcs).Count -eq 0) {
+        $tail = Get-StdErrTail
+        $msg = "服务端进程已提前退出（443=$up443, 8899=$up8899），请检查 $StdErr"
+        if ($tail) { $msg += "`n$tail" }
+        throw $msg
+      }
+    }
   }
 
-  if (-not $l443 -or -not $l8899) {
-    throw "服务端启动超时，请检查 $StdErr"
+  if (-not $up443 -or -not $up8899) {
+    $tail = Get-StdErrTail
+    $msg = "服务端启动超时（30s，443=$up443, 8899=$up8899），请检查 $StdErr"
+    if ($tail) { $msg += "`n$tail" }
+    throw $msg
   }
-  Write-Host ("服务端已作为独立后台进程启动：PID={0}（443 + 8899）" -f $l443[0].OwningProcess)
+  $pids443 = @(Get-PortOwnerPids -Port 443)
+  $pidLabel = if ($pids443.Count -gt 0) { "PID=$($pids443[0])" } else { "LauncherPID=$launcherPid" }
+  Write-Host ("服务端已作为独立后台进程启动：{0}（443 + 8899）" -f $pidLabel)
 }
 
 function Show-Status {
-  $ports = Get-NetTCPConnection -State Listen -LocalPort 443, 8899 -ErrorAction SilentlyContinue |
-    Sort-Object LocalPort
-  if (-not $ports) {
+  $anyListening = $false
+  $allPids = @()
+  foreach ($port in @(443, 8899)) {
+    if (Test-PortListening -Port $port) {
+      $anyListening = $true
+      $owners = @(Get-PortOwnerPids -Port $port)
+      if ($owners.Count -gt 0) {
+        foreach ($owner in $owners) {
+          Write-Host ("端口 {0} -> PID={1}" -f $port, $owner)
+          $allPids += $owner
+        }
+      } else {
+        Write-Host ("端口 {0} -> 正在监听 (PID 未解析)" -f $port)
+      }
+    }
+  }
+  if (-not $anyListening) {
     Write-Host '服务端未运行（443 / 8899 均未监听）。'
     return
   }
-  $pids = $ports | Select-Object -ExpandProperty OwningProcess -Unique
-  foreach ($portRow in $ports) {
-    Write-Host ("端口 {0} -> PID={1}" -f $portRow.LocalPort, $portRow.OwningProcess)
-  }
+  $pids = @($allPids | Sort-Object -Unique)
   foreach ($serverPid in $pids) {
     $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$serverPid" -ErrorAction SilentlyContinue
     if ($proc) {

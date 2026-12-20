@@ -1214,9 +1214,44 @@ function renderProgression(){
   if(!s){
     document.querySelectorAll('[data-prog-badge]').forEach(b=>{b.textContent='—';b.classList.remove('active')});
     document.querySelectorAll('.prog-stats').forEach(el=>el.textContent='');
+    document.querySelectorAll('[data-prog-total]').forEach(el=>el.textContent='—');
     return;
   }
   const {roster:r,currencies:c,items:i,equips:e,pictorial:p,cosmetics:o,unlocks:u}=s;
+  const totals={
+    chars:r.chars?.total,
+    costumes:r.costumes?.total,
+    potential:r.potential?.total,
+    prestige_skins:r.prestige_skins?.total,
+    exclusive_equips:r.exclusive_equips?.total,
+    currencies_total:Object.keys(c||{}).length,
+    items_core:i.core?.total,
+    items_food:i.food?.total,
+    items_patterns:i.patterns?.total,
+    equips_exclusive:e.exclusive?.total,
+    equips_regular_ur4:e.regular_ur4?.total,
+    equips_regular_ur3:e.regular_ur3?.total,
+    pictorial_core:p.core?.total,
+    pictorial_fishing:p.fishing?.total,
+    pictorial_life:p.life?.total,
+    cos_titles:o.titles?.total,
+    cos_lobby:o.lobby?.total,
+    cos_myroom:o.myroom?.total,
+    cos_trophies:o.trophies?.total,
+    cos_avatar:o.avatar?.total,
+    cos_idcards:o.idcards?.total,
+    unlock_tickets:u.tickets?.total,
+    unlock_packs:u.packs?.total,
+    unlock_dating:u.dating?.total,
+    unlock_fishing_max:u.fishing_max_level,
+    unlock_chunks:u.chunks?.total,
+    unlock_artifacts:u.artifacts?.total,
+    unlock_tutorials:u.tutorials?.total,
+  };
+  document.querySelectorAll('[data-prog-total]').forEach(el=>{
+    const v=totals[el.dataset.progTotal];
+    el.textContent=(v===undefined||v===null)?'—':String(v);
+  });
   card('roster','角色',r.chars,`服装 ${ratio(r.costumes)} · 至臻 ${ratio(r.prestige_skins)} · 专属 ${ratio(r.exclusive_equips)}`);
   const amounts=Object.values(c), num=v=>Number(v||0).toLocaleString('zh-CN');
   card('currencies','有余额',{cur:amounts.filter(v=>v>0).length,total:amounts.length},
@@ -1317,7 +1352,10 @@ async function runProgression(modules,mod){
   const auto_backup=document.getElementById('progAutoBackup').checked;
   const labels=Object.keys(modules).map(key=>document.querySelector(`[data-prog="${key}"] .card-title`).textContent.trim());
   const risks=[];
-  if(modules.cosmetics?.idcards) risks.push('名片会添加最多 1931 项物品。');
+  if(modules.cosmetics?.idcards){
+    const idcTotal=PROG_STATUS?.cosmetics?.idcards?.total;
+    risks.push(idcTotal?`名片会添加最多 ${idcTotal} 项物品。`:'名片会添加大量物品。');
+  }
   if(modules.unlocks?.dating || modules.unlocks?.skip_tutorials) risks.push('约会直通或跳过引导可能跳过剧情。');
   if(!auto_backup) risks.push('未开启自动备份。');
   const target=document.getElementById('progTargetHint').textContent;
@@ -1380,6 +1418,8 @@ function renderUnlocks(){
 
   document.getElementById('opUnlockAllFeatures').checked=allFeat;
   const openNodeCnt=cat.filter(r=>effSet.has(Number(r.TicketId))).length;
+  const unlockCatCntEl=document.getElementById('unlockCatCnt');
+  if(unlockCatCntEl) unlockCatCntEl.textContent=String(cat.length);
   document.getElementById('navCntUnlocks').textContent=`${openNodeCnt}/${cat.length}`;
   document.getElementById('unlockStats').textContent=`生效节点 ${openNodeCnt}/${cat.length} · 全局强开 ${openSet.size} · 全局强锁 ${lockSet.size}`;
 
@@ -1559,6 +1599,16 @@ async function resetOpsBaseline(){
   toast('已将 Live-Ops 重置为纯净初始基线');
   await refreshAll();
 }
+async function syncOpsTemplates(){
+  if(!confirm('确认从最新官方模板同步卡池排期、活动、EventHub、通行证与公告（保留你的免费抽/全局开关及自定义公告模式，同步前会自动备份）？')) return;
+  const r=await jpost('/admin/ops/sync_templates',{preserve_custom_notices:true,sync_passes:true});
+  if(r.ok===false){toast(r.error||'同步官方模板失败',true);return;}
+  const sm=r.summary||{};
+  const passCnt=(sm.pass_ids||[]).length;
+  const noticeNote=sm.notices_preserved_custom?'（保留自定义公告）':'';
+  toast(`已同步模板：卡池 ${sm.gacha_schedules||0} · 活动 ${sm.event_schedules||0} · Hub ${sm.event_hubs||0} · 通行证 ${passCnt} · 公告 ${sm.notices||0}${noticeNote}（备份: ${r.auto_backup_id||'-'}）`);
+  await refreshAll();
+}
 async function deleteBaseline(id, name){
   if(!confirm(`确认永久删除基线快照「${name}」？`)) return;
   const r=await jpost('/admin/baseline/delete',{id});
@@ -1608,6 +1658,12 @@ async function loadOpsCatalogs(){
   HUB_CAT=em.hubs_catalog||[];
   HUB_CAT_MAP=new Map(HUB_CAT.map(h=>[Number(h.HubId), h]));
   PASS_CAT=pc.catalog||[];
+  const ovGachaCntEl=document.getElementById('ovGachaCatCnt');
+  if(ovGachaCntEl) ovGachaCntEl.textContent=String(GACHA_CAT.length);
+  const gcCntEl=document.getElementById('gcCatCnt');
+  if(gcCntEl) gcCntEl.textContent=String(GACHA_CAT.length);
+  const hubCntEl=document.getElementById('evHubCatCnt');
+  if(hubCntEl) hubCntEl.textContent=String(HUB_CAT.length);
   populateEventTypeSelects();
   openNewEventForm();
   openNewHubForm();

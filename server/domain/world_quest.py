@@ -1108,11 +1108,12 @@ def pack_reputation_state(account_id: int, pack_id: int) -> int:
 def inn_open(account_id: int, pack_id: int | None = None) -> int:
     from store import repo
     from store.repos import roster_repo
+    from . import roster as roster_dom
     pid = int(pack_id or 0) or current_pack(account_id)
     with UnitOfWork(account_id):
+        ctx = roster_dom._hp_calc_context(account_id)
         for ch in roster_repo.list_chars(account_id):
-            crow = gamedata.char_row(int(ch.get("Id") or 0)) or {}
-            max_hp = max(100, int(round(float(crow.get("HealthValue") or 100))))
+            max_hp = roster_dom.calc_char_max_hp(account_id, ch, ctx=ctx)
             if int(ch.get("Hp") or 0) < max_hp:
                 roster_repo.update_char_fields(account_id, int(ch["InvenIndex"]), hp=max_hp)
         sec = dict(repo.get_section(account_id, "world:reputation") or {})
@@ -1139,12 +1140,16 @@ def pack_detail_info(account_id: int, pack_id: int) -> dict:
     rows = packdata.table_rows(pid, "FieldMonsterTable")
     monsters = []
     for r in rows:
+        mid = int(r.get("Id") or 0)
         bd = r.get("BattleDeckId")
         if isinstance(bd, list):
             bd = bd[0] if bd else 0
+        bd_int = int(bd or 0)
+        if bd_int <= 0 and int(r.get("PhaseBattleGroupId") or 0) > 0:
+            bd_int = gamedata.field_monster_deck_id(pid, mid)
         monsters.append({
-            "MonsterId": int(r.get("Id") or 0),
-            "BattleDeck": int(bd or 0),
+            "MonsterId": mid,
+            "BattleDeck": bd_int,
             "ActiveFlag": False,
         })
     obtained = [

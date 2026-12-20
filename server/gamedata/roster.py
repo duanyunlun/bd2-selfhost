@@ -173,9 +173,14 @@ def cooking_talent_group_for_char(char_id: int) -> int:
     return 705
 
 
-def char_level_need_exp(group_id: int, level: int) -> int:
+def char_level_row(group_id: int, level: int) -> dict | None:
     tbl: dict = _cached_table("char_level", lambda: _load_group_id_map("CharLevelTable.jsonl"))
     row = tbl.get((int(group_id or 0), int(level or 1)))
+    return dict(row) if row else None
+
+
+def char_level_need_exp(group_id: int, level: int) -> int:
+    row = char_level_row(group_id, level)
     return max(0, int((row or {}).get("LevelupExp") or 0))
 
 
@@ -187,6 +192,18 @@ def char_growth_row(growth_id: int) -> dict | None:
 def char_awake_row(awake_id: int) -> dict | None:
     tbl: dict = _cached_table("char_awake", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "CharAwakeTable.jsonl")))
     return tbl.get(int(awake_id or 0))
+
+
+def char_imprint_row(imprint_id: int) -> dict | None:
+    tbl: dict = _cached_table("char_imprint", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "CharImprintTable.jsonl")))
+    row = tbl.get(int(imprint_id or 0))
+    return dict(row) if row else None
+
+
+def char_awake_growth_row(growth_id: int) -> dict | None:
+    tbl: dict = _cached_table("char_awake_growth", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "CharAwakeGrowthTable.jsonl")))
+    row = tbl.get(int(growth_id or 0))
+    return dict(row) if row else None
 
 
 def costume_node_row(group_id: int, node_id: int) -> dict | None:
@@ -264,6 +281,7 @@ def pictorial_book_entries() -> dict[str, list[dict]]:
             "alchemy": "AlchemyPictorialBookTable.jsonl",
             "talent": "TalentPictorialBookTable.jsonl",
             "special_skin": "SpecialSkinPictorialBookTable.jsonl",
+            "id_card": "IdCardpictorialBookTable.jsonl",
         }
         return {k: _load_jsonl(os.path.join(COMMON_TABLE_DIR, fn)) for k, fn in files.items()}
     return _cached_table("pic_books", _build)

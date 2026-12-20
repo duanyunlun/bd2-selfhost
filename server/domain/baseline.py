@@ -418,6 +418,27 @@ def reset_ops_to_baseline() -> dict:
         }
 
 
+def sync_ops_from_templates(preserve_custom_notices: bool = True, sync_passes: bool = True) -> dict:
+    """从最新官方模板同步 Live-Ops 排期/EventHub/通行证/公告（同步前自动备份）。"""
+    with player.lock:
+        auto_snap = save_baseline(
+            name="同步官方模板前自动备份",
+            note="同步最新官方运营模板至 live_ops.json 前自动留存",
+            include_db=False,
+            is_auto=True,
+        )
+        res = live_ops.sync_from_templates(
+            preserve_custom_notices=preserve_custom_notices,
+            sync_passes=sync_passes,
+        )
+        return {
+            "synced": True,
+            "auto_backup_id": auto_snap["id"],
+            "summary": res["summary"],
+            "ops": res["ops"],
+        }
+
+
 def delete_baseline(snap_id: str) -> dict:
     """删除指定的基线快照目录。"""
     sdir = _safe_snap_dir(snap_id)

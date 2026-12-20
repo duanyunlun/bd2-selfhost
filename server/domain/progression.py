@@ -175,8 +175,6 @@ def max_roster(account_id: int, options: dict | None = None) -> dict:
                 cid = ch['Id'] = gamedata.char_max_star_id(ch['Id'])
                 _raise_to(ch, 'Level', gamedata.max_level_for_char(cid))
                 ch.pop('Exp', None)  # 仓储缺省写入 0，读取时省略 0。
-                row = gamedata.char_row(cid) or {}
-                _raise_to(ch, 'Hp', round(float(row.get('HealthValue') or 100)))
             if opts.get('talent', True):
                 _raise_to(ch, 'TalentLevel', gamedata.char_max_talent_level(ch['Id']))
             if opts.get('solidarity', True):
@@ -201,18 +199,14 @@ def max_roster(account_id: int, options: dict | None = None) -> dict:
                 nodes = set(map(int, co.get('PotentialId') or []))
                 co['PotentialId'] = sorted(nodes.union(gamedata.costume_node_ids(group)))
 
-        changed_chars = changed_costumes = 0
-        for uid, ch in chars.items():
-            if ch != before_chars.get(uid):
-                roster_repo.upsert_char(account_id, ch)
-                changed_chars += 1
+        changed_costumes = 0
         for cid, co in costumes.items():
             if co != before_costumes.get(cid):
                 roster_repo.upsert_costume(account_id, co)
                 changed_costumes += 1
         if awake != original:
             repo.save_section(account_id, 'roster:awake', awake)
-        result = {'chars': changed_chars, 'costumes': changed_costumes}
+        result = {'chars': 0, 'costumes': changed_costumes}
         if opts.get('prestige_skins', True):
             result['prestige_skins'] = _ensure_prestige(account_id)
         if opts.get('exclusive_equips', True):
@@ -224,6 +218,19 @@ def max_roster(account_id: int, options: dict | None = None) -> dict:
                 gamedata.progression_equip_catalog()['exclusive'],
                 upgrade_existing=upgrade_existing,
             )
+        if opts.get('level_star', True):
+            from domain import roster as roster_dom
+            hp_ctx = roster_dom._hp_calc_context(account_id)
+            for uid in gamedata.playable_unique_char_ids():
+                ch = chars.get(uid)
+                if ch is not None:
+                    _raise_to(ch, 'Hp', roster_dom.calc_char_max_hp(account_id, ch, ctx=hp_ctx))
+        changed_chars = 0
+        for uid, ch in chars.items():
+            if ch != before_chars.get(uid):
+                roster_repo.upsert_char(account_id, ch)
+                changed_chars += 1
+        result['chars'] = changed_chars
         return result
 
 
@@ -574,7 +581,7 @@ def _unlock_status(account_id: int, items: list[dict], profile: dict) -> dict:
         'account_level': profile['level_reward'], 'exp': profile['exp'],
         'cafeteria_level': social_life._caf_state(account_id)[0]['level'],
         'dating': {'cur': cleared, 'total': sum(last for last, _ in episodes.values())},
-        'fishing_level': fishing['level'], 'boat_level': fishing['boat_level'],
+        'fishing_level': fishing['level'], 'fishing_max_level': int(gamedata.fishing_char_max_level()), 'boat_level': fishing['boat_level'],
         'chunks': _coverage(life['chunk_ids'], side_life._life_state(account_id)['chunks']),
         'artifacts': _coverage(life['artifact_ids'], side_life._la_state(account_id)['collection_ids']),
     }
@@ -602,7 +609,19 @@ def get_progression_status(account_id: int) -> dict:
     equips = {key: _coverage(ids, equip_ids) for key, ids in gamedata.progression_equip_catalog().items()}
     chars = {gamedata.unique_char_id(ch['Id']) for ch in roster_repo.list_chars(account_id)
              if ch.get('Type') != 1 and not gamedata.is_temp_char(ch['Id'])}
-    costumes = {co['Id'] for co in roster_repo.list_costumes(account_id) if co.get('Type') != 1}
+    costumes_by_id = {co['Id']: co for co in roster_repo.list_costumes(account_id) if co.get('Type') != 1}
+    costumes = set(costumes_by_id)
+    pot_cur = 0
+    pot_total = 0
+    for row in gamedata.playable_costumes():
+        cid = int(row['CostumeId'])
+        group = int((gamedata.costume_row(cid) or {}).get('CostumeNodeGroupId') or cid)
+        node_ids = set(gamedata.costume_node_ids(group))
+        pot_total += len(node_ids)
+        co = costumes_by_id.get(cid)
+        if co is not None:
+            owned_nodes = {int(n) for n in (co.get('PotentialId') or [])}
+            pot_cur += len(node_ids.intersection(owned_nodes))
     skins = repo.get_section(account_id, 'prestige:skins') or {}
     entries, buffs = singleplayer_qol._pictorial_collect(account_id)
     total = sum(len({r['Id'] for r in rows if int(r.get('Id') or 0) > 0})
@@ -613,6 +632,7 @@ def get_progression_status(account_id: int) -> dict:
         'roster': {
             'chars': _coverage(gamedata.playable_unique_char_ids(), chars),
             'costumes': _coverage((r['CostumeId'] for r in gamedata.playable_costumes()), costumes),
+            'potential': {'cur': pot_cur, 'total': pot_total},
             'prestige_skins': _coverage((r['Id'] for r in gamedata.prestige_skin_rows()),
                                         (int(r.get('CostumeDesignId') or k) for k, r in skins.items())),
             'exclusive_equips': equips['exclusive'],
@@ -633,6 +653,18 @@ _MODULES = {
     'unlocks': max_unlocks, 'currencies': max_currencies, 'roster': max_roster,
     'equips': max_equips, 'items': max_items, 'pictorial': max_pictorial, 'cosmetics': max_cosmetics,
 }
+
+
+def _sync_roster_max_hp(account_id: int) -> None:
+    """在装备/图鉴/外观等后续模块写入后，按最新加成同步永久角色 MaxHP。"""
+    from domain import roster as roster_dom
+    hp_ctx = roster_dom._hp_calc_context(account_id)
+    for ch in roster_repo.list_chars(account_id):
+        if ch.get('Type') == 1 or gamedata.is_temp_char(ch['Id']):
+            continue
+        target_hp = roster_dom.calc_char_max_hp(account_id, ch, ctx=hp_ctx)
+        if target_hp > int(ch.get('Hp') or 0):
+            roster_repo.update_char_fields(account_id, int(ch['InvenIndex']), hp=target_hp)
 
 
 def apply_progression(account_id: int, modules: dict | None = None, *, single_module: str = '',
@@ -680,5 +712,8 @@ def apply_progression(account_id: int, modules: dict | None = None, *, single_mo
             if name in plan:
                 results[name] = run(account_id, plan[name])
                 warnings.extend(results[name].get('warnings', []))
+        if ('roster' in plan and plan['roster'].get('level_star', True)
+                and any(m in plan for m in ('equips', 'items', 'pictorial', 'cosmetics'))):
+            _sync_roster_max_hp(account_id)
         status = get_progression_status(account_id)
     return {'results': results, 'warnings': warnings, 'status': status, 'backup': backup}

@@ -52,6 +52,9 @@ class TemplateStore:
                 except Exception:
                     continue
 
+    def reload(self) -> None:
+        self.load()
+
     # ---------------------------------------------------------------- 访问
     def obj(self, name: str, deep: bool = True):
         o = self.objects.get(name)

@@ -197,19 +197,6 @@ def battle_exit(req: Request) -> Response:
     return reply(req, "BattleExit", {})
 
 
-@route("BattleGiveUp")
-def battle_give_up(req: Request) -> Response:
-    res = qol_dom.battle_give_up(account_id_of(req))
-    res.setdefault("UserInfo", {})
-    res.setdefault("MonsterHuntUserInfo", {})
-    return reply(req, "BattleGiveUp", res)
-
-
-@route("BattlePhaseChange")
-def battle_phase_change(req: Request) -> Response:
-    return reply(req, "BattlePhaseChange", qol_dom.battle_phase_change(account_id_of(req)))
-
-
 @route("BattleRecordCodeCreate")
 def battle_record_code_create(req: Request) -> Response:
     r = _req("BattleRecordCodeCreate", req)
@@ -240,22 +227,6 @@ def battle_resume(req: Request) -> Response:
     res = qol_dom.battle_resume(account_id_of(req))
     res.setdefault("ModeInfo", {"BattleMode": 0, "BattleIndex": 1, "RoundCount": 1})
     return reply(req, "BattleResume", res)
-
-
-@route("BattleRetry")
-def battle_retry(req: Request) -> Response:
-    r = _req("BattleRetry", req)
-    res = qol_dom.battle_retry(account_id_of(req), int(r.get("BattleIndex") or 1))
-    res.setdefault("MonsterHuntUserInfo", {})
-    return reply(req, "BattleRetry", res)
-
-
-@route("BattleRetryPreviousTurn")
-def battle_retry_previous_turn(req: Request) -> Response:
-    r = _req("BattleRetryPreviousTurn", req)
-    res = qol_dom.battle_retry_previous_turn(account_id_of(req), int(r.get("BattleIndex") or 1))
-    res.setdefault("MonsterHuntUserInfo", {})
-    return reply(req, "BattleRetryPreviousTurn", res)
 
 
 @route("BattleStatisticsInfo")
