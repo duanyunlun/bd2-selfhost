@@ -670,6 +670,10 @@ def gacha_catalog() -> list[dict]:
         for row in gacha_group_rows():
             gid = int(row.get("Id") or 0)
             gtype = int(row.get("GachaType") or 0)
+            gsub = int(row.get("GachaSubType") or 0)
+            # 跳过 Step-Up 进阶抽卡子阶段（GachaSubType=4），避免进入普通 ScheduleInfo 造成重复与点击崩溃
+            if gsub == 4:
+                continue
             pickup = int(row.get("PickUpItemId") or 0)
             pickup_name = ""
             if pickup:
@@ -685,18 +689,24 @@ def gacha_catalog() -> list[dict]:
                         pickup_name = str(names.get(int(co.get("CostumeNameTextId") or 0)) or f"服装 {pickup}")
                     else:
                         pickup_name = f"服装 {pickup}"
-            raw_title = local_text(int(row.get("GachaNameTextId") or 0))
+            ntid = int(row.get("GachaNameTextId") or 0)
+            raw_title = str(names.get(ntid) or local_text(ntid) or "").strip()
             kind_label = "专武池" if gtype == 2 else ("服装池" if gtype == 1 else "特殊池")
             category = "equip" if gtype == 2 else ("costume" if gtype == 1 else "special")
             title = raw_title or (f"{pickup_name} ({kind_label})" if pickup_name else f"卡池 #{gid} ({kind_label})")
+            img = str(row.get("GachaBannerImage") or "").strip()
+            bg = str(row.get("GachaBannerBg") or "").strip()
+            has_banner_art = bool(img and bg and ("dummy" not in img.lower()) and ("dummy" not in bg.lower()))
             out.append({
                 "GroupId": gid,
                 "GachaType": gtype,
-                "GachaSubType": int(row.get("GachaSubType") or 0),
+                "GachaSubType": gsub,
                 "Category": category,
                 "PickUpItemId": pickup,
                 "PickUpName": pickup_name,
                 "Title": title,
+                "HasBannerArt": has_banner_art,
+                "BannerImage": img,
                 "OneTimeGachaId": int(row.get("OneTimeGachaId") or 0),
                 "TenTimeGachaId": int(row.get("TenTimeGachaId") or 0),
                 "FixedId": int(row.get("FixedId") or 0),

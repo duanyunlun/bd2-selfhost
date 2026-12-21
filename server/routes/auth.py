@@ -2,6 +2,9 @@
 """登录链路 + 明文接口（MaintenanceInfo / ServerInfo / ServerNowTime / NoticeInfo）。"""
 from __future__ import annotations
 
+import json
+import os
+
 import live_ops
 import projectors
 from config import config
@@ -13,6 +16,45 @@ from templates import templates
 
 from . import Request, Response, route
 from ._util import JSON_HDR, key_of, parse_req_optional, reply
+
+_MANIFEST_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "client",
+    "manifest.json",
+)
+_manifest_ver_cache: tuple[float, str] = (-1.0, "")
+
+
+def _parse_ver_tuple(ver: str) -> tuple[int, ...]:
+    parts: list[int] = []
+    for seg in str(ver or "").strip().split("."):
+        try:
+            parts.append(int(seg))
+        except ValueError:
+            break
+    return tuple(parts)
+
+
+def _effective_client_version() -> str:
+    global _manifest_ver_cache
+    cfg_ver = str(config.get("market.client_version", "2.41.13") or "2.41.13").strip()
+    mf_ver = ""
+    try:
+        mt = os.path.getmtime(_MANIFEST_PATH)
+        if mt == _manifest_ver_cache[0]:
+            mf_ver = _manifest_ver_cache[1]
+        else:
+            with open(_MANIFEST_PATH, encoding="utf-8-sig") as f:
+                mf = json.load(f) or {}
+            mf_ver = str(mf.get("client_version") or "").strip()
+            _manifest_ver_cache = (mt, mf_ver)
+    except OSError:
+        pass
+    except Exception:
+        pass
+    if mf_ver and _parse_ver_tuple(mf_ver) > _parse_ver_tuple(cfg_ver):
+        return mf_ver
+    return cfg_ver
 
 
 def _public_base() -> str:
@@ -35,7 +77,7 @@ def maintenance_info(req: Request) -> Response:
     market = obj.get("MarketInfo") or {}
     market.update({
         "MarketType": int(config.get("market.type", 6)),
-        "Version": str(config.get("market.client_version", "2.41.13")),
+        "Version": _effective_client_version(),
         "BundleVersion": str(config.get("cdn.version", "")),
         "BundleVersionSd": str(config.get("cdn.version_sd", "")),
         "MaintenanceType": 0,

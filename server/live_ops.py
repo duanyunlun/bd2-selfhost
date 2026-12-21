@@ -431,11 +431,22 @@ def update_gacha_config(patch: dict) -> dict:
         return copy.deepcopy(saved["gacha"])
 
 
+def _is_stepup_gacha_group(group_id: int) -> bool:
+    try:
+        import gamedata
+        row = gamedata.gacha_group_row(int(group_id or 0))
+        return bool(row and int(row.get("GachaSubType") or 0) == 4)
+    except Exception:
+        return False
+
+
 def upsert_gacha_banner(banner: dict) -> dict:
     with _lock:
         gid = int(banner.get("GroupId") or 0)
         if gid <= 0:
             raise ValueError("GroupId 必须大于 0")
+        if _is_stepup_gacha_group(gid):
+            raise ValueError(f"GroupId={gid} 为进阶抽卡子阶段（StepUp），不能上架到普通卡池排期")
         now = _now_ms()
         days = int(banner.get("duration_days") or 0)
         start = int(banner.get("StartTime") or 0) or now
@@ -481,6 +492,9 @@ def active_gacha_schedules(now_ms_val: int | None = None) -> list[dict]:
         out: list[dict] = []
         for b in g.get("schedules") or []:
             if not b.get("IsActive", True):
+                continue
+            gid = int(b["GroupId"])
+            if _is_stepup_gacha_group(gid):
                 continue
             start = int(b.get("StartTime") or 0)
             end = int(b.get("EndTime") or 0)

@@ -204,6 +204,46 @@ try {
   }
   Remove-Item -LiteralPath $rollbackDir -Recurse -Force -ErrorAction SilentlyContinue
 
+  # 3.5) 保留用户 server.json，但若发行包声明了更高的适配 client_version 则仅同步该字段，避免升级后误报旧适配版本
+  try {
+    $stageSrvJson = Join-Path $stageFull 'server\config\server.json'
+    $targetSrvJson = Join-Path $targetFull 'server\config\server.json'
+    if ((Test-Path -LiteralPath $stageSrvJson) -and (Test-Path -LiteralPath $targetSrvJson)) {
+      $sObj = Get-Content -LiteralPath $stageSrvJson -Raw -Encoding UTF8 | ConvertFrom-Json
+      $tObj = Get-Content -LiteralPath $targetSrvJson -Raw -Encoding UTF8 | ConvertFrom-Json
+      $sVer = if ($sObj.market -and $sObj.market.client_version) { [string]$sObj.market.client_version } else { '' }
+      $tVer = if ($tObj.market -and $tObj.market.client_version) { [string]$tObj.market.client_version } else { '' }
+      if ($sVer) {
+        $shouldBump = [string]::IsNullOrEmpty($tVer)
+        if (-not $shouldBump) {
+          try {
+            $shouldBump = ([version]$sVer -gt [version]$tVer)
+          } catch {
+            $shouldBump = ($sVer -ne $tVer)
+          }
+        }
+        if ($shouldBump) {
+          if (-not $tObj.PSObject.Properties['market'] -or -not $tObj.market) {
+            $tObj | Add-Member -NotePropertyName 'market' -NotePropertyValue ([pscustomobject]@{}) -Force
+          }
+          if ($tObj.market.PSObject.Properties['client_version']) {
+            $tObj.market.client_version = $sVer
+          } else {
+            $tObj.market | Add-Member -NotePropertyName 'client_version' -NotePropertyValue $sVer -Force
+          }
+          [System.IO.File]::WriteAllText(
+            $targetSrvJson,
+            ($tObj | ConvertTo-Json -Depth 10),
+            (New-Object System.Text.UTF8Encoding($false))
+          )
+          Write-UpdateLog ("已同步 server.json 适配版本 market.client_version: {0} -> {1}" -f $tVer, $sVer)
+        }
+      }
+    }
+  } catch {
+    Write-UpdateLog ("同步 market.client_version 跳过: " + $_.Exception.Message)
+  }
+
   $newVer = ''
   $verFile = Join-Path $targetFull 'VERSION'
   if (Test-Path -LiteralPath $verFile) {

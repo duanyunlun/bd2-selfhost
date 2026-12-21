@@ -107,6 +107,18 @@ def check_official_update(game_dir: str = "", base_url: str = "") -> dict:
     if os.path.isfile(mf_json):
         with open(mf_json, encoding="utf-8") as f:
             mf = json.load(f) or {}
+        mf_client_ver = str(mf.get("client_version") or "").strip()
+        if mf_client_ver:
+            def _vt(v: str) -> tuple[int, ...]:
+                parts = []
+                for p in v.split("."):
+                    try:
+                        parts.append(int(p))
+                    except ValueError:
+                        break
+                return tuple(parts)
+            if not local_client_ver or _vt(mf_client_ver) > _vt(local_client_ver):
+                local_client_ver = mf_client_ver
         mf_patched_h8 = str(mf.get("current_patched") or "").strip().upper()
         mf_game_dir = str(mf.get("game_dir") or "").strip()
         files = mf.get("files") or []

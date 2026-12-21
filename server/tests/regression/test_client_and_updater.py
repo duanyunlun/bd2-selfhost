@@ -708,6 +708,107 @@ class TestClientAndUpdater(unittest.TestCase):
             bm = json.load(f)
         self.assertEqual(bm["files"]["Assembly-CSharp.dll"]["sha256"], official_sha)
 
+    def test_apply_update_bumps_only_market_client_version(self):
+        """Issue #10: apply_update 保留用户 server.json 自定义字段，同时自动同步更高的 market.client_version。"""
+        stage = os.path.join(self.tmp, "stage_ver")
+        target = os.path.join(self.tmp, "target_ver")
+        os.makedirs(os.path.join(stage, "server", "config"), exist_ok=True)
+        os.makedirs(os.path.join(target, "server", "config"), exist_ok=True)
+
+        with open(os.path.join(target, "VERSION"), "w", encoding="utf-8") as f:
+            f.write("1.3.4")
+        with open(os.path.join(target, "server", "config", "server.json"), "w", encoding="utf-8") as f:
+            json.dump({"custom_user_port": 9443, "market": {"type": 6, "client_version": "2.40.16"}}, f)
+
+        with open(os.path.join(stage, "VERSION"), "w", encoding="utf-8") as f:
+            f.write("1.3.8")
+        with open(os.path.join(stage, "server", "config", "server.json"), "w", encoding="utf-8") as f:
+            json.dump({"custom_user_port": 443, "market": {"type": 6, "client_version": "2.41.13"}}, f)
+
+        r = self._run_ps(
+            self.win_ps,
+            os.path.join(ROOT_DIR, "launcher", "apply_update.ps1"),
+            ["-StageDir", stage, "-TargetDir", target, "-NoRelaunch"],
+        )
+        self.assertEqual(r.returncode, 0, f"apply_update 失败: {r.stdout} {r.stderr}")
+        with open(os.path.join(target, "server", "config", "server.json"), "r", encoding="utf-8-sig") as f:
+            updated = json.load(f)
+        self.assertEqual(updated["custom_user_port"], 9443, "不得覆盖用户自定义字段")
+        self.assertEqual(updated["market"]["client_version"], "2.41.13", "应自动升级旧 market.client_version")
+
+    def test_official_update_check_prefers_manifest_client_version(self):
+        """Issue #10: 旧 server.json 停在 2.40.16 但 manifest.json 为 2.41.13 时，不得误报需要等待适配。"""
+        import base64
+        import http.server
+        import json as _json
+        import sys as _sys
+        import threading
+
+        srv_dir = os.path.join(ROOT_DIR, "server")
+        if srv_dir not in _sys.path:
+            _sys.path.insert(0, srv_dir)
+        import protocol as _proto
+
+        launcher_exe = os.path.join(ROOT_DIR, "BD2Launcher.exe")
+        ws = os.path.join(self.tmp, "off_mf_ws")
+        game = os.path.join(self.tmp, "off_mf_game")
+        os.makedirs(os.path.join(ws, "server", "config"), exist_ok=True)
+        os.makedirs(os.path.join(ws, "client"), exist_ok=True)
+        os.makedirs(os.path.join(game, "BrownDust II_Data", "Managed"), exist_ok=True)
+        with open(os.path.join(ws, "server", "config", "server.json"), "w", encoding="utf-8") as f:
+            _json.dump({"market": {"client_version": "2.40.16"}, "cdn": {"version": "20261218115003", "gamedata_version": "20261218122354"}}, f)
+        with open(os.path.join(ws, "client", "manifest.json"), "w", encoding="utf-8") as f:
+            _json.dump({"client_version": "2.41.13", "files": [{"path": "BrownDust II_Data\\Managed\\Assembly-CSharp.dll", "sha256": "A7041E00" + "0" * 56}], "current_patched": "970CF012"}, f)
+        with open(os.path.join(game, "BrownDust II_Data", "Managed", "Assembly-CSharp.dll"), "wb") as f:
+            f.write(b"dummy")
+
+        maint_pb = _proto.encode("MaintenanceInfoResponse", {
+            "MarketInfo": {"MarketType": 6, "Version": "2.41.13", "BundleVersion": "20261218115003", "MaintenanceType": 0, "DownloadUrl": "https://www.browndust2.com/"},
+            "ConnectType": 0,
+        })
+        sinfo_pb = _proto.encode("ServerInfoResponse", {"InfoList": [{"GameDataVersion": "20261218122354"}]})
+
+        class _H(http.server.BaseHTTPRequestHandler):
+            def do_PUT(self):
+                _ = self.rfile.read(int(self.headers.get("Content-Length") or "0"))
+                pb = maint_pb if self.path == "/MaintenanceInfo" else sinfo_pb
+                body = _json.dumps({"errorType": 0, "data": base64.b64encode(pb).decode("ascii")}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, fmt, *args):
+                pass
+
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), _H)
+        port = httpd.server_address[1]
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        try:
+            probe_ps = os.path.join(self.tmp, "probe_off_mf.ps1")
+            _write_utf8_bom(
+                probe_ps,
+                "\n".join([
+                    "$ErrorActionPreference = 'Stop'",
+                    f"$env:BD2_OFFICIAL_CHECK_URL = 'http://127.0.0.1:{port}'",
+                    f"$asm = [System.Reflection.Assembly]::LoadFrom('{launcher_exe}')",
+                    "$flags = [System.Reflection.BindingFlags]'Public,NonPublic,Static'",
+                    "$backend = $asm.GetType('BD2Launcher.Backend', $true)",
+                    f"$res = $backend.GetMethod('CheckOfficialUpdateInfo', $flags).Invoke($null, @('{ws}', '{game}'))",
+                    "if ($res.LocalClientVersion -ne '2.41.13') { throw ('LocalClientVersion=' + $res.LocalClientVersion) }",
+                    "if ($res.HasClientUpdate) { throw 'expected HasClientUpdate=false' }",
+                    "Write-Host 'MANIFEST_VER_OK'",
+                ]) + "\n",
+            )
+            r = self._run_ps(self.win_ps, probe_ps)
+            self.assertEqual(r.returncode, 0, f"manifest 版本识别失败: {r.stdout} {r.stderr}")
+            self.assertIn("MANIFEST_VER_OK", r.stdout)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

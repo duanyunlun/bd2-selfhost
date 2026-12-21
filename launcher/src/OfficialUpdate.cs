@@ -301,6 +301,14 @@ namespace BD2Launcher
                     Dictionary<string, object> d = JsonSer.DeserializeObject(raw) as Dictionary<string, object>;
                     if (d != null)
                     {
+                        if (d.ContainsKey("client_version") && d["client_version"] != null)
+                        {
+                            string mfVer = Convert.ToString(d["client_version"]).Trim();
+                            if (!string.IsNullOrEmpty(mfVer) && (string.IsNullOrEmpty(res.LocalClientVersion) || CompareSemVer(mfVer, res.LocalClientVersion) > 0))
+                            {
+                                res.LocalClientVersion = mfVer;
+                            }
+                        }
                         if (d.ContainsKey("current_patched") && d["current_patched"] != null)
                         {
                             res.ManifestPatchedHash8 = Convert.ToString(d["current_patched"]).Trim().ToUpperInvariant();

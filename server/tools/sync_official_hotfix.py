@@ -1325,7 +1325,23 @@ def main() -> int:
         return EXIT_DLL_MISMATCH
 
     trace_info = _inspect_latest_official_trace()
-    cfg_client_ver = str(server_cfg.get("market", {}).get("client_version") or "")
+    cfg_client_ver = str(server_cfg.get("market", {}).get("client_version") or "").strip()
+    try:
+        mf_obj = _read_json(MANIFEST_JSON, {})
+        mf_ver = str(mf_obj.get("client_version") or "").strip()
+        if mf_ver:
+            def _vt(v: str) -> tuple[int, ...]:
+                out = []
+                for p in v.split("."):
+                    try:
+                        out.append(int(p))
+                    except ValueError:
+                        break
+                return tuple(out)
+            if not cfg_client_ver or _vt(mf_ver) > _vt(cfg_client_ver):
+                cfg_client_ver = mf_ver
+    except Exception:
+        pass
     if trace_info.get("client_version") and cfg_client_ver and trace_info["client_version"] != cfg_client_ver:
         print(
             f"[Sync] [!] 最近官服抓包显示客户端版本已升至 {trace_info['client_version']}"

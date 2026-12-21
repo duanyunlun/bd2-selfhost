@@ -213,7 +213,9 @@ function gachaTitleText(gid){
   return m ? String(m.Title||`卡池 #${gid}`) : `卡池 #${gid}`;
 }
 function gachaTitle(gid){
-  return escHtml(gachaTitleText(gid));
+  const m=GACHA_CAT_MAP.get(Number(gid));
+  const dummy=(m && m.HasBannerArt===false)?' <span class="badge warn" title="官服客户端已移除此旧池横幅图，游戏内会显示紫红占位图">占位图</span>':'';
+  return escHtml(gachaTitleText(gid))+dummy;
 }
 function gachaTypeBadge(cat){
   if(cat==='equip') return '<span class="badge warn">专武池</span>';
@@ -440,8 +442,8 @@ function syncMailFilterOptions(){
   document.getElementById('mailSubFilter').innerHTML=subs.map(s=>`<option value="${escHtml(s.key)}">${escHtml(s.label)}</option>`).join('');
   document.getElementById('mailGradeFilter').value='0';
   document.getElementById('mailGradeFilter').style.display=meta.has_grade?'':'none';
-  document.getElementById('mailUnownedWrap').style.display=(ACTIVE_MAIL_CAT==='costume')?'':'none';
-  if(ACTIVE_MAIL_CAT!=='costume') document.getElementById('mailOnlyUnowned').checked=false;
+  document.getElementById('mailUnownedWrap').style.display=(ACTIVE_MAIL_CAT!=='currency')?'':'none';
+  if(ACTIVE_MAIL_CAT==='currency') document.getElementById('mailOnlyUnowned').checked=false;
 }
 async function selectMailCat(cat){
   ACTIVE_MAIL_CAT=cat;
@@ -488,7 +490,7 @@ function renderMailCatalog(){
   const matched=items.filter(it=>{
     if(sub!=='all' && it.Sub!==sub) return false;
     if(grade && Number(it.Grade||0)!==grade) return false;
-    if(ACTIVE_MAIL_CAT==='costume' && onlyUnowned && it.owned) return false;
+    if(ACTIVE_MAIL_CAT!=='currency' && onlyUnowned && it.owned) return false;
     if(!q) return true;
     return String(it.Id).includes(q)
       || String(it.Type).includes(q)
@@ -512,7 +514,9 @@ function renderMailCatalog(){
     const qid=`mq_${it.Type}_${it.Id}`;
     const ownedTag=(ACTIVE_MAIL_CAT==='costume')
       ? (it.owned?`<span class="badge owned">已拥有 +${it.level}</span>`:`<span class="badge">未拥有</span>`)
-      : '';
+      : (ACTIVE_MAIL_CAT!=='currency'
+        ? (it.owned?`<span class="badge owned">已拥有${Number(it.owned_count||0)>1?' x'+it.owned_count:''}</span>`:`<span class="badge">未拥有</span>`)
+        : '');
     const maxNeed=(ACTIVE_MAIL_CAT==='costume')
       ? (it.owned?Math.max((it.MaxLevel||5)-it.level,1):((it.MaxLevel||5)+1))
       : 0;
@@ -632,11 +636,16 @@ function updateGachaCatCounts(){
     bChips[1].textContent=`服装池 (${bCos})`;
     bChips[2].textContent=`专武池 (${bEq})`;
   }
-  const cCos=GACHA_CAT.filter(c=>c.Category==='costume'||Number(c.GachaType)===1).length;
-  const cEq=GACHA_CAT.filter(c=>c.Category==='equip'||Number(c.GachaType)===2).length;
+  const onlyArtEl=document.getElementById('gcOnlyRealArt');
+  const onlyArt=onlyArtEl?onlyArtEl.checked:false;
+  const catPool=onlyArt?GACHA_CAT.filter(c=>c.HasBannerArt!==false):GACHA_CAT;
+  const gcCntEl=document.getElementById('gcCatCnt');
+  if(gcCntEl) gcCntEl.textContent=onlyArt?`${catPool.length}/${GACHA_CAT.length}`:String(GACHA_CAT.length);
+  const cCos=catPool.filter(c=>c.Category==='costume'||Number(c.GachaType)===1).length;
+  const cEq=catPool.filter(c=>c.Category==='equip'||Number(c.GachaType)===2).length;
   const cChips=document.querySelectorAll('#gcCatChips .chip');
   if(cChips.length===3){
-    cChips[0].textContent=`全部 (${GACHA_CAT.length})`;
+    cChips[0].textContent=`全部 (${catPool.length})`;
     cChips[1].textContent=`服装池 (${cCos})`;
     cChips[2].textContent=`专武池 (${cEq})`;
   }
@@ -683,10 +692,14 @@ function renderGachaBanners(){
 }
 
 function renderGachaCatalog(){
+  updateGachaCatCounts();
   const cat=GACHA_CAT_FILTER.gc||'all';
   const q=(document.getElementById('gq').value||'').trim().toLowerCase();
+  const onlyArtEl=document.getElementById('gcOnlyRealArt');
+  const onlyArt=onlyArtEl?onlyArtEl.checked:false;
   const activeSet=new Set(((OPS_CFG.gacha||{}).schedules||[]).map(x=>Number(x.GroupId)));
   const list=sortTableRows('gacha_catalog', GACHA_CAT.filter(c=>{
+    if(onlyArt && c.HasBannerArt===false) return false;
     const cCat=c.Category||(Number(c.GachaType)===2?'equip':(Number(c.GachaType)===1?'costume':'special'));
     if(cat!=='all' && cCat!==cat) return false;
     return !q||String(c.GroupId).includes(q)||String(c.PickUpItemId).includes(q)||(c.Title||'').toLowerCase().includes(q)||(c.PickUpName||'').toLowerCase().includes(q);
@@ -699,9 +712,10 @@ function renderGachaCatalog(){
   document.getElementById('gachaCatalogBody').innerHTML=list.map(c=>{
     const on=activeSet.has(Number(c.GroupId));
     const cCat=c.Category||(Number(c.GachaType)===2?'equip':(Number(c.GachaType)===1?'costume':'special'));
+    const dummy=(c.HasBannerArt===false)?' <span class="badge warn" title="官服客户端已移除此旧池横幅图，游戏内会显示紫红占位图">占位图</span>':'';
     return `<tr>
       <td><b>${c.GroupId}</b> ${on?'<span class="badge active">已架</span>':''}</td>
-      <td>${escHtml(c.Title)}<div class="sub">PickUp=${c.PickUpItemId} | 1x=${c.OneTimeGachaId} 10x=${c.TenTimeGachaId}</div></td>
+      <td>${escHtml(c.Title)}${dummy}<div class="sub">PickUp=${c.PickUpItemId} | 1x=${c.OneTimeGachaId} 10x=${c.TenTimeGachaId}</div></td>
       <td>${gachaTypeBadge(cCat)}</td>
       <td class="act"><button class="sm primary" onclick="upsertBanner(${c.GroupId})">${on?'更新':'上架'}</button></td>
     </tr>`;
@@ -1711,8 +1725,8 @@ async function loadSummary(){
   if(PROG_STATUS) renderProgression();
 }
 async function refreshMailCostumeState(){
-  delete MAIL_CAT_CACHE.costume;
-  await ensureMailCatLoaded(ACTIVE_MAIL_CAT, ACTIVE_MAIL_CAT==='costume');
+  MAIL_CAT_CACHE={};
+  await ensureMailCatLoaded(ACTIVE_MAIL_CAT, true);
   renderMailCatalog();
 }
 async function loadCheats(){
@@ -1811,7 +1825,7 @@ async function refreshActiveAccount(){
   if(ACTIVE_TAB==='export' || STATE_SNAPSHOT) await loadState();
 }
 async function refreshAll(){
-  delete MAIL_CAT_CACHE.costume;
+  MAIL_CAT_CACHE={};
   if(CURRENT_USER && CURRENT_USER.role !== 'admin'){
     await Promise.all([loadSummary(),refreshMailCostumeState()]);
     toast('已刷新我的邮件数据');

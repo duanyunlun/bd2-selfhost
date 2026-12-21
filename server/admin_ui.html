@@ -380,6 +380,7 @@
             <button class="primary" onclick="saveGachaConfig()">保存全局抽卡设置</button>
           </div>
         </div>
+        <div class="sub" style="margin-top:6px;color:#fbbf24">提示：修改卡池排期（上架/下架/停用/延期）后需重新登录游戏（或重启客户端）生效；已轮换下架的旧卡池可能无横幅图或文案被官服复用，如需特定服装建议直接用「邮件发放」。</div>
       </div>
 
       <div class="split-2 split-52-48">
@@ -424,6 +425,7 @@
               </div>
               <label>天数 <input id="gDays" size="3" value="90"></label>
               <label><input type="checkbox" id="gFreeBonus"> 首日免费</label>
+              <label title="隐藏已被官服替换为 dummy 紫红占位图的归档旧池"><input type="checkbox" id="gcOnlyRealArt" checked onchange="renderGachaCatalog()"> 仅看有横幅图</label>
               <input id="gq" placeholder="搜角色/武器/GroupId" size="14" oninput="renderGachaCatalog()">
             </div>
           </div>
@@ -475,6 +477,7 @@
             <button class="sm" onclick="syncOpsTemplates()" title="从最新官方模板同步卡池排期/活动/EventHub/通行证/公告，保留你的个性化开关">同步官方模板</button>
           </div>
         </div>
+        <div class="sub" style="margin-top:6px;color:#fbbf24">提示：修改活动或 EventHub 排期后需重新登录游戏生效。</div>
       </div>
 
       <!-- 5A. 单功能活动排期 -->

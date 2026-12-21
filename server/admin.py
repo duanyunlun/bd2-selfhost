@@ -455,6 +455,62 @@ class Handler(BaseHTTPRequestHandler):
                     cid = int(it["Id"])
                     it["owned"] = cid in owned
                     it["level"] = owned.get(cid, -1)
+            elif cat == "equip":
+                eq_counts: dict[int, int] = {}
+                for eq in economy_repo.list_equips(aid):
+                    eid = int((eq.get("BaseInfo") or {}).get("Id") or 0)
+                    if eid > 0:
+                        eq_counts[eid] = eq_counts.get(eid, 0) + 1
+                for it in items:
+                    cnt = eq_counts.get(int(it["Id"]), 0)
+                    it["owned"] = cnt > 0
+                    it["owned_count"] = cnt
+            elif cat in ("cosmetic", "material", "food", "box", "other"):
+                from store import repo as _repo
+                now_ms = int(time.time() * 1000)
+                owned_counts: dict[tuple[int, int], int] = {}
+                for row in economy_repo.list_items(aid):
+                    rc = int(row.get("Count") or 0)
+                    if rc <= 0:
+                        continue
+                    rt = int(row.get("Type") or 0)
+                    ri = int(row.get("Id") or 0)
+                    if rt == 19:
+                        exp = int(row.get("ExpiryTime") or 0)
+                        if exp and exp <= now_ms:
+                            continue
+                    k = (rt, ri)
+                    owned_counts[k] = owned_counts.get(k, 0) + rc
+                if cat == "cosmetic":
+                    skins = _repo.get_section(aid, "prestige:skins") or {}
+                    if isinstance(skins, dict):
+                        for sk, sv in skins.items():
+                            sid = int((sv.get("CostumeDesignId") if isinstance(sv, dict) else 0) or (sk if str(sk).isdigit() else 0))
+                            if sid > 0:
+                                owned_counts[(45, sid)] = max(owned_counts.get((45, sid), 0), 1)
+                    trophies = _repo.get_section(aid, "myroom:trophies") or {}
+                    if isinstance(trophies, dict):
+                        for tk, tv in trophies.items():
+                            tid = int((tv.get("Id") if isinstance(tv, dict) else 0) or (tk if str(tk).isdigit() else 0))
+                            if tid > 0:
+                                owned_counts[(28, tid)] = max(owned_counts.get((28, tid), 0), 1)
+                elif cat == "other":
+                    la = life_dom._la_state(aid)
+                    for art_id in (la.get("collection_ids") or []):
+                        aid_i = int(art_id or 0)
+                        if aid_i > 0:
+                            owned_counts[(74, aid_i)] = max(owned_counts.get((74, aid_i), 0), 1)
+                    arts = la.get("artifacts") or {}
+                    if isinstance(arts, dict):
+                        for entry in arts.values():
+                            if isinstance(entry, dict):
+                                aid_i = int((entry.get("Artifact") or {}).get("ArtifactId") or 0)
+                                if aid_i > 0:
+                                    owned_counts[(74, aid_i)] = max(owned_counts.get((74, aid_i), 0), 1)
+                for it in items:
+                    cnt = owned_counts.get((int(it["Type"]), int(it["Id"])), 0)
+                    it["owned"] = cnt > 0
+                    it["owned_count"] = cnt
             return self._json({"ok": True, "category": cat, "items": items})
         # Live-Ops GET 接口
         if p == "/admin/ops/config":
