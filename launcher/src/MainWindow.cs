@@ -1685,8 +1685,9 @@ namespace BD2Launcher
                         {
                             try
                             {
-                                Process.Start(new ProcessStartInfo("http://127.0.0.1:8899/admin") { UseShellExecute = true });
-                                AppendLog(I18n.T("已在浏览器打开管理后台: http://127.0.0.1:8899/admin", "Opened Admin Console: http://127.0.0.1:8899/admin"));
+                                string adminUrl = "http://127.0.0.1:8899/admin?lang=" + I18n.LangCode;
+                                Process.Start(new ProcessStartInfo(adminUrl) { UseShellExecute = true });
+                                AppendLog(I18n.T("已在浏览器打开管理后台: ", "Opened Admin Console: ") + adminUrl);
                                 SetBusy(false, I18n.T("已打开服务端管理后台", "Admin Console opened"));
                             }
                             catch (Exception ex)

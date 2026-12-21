@@ -278,7 +278,7 @@ namespace BD2Launcher
                 }
             }
             catch { }
-            return "1.3.5";
+            return "1.3.9";
         }
 
         public static int CompareSemVer(string a, string b)
@@ -736,6 +736,19 @@ namespace BD2Launcher
             return env;
         }
 
+        private static string LocalizeModStudioSummary(string rawSummary, string fallbackEn, string fallbackZh)
+        {
+            if (string.IsNullOrEmpty(rawSummary)) return I18n.T(fallbackZh, fallbackEn);
+            if (!I18n.IsEnglish) return rawSummary;
+            if (rawSummary.Contains("已在运行")) return "Mod Studio is already running (http://127.0.0.1:8199)";
+            if (rawSummary.Contains("已启动")) return "Mod Studio started (http://127.0.0.1:8199)";
+            if (rawSummary.Contains("已停止改图工作台") && rawSummary.Contains("ComfyUI")) return "Stopped Mod Studio (8199) and ComfyUI (8188)";
+            if (rawSummary.Contains("已停止改图工作台")) return "Stopped Mod Studio (8199)";
+            if (rawSummary.Contains("已停止 ComfyUI")) return "Stopped ComfyUI (8188)";
+            if (rawSummary.Contains("均未在运行")) return "Neither Mod Studio nor ComfyUI is running";
+            return fallbackEn;
+        }
+
         private static string ExtractSummaryLine(string text, string fallback)
         {
             if (string.IsNullOrEmpty(text)) return fallback;
@@ -829,12 +842,16 @@ namespace BD2Launcher
                         return code != 0 ? code : 4;
                     }
 
-                    summary = ExtractSummaryLine(allText, I18n.T("改图工作台已就绪 (http://127.0.0.1:8199)", "Mod Studio is ready (http://127.0.0.1:8199)"));
+                    summary = LocalizeModStudioSummary(
+                        ExtractSummaryLine(allText, ""),
+                        "Mod Studio is ready (http://127.0.0.1:8199)",
+                        "改图工作台已就绪 (http://127.0.0.1:8199)");
                     if (openBrowser)
                     {
                         try
                         {
-                            Process.Start(new ProcessStartInfo("http://127.0.0.1:8199/") { UseShellExecute = true });
+                            string studioUrl = "http://127.0.0.1:8199/?lang=" + I18n.LangCode;
+                            Process.Start(new ProcessStartInfo(studioUrl) { UseShellExecute = true });
                         }
                         catch (Exception ex)
                         {
@@ -904,7 +921,10 @@ namespace BD2Launcher
                         return code;
                     }
 
-                    summary = ExtractSummaryLine(allText, I18n.T("已停止改图工作台与 ComfyUI", "Mod Studio and ComfyUI stopped"));
+                    summary = LocalizeModStudioSummary(
+                        ExtractSummaryLine(allText, ""),
+                        "Mod Studio and ComfyUI stopped",
+                        "已停止改图工作台与 ComfyUI");
                     return 0;
                 }
                 catch (Exception ex)

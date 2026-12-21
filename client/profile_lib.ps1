@@ -90,6 +90,42 @@ function Complete-ModeSwitch([string]$FromMode, [string]$ToMode) {
 
 function Get-StateTarget([string]$mode) { Join-Path $StateRoot $mode }
 
+function Seed-StateDirFromExternal {
+  param(
+    [Parameter(Mandatory = $true)][string]$SrcDir,
+    [Parameter(Mandatory = $true)][string]$DstDir
+  )
+  if (-not (Test-Path -LiteralPath $SrcDir -PathType Container)) { return }
+  try {
+    $srcNorm = [System.IO.Path]::GetFullPath($SrcDir).TrimEnd('\', '/')
+    $dstNorm = [System.IO.Path]::GetFullPath($DstDir).TrimEnd('\', '/')
+    if ($srcNorm -ieq $dstNorm) { return }
+  } catch { return }
+
+  foreach ($sub in @('com.unity.addressables', 'Data', 'SoundData')) {
+    try {
+      $sSub = Join-Path $SrcDir $sub
+      $dSub = Join-Path $DstDir $sub
+      if (-not (Test-Path -LiteralPath $sSub -PathType Container)) { continue }
+      $hasDestData = $false
+      if (Test-Path -LiteralPath $dSub -PathType Container) {
+        $existing = @(Get-ChildItem -LiteralPath $dSub -Force -ErrorAction SilentlyContinue | Select-Object -First 1)
+        $hasDestData = ($existing.Count -gt 0)
+      }
+      if ($hasDestData) { continue }
+      New-Item -ItemType Directory -Force -Path $dSub | Out-Null
+      & robocopy $sSub $dSub /E /NFL /NDL /NJH /NJS /R:1 /W:1 /XD 'Neo' 'Data_backup' /XF '*.log' 'profile.txt' | Out-Null
+      if ($LASTEXITCODE -ge 8) {
+        Write-Host ("  [!] 从旧目录迁移 {0} 失败 (robocopy exit={1})，已跳过" -f $sub, $LASTEXITCODE)
+      } else {
+        Write-Host ("  已从旧目录继承 {0} -> {1}" -f $sub, $dSub)
+      }
+    } catch {
+      Write-Host ("  [!] 从旧目录迁移 {0} 异常，已跳过: {1}" -f $sub, $_.Exception.Message)
+    }
+  }
+}
+
 # 把 LocalLow 数据目录切到指定模式（junction 重新指向）
 function Set-StateDir([string]$mode) {
   $target = Get-StateTarget $mode
@@ -106,6 +142,28 @@ function Set-StateDir([string]$mode) {
     if ($cur -and ($cur.TrimEnd('\') -ieq $target.TrimEnd('\'))) {
       Write-Host ("  数据目录已指向 {0}" -f $mode)
       return
+    }
+    if ($cur -and (Test-Path -LiteralPath $cur -PathType Container)) {
+      $isExternal = $false
+      try {
+        $curFull = [System.IO.Path]::GetFullPath($cur).TrimEnd('\', '/')
+        $stateFull = [System.IO.Path]::GetFullPath($StateRoot).TrimEnd('\', '/') + '\'
+        $isExternal = (-not ($curFull + '\').StartsWith($stateFull, [System.StringComparison]::OrdinalIgnoreCase))
+      } catch { }
+      if ($isExternal) {
+        $oldParent = Split-Path -Parent $cur
+        $oldOfficial = Join-Path $oldParent 'official'
+        $newOfficial = Get-StateTarget 'official'
+        if (Test-Path -LiteralPath $oldOfficial -PathType Container) {
+          Seed-StateDirFromExternal -SrcDir $oldOfficial -DstDir $newOfficial
+        } else {
+          Seed-StateDirFromExternal -SrcDir $cur -DstDir $newOfficial
+        }
+        if ($mode -ne 'official') {
+          Seed-StateDirFromExternal -SrcDir $cur -DstDir $target
+          Seed-StateDirFromExternal -SrcDir $newOfficial -DstDir $target
+        }
+      }
     }
     Write-Host ("  数据目录: {0} -> {1}" -f $cur, $target)
     & cmd.exe /c rmdir "$LlGame" | Out-Null

@@ -736,6 +736,22 @@ def _ensure_catalog_sound_file(target_dir: str) -> str:
     return sound_dst
 
 
+def _extract_streaming_catalog_hash(sa_cat_path: str) -> str:
+    try:
+        with open(sa_cat_path, "rb") as f:
+            head = f.read(4096)
+        m = re.search(rb'"m_BuildResultHash"\s*:\s*"([0-9a-fA-F]{16,64})"', head)
+        if m:
+            return m.group(1).decode("ascii")
+        h = hashlib.md5()
+        with open(sa_cat_path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return ""
+
+
 def _sync_addressables(
     server_cfg: dict,
     trace_info: dict[str, str],
@@ -748,11 +764,18 @@ def _sync_addressables(
     hash_path = os.path.join(addr_dir, "catalog_alpha.hash")
     cat_path = os.path.join(addr_dir, "catalog_alpha.json")
     fj_path = os.path.join(addr_dir, "file.json")
-    if not os.path.isfile(hash_path):
-        return False, {"catalog_hash": prev_state.get("catalog_hash") or "", "version": server_cfg["cdn"]["version"]}
-
-    with open(hash_path, encoding="utf-8") as f:
-        off_cat_hash = f.read().strip()
+    sa_cat = os.path.join(GAME_DIR, "BrownDust II_Data", "StreamingAssets", "aa", "catalog.json")
+    use_streaming_fallback = False
+    if not os.path.isfile(hash_path) or (not os.path.isfile(cat_path) and os.path.isfile(sa_cat)):
+        if not os.path.isfile(sa_cat):
+            return False, {"catalog_hash": prev_state.get("catalog_hash") or "", "version": server_cfg["cdn"]["version"]}
+        off_cat_hash = _extract_streaming_catalog_hash(sa_cat)
+        if not off_cat_hash:
+            return False, {"catalog_hash": prev_state.get("catalog_hash") or "", "version": server_cfg["cdn"]["version"]}
+        use_streaming_fallback = True
+    else:
+        with open(hash_path, encoding="utf-8") as f:
+            off_cat_hash = f.read().strip()
     cur_ver = str(server_cfg.get("cdn", {}).get("version") or "")
     pref_res, pref_ver = _read_official_playerprefs_bundle_info()
     res = pref_res if pref_res in ("HD", "SD") else str(server_cfg.get("cdn", {}).get("resolution") or "HD").upper()
@@ -768,14 +791,22 @@ def _sync_addressables(
             cdn_cat_hash = f.read().strip()
 
     fj = _read_json(fj_path, {}) if os.path.isfile(fj_path) else {}
-    target_ver = trace_info.get("bundle_version") or pref_ver or ""
-    if not target_ver:
+    cand_ver = trace_info.get("bundle_version") or pref_ver or ""
+    if use_streaming_fallback and cur_ver and re.match(r"^\d{14}$", cur_ver):
+        target_ver = cur_ver
+    elif cand_ver:
+        if cur_ver and re.match(r"^\d{14}$", cur_ver) and re.match(r"^\d{14}$", cand_ver) and cand_ver < cur_ver:
+            target_ver = cur_ver
+        else:
+            target_ver = cand_ver
+    else:
         if not cdn_cat_hash and cur_ver:
             # 首次初始化 CDN 时保留 server.json 原有 BundleVersion（避免误被 file.json 的 build version 覆盖）
             target_ver = cur_ver
         elif off_cat_hash != cdn_cat_hash:
+            mtime_src = sa_cat if use_streaming_fallback else hash_path
             target_ver = str(fj.get("version") or "") or time.strftime(
-                "%Y%m%d%H%M%S", time.localtime(os.path.getmtime(hash_path))
+                "%Y%m%d%H%M%S", time.localtime(os.path.getmtime(mtime_src))
             )
         else:
             target_ver = cur_ver
@@ -856,17 +887,19 @@ def _sync_addressables(
         else:
             linked += 1
 
-    # catalog_alpha.json 若在 Addressables 目录缺失，回退到客户端 StreamingAssets\aa\catalog.json
-    cat_src = cat_path if os.path.isfile(cat_path) else os.path.join(
-        GAME_DIR, "BrownDust II_Data", "StreamingAssets", "aa", "catalog.json"
-    )
-    for src, name in (
-        (cat_src, "catalog_alpha.json"),
-        (hash_path, "catalog_alpha.hash"),
-        (fj_path, "catalog_alpha_file_hash.json"),
-    ):
-        if src and os.path.isfile(src):
-            shutil.copyfile(src, os.path.join(target_dir, name))
+    if use_streaming_fallback:
+        shutil.copyfile(sa_cat, os.path.join(target_dir, "catalog_alpha.json"))
+        _atomic_write_bytes(os.path.join(target_dir, "catalog_alpha.hash"), off_cat_hash.encode("ascii"))
+    else:
+        # catalog_alpha.json 若在 Addressables 目录缺失，回退到客户端 StreamingAssets\aa\catalog.json
+        cat_src = cat_path if os.path.isfile(cat_path) else sa_cat
+        for src, name in (
+            (cat_src, "catalog_alpha.json"),
+            (hash_path, "catalog_alpha.hash"),
+            (fj_path, "catalog_alpha_file_hash.json"),
+        ):
+            if src and os.path.isfile(src):
+                shutil.copyfile(src, os.path.join(target_dir, name))
 
     sound_src = _ensure_catalog_sound_file(target_dir)
     for name in ("catalog_alpha.json", "catalog_alpha.hash", "catalog_alpha_file_hash.json", "catalog_sound.json"):
@@ -1251,7 +1284,10 @@ def _check_official_cache_freshness(server_cfg: dict) -> tuple[bool, str]:
                 return False, (
                     "检测到 client\\state\\official\\com.unity.addressables\\catalog_alpha.json 早于游戏本体 "
                     "StreamingAssets\\aa\\catalog.json；请先以【官服】模式启动一次游戏完成热更下载，再切回自建服，"
-                    "避免旧版 UI 预制体（如珍藏集）与新版客户端不匹配导致闪退。"
+                    "避免旧版 UI 预制体（如珍藏集）与新版客户端不匹配导致闪退。\n"
+                    "[Cache Outdated] client\\state\\official\\com.unity.addressables\\catalog_alpha.json is older than "
+                    "StreamingAssets\\aa\\catalog.json. Switch to Official mode once, launch the game to finish downloading "
+                    "the hotfix, then close and switch back to Private."
                 )
         except OSError:
             pass
@@ -1273,7 +1309,10 @@ def _check_official_cache_freshness(server_cfg: dict) -> tuple[bool, str]:
                     if not has_idcard_pb:
                         return False, (
                             "检测到 client\\state\\official\\Data\\t 仍为旧版配置表（缺少 2.41.13 新增表 IdCardpictorialBookTable）；"
-                            "请先以【官服】模式启动一次完成热更下载，再切回自建服以免珍藏集 UI 异常退出。"
+                            "请先以【官服】模式启动一次完成热更下载，再切回自建服以免珍藏集 UI 异常退出。\n"
+                            "[Cache Outdated] client\\state\\official\\Data\\t is still from an older client version "
+                            "(missing IdCardpictorialBookTable). Switch to Official mode once, launch the game to update, "
+                            "then close and switch back to Private."
                         )
         except Exception:
             pass

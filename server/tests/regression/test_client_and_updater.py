@@ -736,6 +736,64 @@ class TestClientAndUpdater(unittest.TestCase):
         self.assertEqual(updated["custom_user_port"], 9443, "不得覆盖用户自定义字段")
         self.assertEqual(updated["market"]["client_version"], "2.41.13", "应自动升级旧 market.client_version")
 
+    def test_apply_update_bumps_newer_cdn_timestamps_and_preserves_paths(self):
+        """Issue #2: apply_update 同步更新的 14 位 cdn 版本戳，同时保留 cdn.root_dir 与自定义配置。"""
+        stage = os.path.join(self.tmp, "stage_cdn")
+        target = os.path.join(self.tmp, "target_cdn")
+        os.makedirs(os.path.join(stage, "server", "config"), exist_ok=True)
+        os.makedirs(os.path.join(target, "server", "config"), exist_ok=True)
+
+        with open(os.path.join(target, "VERSION"), "w", encoding="utf-8") as f:
+            f.write("1.3.4")
+        with open(os.path.join(target, "server", "config", "server.json"), "w", encoding="utf-8") as f:
+            json.dump({
+                "custom_user_port": 9443,
+                "market": {"type": 6, "client_version": "2.40.16"},
+                "cdn": {
+                    "version": "20261202213817",
+                    "version_sd": "20261202213817",
+                    "mirror_version": "20261202213817",
+                    "gamedata_version": "20261209135352",
+                    "root_dir": "E:\\MyCustomCDN",
+                    "gamedata_root_dir": "gamedata",
+                    "resolution": "HD",
+                },
+            }, f)
+
+        with open(os.path.join(stage, "VERSION"), "w", encoding="utf-8") as f:
+            f.write("1.3.9")
+        with open(os.path.join(stage, "server", "config", "server.json"), "w", encoding="utf-8") as f:
+            json.dump({
+                "custom_user_port": 443,
+                "market": {"type": 6, "client_version": "2.41.13"},
+                "cdn": {
+                    "version": "20261218115003",
+                    "version_sd": "20261218115003",
+                    "mirror_version": "20261218115003",
+                    "gamedata_version": "20261218133354",
+                    "root_dir": "cdn",
+                    "gamedata_root_dir": "gamedata",
+                    "resolution": "SD",
+                },
+            }, f)
+
+        r = self._run_ps(
+            self.win_ps,
+            os.path.join(ROOT_DIR, "launcher", "apply_update.ps1"),
+            ["-StageDir", stage, "-TargetDir", target, "-NoRelaunch"],
+        )
+        self.assertEqual(r.returncode, 0, f"apply_update 失败: {r.stdout} {r.stderr}")
+        with open(os.path.join(target, "server", "config", "server.json"), "r", encoding="utf-8-sig") as f:
+            updated = json.load(f)
+        self.assertEqual(updated["custom_user_port"], 9443)
+        self.assertEqual(updated["market"]["client_version"], "2.41.13")
+        self.assertEqual(updated["cdn"]["version"], "20261218115003")
+        self.assertEqual(updated["cdn"]["version_sd"], "20261218115003")
+        self.assertEqual(updated["cdn"]["mirror_version"], "20261218115003")
+        self.assertEqual(updated["cdn"]["gamedata_version"], "20261218133354")
+        self.assertEqual(updated["cdn"]["root_dir"], "E:\\MyCustomCDN", "不得覆盖用户自定义 cdn.root_dir")
+        self.assertEqual(updated["cdn"]["resolution"], "HD", "不得覆盖用户清晰度设置")
+
     def test_official_update_check_prefers_manifest_client_version(self):
         """Issue #10: 旧 server.json 停在 2.40.16 但 manifest.json 为 2.41.13 时，不得误报需要等待适配。"""
         import base64

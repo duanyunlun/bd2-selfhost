@@ -204,13 +204,14 @@ try {
   }
   Remove-Item -LiteralPath $rollbackDir -Recurse -Force -ErrorAction SilentlyContinue
 
-  # 3.5) 保留用户 server.json，但若发行包声明了更高的适配 client_version 则仅同步该字段，避免升级后误报旧适配版本
+  # 3.5) 保留用户 server.json，但若发行包声明了更高的适配 client_version 或 CDN 版本戳则仅同步这些字段
   try {
     $stageSrvJson = Join-Path $stageFull 'server\config\server.json'
     $targetSrvJson = Join-Path $targetFull 'server\config\server.json'
     if ((Test-Path -LiteralPath $stageSrvJson) -and (Test-Path -LiteralPath $targetSrvJson)) {
       $sObj = Get-Content -LiteralPath $stageSrvJson -Raw -Encoding UTF8 | ConvertFrom-Json
       $tObj = Get-Content -LiteralPath $targetSrvJson -Raw -Encoding UTF8 | ConvertFrom-Json
+      $srvJsonDirty = $false
       $sVer = if ($sObj.market -and $sObj.market.client_version) { [string]$sObj.market.client_version } else { '' }
       $tVer = if ($tObj.market -and $tObj.market.client_version) { [string]$tObj.market.client_version } else { '' }
       if ($sVer) {
@@ -231,17 +232,38 @@ try {
           } else {
             $tObj.market | Add-Member -NotePropertyName 'client_version' -NotePropertyValue $sVer -Force
           }
-          [System.IO.File]::WriteAllText(
-            $targetSrvJson,
-            ($tObj | ConvertTo-Json -Depth 10),
-            (New-Object System.Text.UTF8Encoding($false))
-          )
+          $srvJsonDirty = $true
           Write-UpdateLog ("已同步 server.json 适配版本 market.client_version: {0} -> {1}" -f $tVer, $sVer)
         }
       }
+      if ($sObj.PSObject.Properties['cdn'] -and $sObj.cdn -and $tObj.PSObject.Properties['cdn'] -and $tObj.cdn) {
+        foreach ($ck in @('version', 'version_sd', 'mirror_version', 'gamedata_version')) {
+          if (-not $sObj.cdn.PSObject.Properties[$ck]) { continue }
+          $sv = [string]$sObj.cdn.$ck
+          if ($sv -notmatch '^\d{14}$') { continue }
+          $tv = if ($tObj.cdn.PSObject.Properties[$ck]) { [string]$tObj.cdn.$ck } else { '' }
+          $bumpCdn = [string]::IsNullOrEmpty($tv) -or (($tv -match '^\d{14}$') -and ([string]::CompareOrdinal($sv, $tv) -gt 0))
+          if ($bumpCdn) {
+            if ($tObj.cdn.PSObject.Properties[$ck]) {
+              $tObj.cdn.$ck = $sv
+            } else {
+              $tObj.cdn | Add-Member -NotePropertyName $ck -NotePropertyValue $sv -Force
+            }
+            $srvJsonDirty = $true
+            Write-UpdateLog ("已同步 server.json CDN 版本 cdn.{0}: {1} -> {2}" -f $ck, $tv, $sv)
+          }
+        }
+      }
+      if ($srvJsonDirty) {
+        [System.IO.File]::WriteAllText(
+          $targetSrvJson,
+          ($tObj | ConvertTo-Json -Depth 10),
+          (New-Object System.Text.UTF8Encoding($false))
+        )
+      }
     }
   } catch {
-    Write-UpdateLog ("同步 market.client_version 跳过: " + $_.Exception.Message)
+    Write-UpdateLog ("同步 server.json 版本字段跳过: " + $_.Exception.Message)
   }
 
   $newVer = ''

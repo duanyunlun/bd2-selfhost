@@ -27,6 +27,7 @@
     <div class="top-actions">
       <a class="slot-pill" id="updateBadge" target="_blank" rel="noopener" style="display:none;background:#382a12;border-color:#b47818;color:#fcd34d;text-decoration:none;cursor:pointer"></a>
       <span class="slot-pill" id="authUserPill" style="background:#16241b;border-color:#2b5438;color:#9de8b0">未登录</span>
+      <button class="sm lang-btn" id="btnToggleLang" onclick="toggleAdminLang()" title="Switch UI to English">EN</button>
       <button class="sm" onclick="openChangePw()" title="修改当前登录密码">改密</button>
       <button class="sm" onclick="doWebLogout()" title="退出登录并返回认证页">退出</button>
       <button onclick="refreshAll()" title="重新拉取全部状态">刷新全部</button>
@@ -1095,6 +1096,7 @@
 
 <div id="toast-wrap"></div>
 
+<script src="/admin/assets/admin_i18n.js"></script>
 <script src="/admin/assets/admin.js"></script>
 </body>
 </html>

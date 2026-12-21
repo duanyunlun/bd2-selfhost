@@ -23,9 +23,15 @@ body{
   width:100%; max-width:420px; background:var(--bg-card); border:1px solid var(--bd);
   border-radius:14px; padding:24px 26px; box-shadow:0 20px 50px rgba(0,0,0,.5);
 }
-.brand{display:flex; align-items:center; justify-content:space-between; margin-bottom:14px}
+.brand{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:14px}
 .brand h1{margin:0; font-size:18px; color:#9fd0ff; font-weight:700}
-.pill{font-size:11.5px; padding:3px 9px; border-radius:999px; background:#1b293d; border:1px solid #2d4a70; color:#9fd0ff}
+.brand-right{display:flex; align-items:center; gap:6px; flex-shrink:0}
+.pill{font-size:11.5px; padding:3px 9px; border-radius:999px; background:#1b293d; border:1px solid #2d4a70; color:#9fd0ff; white-space:nowrap}
+.lang-btn{
+  padding:3px 9px; border-radius:6px; background:var(--bg-input); border:1px solid var(--accent);
+  color:#9fd0ff; font-size:11.5px; font-weight:600; cursor:pointer; font-family:inherit;
+}
+.lang-btn:hover{background:#1b293d}
 .notice{
   margin-bottom:14px; padding:10px 12px; border-radius:8px; font-size:12.5px; line-height:1.5;
   background:#142235; border:1px solid #2a4a72; color:#bfe0ff; display:none;
@@ -63,8 +69,11 @@ body{
 <body>
 <div class="card">
   <div class="brand">
-    <h1>BD2 自建服通行证</h1>
-    <span class="pill" id="modePill">账号登录 / 注册</span>
+    <h1 id="brandTitle">BD2 自建服通行证</h1>
+    <div class="brand-right">
+      <span class="pill" id="modePill">账号登录 / 注册</span>
+      <button type="button" class="lang-btn" id="btnToggleLang" onclick="toggleAuthLang()" title="Switch UI to English">EN</button>
+    </div>
   </div>
 
   <div class="notice" id="clientNotice">正在为游戏客户端授权登录，完成登录或注册后请直接切回游戏窗口。</div>
@@ -77,15 +86,15 @@ body{
 
   <form id="authForm" onsubmit="submitAuth(event)">
     <div class="field">
-      <label for="fUser">用户名（3~32 位字母/数字/_.-）</label>
+      <label for="fUser" id="lblUser">用户名（3~32 位字母/数字/_.-）</label>
       <input id="fUser" autocomplete="username" required minlength="3" maxlength="32" placeholder="例如 player01 或 admin">
     </div>
     <div class="field" id="displayWrap" style="display:none">
-      <label for="fDisplay">游戏昵称 / 店长名（可选）</label>
+      <label for="fDisplay" id="lblDisplay">游戏昵称 / 店长名（可选）</label>
       <input id="fDisplay" maxlength="24" placeholder="留空则默认使用用户名">
     </div>
     <div class="field">
-      <label for="fPass">密码（至少 4 位）</label>
+      <label for="fPass" id="lblPass">密码（至少 4 位）</label>
       <input id="fPass" type="password" autocomplete="current-password" required minlength="4" placeholder="请输入密码">
     </div>
     <button type="submit" class="btn" id="submitBtn">登录并授权</button>
@@ -93,26 +102,112 @@ body{
 
   <div id="doneBox" style="display:none">
     <p id="doneText" style="margin:6px 0 12px;line-height:1.6"></p>
-    <button type="button" class="btn" onclick="location.href='/admin'">进入网页控制台（邮件 / 管理）</button>
-    <button type="button" class="btn secondary" onclick="resetForSwitch()">切换或登录其他账号</button>
+    <button type="button" class="btn" id="btnGoAdmin" onclick="location.href='/admin'">进入网页控制台（邮件 / 管理）</button>
+    <button type="button" class="btn secondary" id="btnSwitchUser" onclick="resetForSwitch()">切换或登录其他账号</button>
   </div>
 
   <div class="hint">
-    <div>· 管理员默认账号：<code>admin</code> / 初始密码 <code>admin123</code>（登录后可改密），拥有全部控制台与多端存档管理权限。</div>
-    <div>· 注册普通玩家账号：自动创建独立联机游戏存档，网页端仅开放所属账号的「邮件发放」与改密功能。</div>
-    <div style="margin-top:6px;color:#fbbf24">· <b>免费开源严禁倒卖</b>：如为闲鱼等二手平台付费购得，请立即申请退款。官方仓库：<a href="https://github.com/duanyunlun/bd2-selfhost/releases" target="_blank" rel="noopener" style="color:#fcd34d;text-decoration:underline">github.com/duanyunlun/bd2-selfhost</a></div>
+    <div id="hintAdmin">· 管理员默认账号：<code>admin</code> / 初始密码 <code>admin123</code>（登录后可改密），拥有全部控制台与多端存档管理权限。</div>
+    <div id="hintPlayer">· 注册普通玩家账号：自动创建独立联机游戏存档，网页端仅开放所属账号的「邮件发放」与改密功能。</div>
+    <div id="hintLicense" style="margin-top:6px;color:#fbbf24">· <b>免费开源严禁倒卖</b>：如为闲鱼等二手平台付费购得，请立即申请退款。官方仓库：<a href="https://github.com/duanyunlun/bd2-selfhost/releases" target="_blank" rel="noopener" style="color:#fcd34d;text-decoration:underline">github.com/duanyunlun/bd2-selfhost</a></div>
   </div>
 </div>
 
 <script>
+const LANG_KEY = 'bd2_ui_lang';
 const qs = new URLSearchParams(location.search);
+function resolveInitLang() {
+  const qp = (qs.get('lang') || '').trim().toLowerCase();
+  if (qp === 'en' || qp === 'zh') {
+    try { localStorage.setItem(LANG_KEY, qp); } catch (e) {}
+    return qp;
+  }
+  try {
+    const saved = (localStorage.getItem(LANG_KEY) || '').trim().toLowerCase();
+    if (saved === 'en' || saved === 'zh') return saved;
+  } catch (e) {}
+  return String(navigator.language || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
+let UI_LANG = resolveInitLang();
+function isEn() { return UI_LANG === 'en'; }
+function T(zh, en) { return isEn() ? en : zh; }
+function setAuthLang(lang) {
+  UI_LANG = lang === 'en' ? 'en' : 'zh';
+  try { localStorage.setItem(LANG_KEY, UI_LANG); } catch (e) {}
+  applyAuthI18n();
+}
+function toggleAuthLang() {
+  setAuthLang(isEn() ? 'zh' : 'en');
+}
+
 const STATE = (qs.get('state') || '').trim();
 const NEXT_URL = (qs.get('next') || '').trim() || '/admin';
 let MODE = location.pathname.includes('register') ? 'register' : 'login';
+let LAST_AUTH_USER = null;
+let LAST_MSG = null;
 
-if (STATE) {
-  document.getElementById('clientNotice').classList.add('show');
-  document.getElementById('modePill').textContent = '客户端授权登录';
+function renderDoneState() {
+  if (!LAST_AUTH_USER) return;
+  const u = LAST_AUTH_USER;
+  const roleLabel = u.role === 'admin' ? T('管理员', 'Admin') : T('普通玩家', 'Player');
+  document.getElementById('doneText').textContent = isEn()
+    ? `Bound character: ${u.display_name || u.username} (${roleLabel}). You can return to the game or open the console below.`
+    : `已绑定角色：${u.display_name || u.username}（${roleLabel}）。可直接返回游戏，或点击下方进入控制台。`;
+  if (LAST_MSG && LAST_MSG.kind === 'auth_ok') {
+    const el = document.getElementById('msgBox');
+    el.textContent = isEn()
+      ? `Authorized! Account ${u.username} (OwnerIndex ${u.owner_index}) synced to the game client. Please return to the game.`
+      : `授权成功！账号 ${u.username}（OwnerIndex ${u.owner_index}）已同步至游戏客户端，请切回游戏。`;
+    el.className = 'notice show ok';
+  }
+}
+
+function applyAuthI18n() {
+  document.documentElement.lang = isEn() ? 'en' : 'zh-CN';
+  document.title = T('BD2 自建服 · 统一账号登录与注册', 'BD2 Self-Host · Sign In & Register');
+  const langBtn = document.getElementById('btnToggleLang');
+  if (langBtn) {
+    langBtn.textContent = isEn() ? '中文' : 'EN';
+    langBtn.title = isEn() ? '切换界面为简体中文' : 'Switch UI to English';
+  }
+  document.getElementById('brandTitle').textContent = T('BD2 自建服通行证', 'BD2 Self-Host Account');
+  document.getElementById('modePill').textContent = STATE
+    ? T('客户端授权登录', 'Client Authorization')
+    : T('账号登录 / 注册', 'Sign In / Register');
+  document.getElementById('clientNotice').textContent = T(
+    '正在为游戏客户端授权登录，完成登录或注册后请直接切回游戏窗口。',
+    'Authorizing your game client. Switch back to the game window after signing in or registering.'
+  );
+  if (STATE) {
+    document.getElementById('clientNotice').classList.add('show');
+  }
+  document.getElementById('tabLogin').textContent = T('登录', 'Sign In');
+  document.getElementById('tabReg').textContent = T('注册新账号', 'Register');
+  document.getElementById('lblUser').textContent = T('用户名（3~32 位字母/数字/_.-）', 'Username (3-32 letters, digits, _ . -)');
+  document.getElementById('fUser').placeholder = T('例如 player01 或 admin', 'e.g. player01 or admin');
+  document.getElementById('lblDisplay').textContent = T('游戏昵称 / 店长名（可选）', 'In-Game Nickname (optional)');
+  document.getElementById('fDisplay').placeholder = T('留空则默认使用用户名', 'Defaults to username if blank');
+  document.getElementById('lblPass').textContent = T('密码（至少 4 位）', 'Password (min 4 chars)');
+  document.getElementById('fPass').placeholder = T('请输入密码', 'Enter password');
+  document.getElementById('btnGoAdmin').textContent = T('进入网页控制台（邮件 / 管理）', 'Open Web Console (Mail / Admin)');
+  document.getElementById('btnSwitchUser').textContent = T('切换或登录其他账号', 'Switch or Sign In Another Account');
+  document.getElementById('hintAdmin').innerHTML = isEn()
+    ? '· Default admin: <code>admin</code> / password <code>admin123</code> (changeable after login) with full console and save management.'
+    : '· 管理员默认账号：<code>admin</code> / 初始密码 <code>admin123</code>（登录后可改密），拥有全部控制台与多端存档管理权限。';
+  document.getElementById('hintPlayer').innerHTML = isEn()
+    ? '· Player registration creates an isolated save; web access is limited to personal mail delivery and password changes.'
+    : '· 注册普通玩家账号：自动创建独立联机游戏存档，网页端仅开放所属账号的「邮件发放」与改密功能。';
+  document.getElementById('hintLicense').innerHTML = isEn()
+    ? '· <b>Free &amp; open-source — no resale</b>: If you paid for this, request a refund. Repo: <a href="https://github.com/duanyunlun/bd2-selfhost/releases" target="_blank" rel="noopener" style="color:#fcd34d;text-decoration:underline">github.com/duanyunlun/bd2-selfhost</a>'
+    : '· <b>免费开源严禁倒卖</b>：如为闲鱼等二手平台付费购得，请立即申请退款。官方仓库：<a href="https://github.com/duanyunlun/bd2-selfhost/releases" target="_blank" rel="noopener" style="color:#fcd34d;text-decoration:underline">github.com/duanyunlun/bd2-selfhost</a>';
+  updateSubmitButtonText();
+  renderDoneState();
+}
+
+function updateSubmitButtonText() {
+  document.getElementById('submitBtn').textContent = MODE === 'register'
+    ? (STATE ? T('注册并自动登录游戏', 'Register & Sign In Game') : T('注册并进入控制台', 'Register & Open Console'))
+    : (STATE ? T('登录并授权游戏', 'Sign In & Authorize Game') : T('登录控制台', 'Sign In to Console'));
 }
 
 function setMode(m) {
@@ -120,19 +215,21 @@ function setMode(m) {
   document.getElementById('tabLogin').classList.toggle('active', MODE === 'login');
   document.getElementById('tabReg').classList.toggle('active', MODE === 'register');
   document.getElementById('displayWrap').style.display = MODE === 'register' ? '' : 'none';
-  document.getElementById('submitBtn').textContent = MODE === 'register'
-    ? (STATE ? '注册并自动登录游戏' : '注册并进入控制台')
-    : (STATE ? '登录并授权游戏' : '登录控制台');
+  updateSubmitButtonText();
+  LAST_MSG = null;
   document.getElementById('msgBox').className = 'notice';
 }
 
-function showMsg(txt, isErr) {
+function showMsg(txt, isErr, kind) {
+  LAST_MSG = kind ? { kind } : null;
   const el = document.getElementById('msgBox');
   el.textContent = txt;
   el.className = 'notice show ' + (isErr ? 'err' : 'ok');
 }
 
 function resetForSwitch() {
+  LAST_AUTH_USER = null;
+  LAST_MSG = null;
   document.getElementById('authForm').style.display = '';
   document.getElementById('tabBar').style.display = '';
   document.getElementById('doneBox').style.display = 'none';
@@ -158,27 +255,34 @@ async function submitAuth(ev) {
     });
     const d = await r.json();
     if (!r.ok || d.ok === false) {
-      showMsg(d.error || '认证失败', true);
+      showMsg(d.error || T('认证失败', 'Authentication failed'), true);
       return;
     }
     const u = d.user || {};
     if (STATE) {
-      showMsg(`授权成功！账号 ${u.username}（OwnerIndex ${u.owner_index}）已同步至游戏客户端，请切回游戏。`, false);
+      LAST_AUTH_USER = u;
+      showMsg(
+        isEn()
+          ? `Authorized! Account ${u.username} (OwnerIndex ${u.owner_index}) synced to the game client. Please return to the game.`
+          : `授权成功！账号 ${u.username}（OwnerIndex ${u.owner_index}）已同步至游戏客户端，请切回游戏。`,
+        false,
+        'auth_ok'
+      );
       document.getElementById('authForm').style.display = 'none';
       document.getElementById('tabBar').style.display = 'none';
       document.getElementById('doneBox').style.display = '';
-      document.getElementById('doneText').textContent =
-        `已绑定角色：${u.display_name || u.username}（${u.role === 'admin' ? '管理员' : '普通玩家'}）。可直接返回游戏，或点击下方进入控制台。`;
+      renderDoneState();
     } else {
       location.href = NEXT_URL.startsWith('/') ? NEXT_URL : '/admin';
     }
   } catch (e) {
-    showMsg('网络请求失败：' + e, true);
+    showMsg(T('网络请求失败：', 'Network request failed: ') + e, true);
   } finally {
     btn.disabled = false;
   }
 }
 
+applyAuthI18n();
 setMode(MODE);
 </script>
 </body>

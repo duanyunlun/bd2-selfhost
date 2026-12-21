@@ -37,7 +37,12 @@
     display: flex; align-items: center; gap: 10px;
     flex: 1; min-width: 0; overflow: hidden;
   }
-  .brand > span:first-child, #comfyPill, #startComfyBtn, #freeVramBtn { flex-shrink: 0; }
+  .brand > span:first-child, #comfyPill, #startComfyBtn, #freeVramBtn, #langToggleBtn { flex-shrink: 0; }
+  button.lang-btn {
+    border-color: var(--accent); color: #9ec2ff; font-weight: 600;
+    padding: 5px 10px; min-width: 44px;
+  }
+  button.lang-btn:hover:not(:disabled) { background: rgba(76,141,255,0.18); border-color: var(--accent-hover); }
   .pill {
     padding: 3px 9px; border-radius: 999px; font-size: 12px;
     background: var(--panel2); border: 1px solid var(--border); color: var(--muted);
@@ -524,6 +529,7 @@
     <button id="undoBtn" disabled onclick="undoMod()">撤销上一步</button>
     <button id="revertBtn" class="danger" disabled onclick="revertCurrentAtlas()" title="一键删除当前服装/图集下全部 mods 修改，恢复官方原图">一键还原当前图集</button>
     <button id="historyToggleBtn" type="button" class="seg" onclick="togglePartHistoryDrawer()" title="打开右侧抽屉，查看每个部件历次选中应用的修改图">部件修改历史 (0)</button>
+    <button id="langToggleBtn" type="button" class="lang-btn" onclick="toggleStudioLang()" title="Switch UI to English">EN</button>
   </div>
 </header>
 
@@ -930,6 +936,359 @@
 </aside>
 
 <script>
+const STUDIO_LANG_KEY = 'bd2_ui_lang';
+function _resolveStudioLang() {
+  try {
+    const qp = (new URLSearchParams(location.search).get('lang') || '').trim().toLowerCase();
+    if (qp === 'en' || qp === 'zh') {
+      try { localStorage.setItem(STUDIO_LANG_KEY, qp); } catch (_) {}
+      return qp;
+    }
+  } catch (_) {}
+  try {
+    const saved = (localStorage.getItem(STUDIO_LANG_KEY) || '').trim().toLowerCase();
+    if (saved === 'en' || saved === 'zh') return saved;
+  } catch (_) {}
+  return String(navigator.language || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
+let STUDIO_LANG = _resolveStudioLang();
+function isEn() { return STUDIO_LANG === 'en'; }
+function T(zh, en) { return isEn() ? en : zh; }
+
+const STUDIO_TEXT_EN = {
+  'BD2 Mod Studio - 本地提示词改图工作台': 'BD2 Mod Studio - Local Prompt Workbench',
+  'ComfyUI 检测中...': 'Checking ComfyUI...',
+  '启动 ComfyUI': 'Start ComfyUI',
+  '释放显存': 'Free VRAM',
+  '就绪': 'Ready',
+  '当前未选部件': 'No part selected',
+  '撤销上一步': 'Undo',
+  '一键还原当前图集': 'Revert Atlas',
+  '部件修改历史 (0)': 'Part History (0)',
+  '1. 选角色与配置': '1. Character & Config',
+  '请在右侧合成图点选部件': 'Click a part on the composite image',
+  '角色': 'Char',
+  '服装': 'Outfit',
+  '点击右侧合成图可直接选择部件': 'Click a part on the right composite image',
+  '还原当前服装': 'Revert Outfit',
+  '还原角色全部': 'Revert Character',
+  '请在右侧完整合成图中点击部件（Ctrl+左键多选，Alt+左键设为仅参考）': 'Click a part on the composite preview (Ctrl+Click multi-select, Alt+Click ref-only)',
+  '当前编辑底图：官方原图': 'Base image: Official original',
+  '放大画布': 'Expand',
+  '画参考线': 'Sketch Guide',
+  '隐藏该部件': 'Hide Part',
+  '取消选择': 'Deselect',
+  '精修接力中': 'Refining',
+  '恢复原底图': 'Reset Base',
+  '已多选部件（从前到后 · 支持锁定仅参考）': 'Multi-selected parts (front to back · lock ref-only)',
+  '填补网格内透明空洞': 'Fill transparent mesh holes',
+  'Ctrl+左键增删部件，Alt+左键可直接追加为「仅参考」；点「设为参考」锁定该层不修改，仅扩大视野并提供纯净肤色/画风参考：': 'Ctrl+Click toggles parts; Alt+Click appends as Ref-Only. Click "Set Ref" to lock a layer for skin/style reference only:',
+  '阶段1 · Qwen 拆衣/改图': 'Stage 1 · Qwen Edit',
+  '阶段2 · SDXL 精修/重绘': 'Stage 2 · SDXL Refine',
+  '提示词（中英文皆可，中文自动转英文标签）': 'Prompt (CN/EN; Chinese auto-translates to tags)',
+  '补全画质词': 'Quality tags',
+  '允许联网补译中文': 'Online CN translate',
+  '联网翻译预览': 'Translate Preview',
+  '不想出现：': 'Exclude:',
+  '抽卡：': 'Batch:',
+  '张': 'imgs',
+  '拆衣模型：': 'Edit model:',
+  '正在检测 Qwen-Image-2.1 模型...': 'Checking Qwen-Image-2.1 models...',
+  '启用 Turbo 8步极速 LoRA（推荐，几秒出结构稿）': 'Enable Turbo 8-step LoRA (fast draft)',
+  'Omni 走 8 步极速出结构稿；切换 Noct-Q Anime 时会自动取消': 'Omni uses 8-step Turbo; auto-disabled for Noct-Q Anime',
+  '自动补全二次元画风前缀 (Noct-Q 推荐)': 'Auto anime style prefix (recommended for Noct-Q)',
+  '若提示词不含“二次元/anime”，自动补充 An anime illustration 前缀': 'Prepends "An anime illustration" if prompt omits anime',
+  '步数': 'Steps',
+  '模型：': 'Model:',
+  '扩展至完整网格多边形边缘': 'Expand to full Spine mesh polygon',
+  '突破原图透明边界，填满该部件 Spine 网格内原本留白的区域': 'Allow filling previously transparent areas inside the Spine mesh',
+  '带入右侧合成图周边上下文（推荐）': 'Include surrounding composite context (recommended)',
+  '按骨骼姿态把周围身体/衣物拼在部件四周给 AI 参考，画出来衔接自然': 'Composites neighboring body/outfit context for seamless blending',
+  '参考右侧完整图画风与肤色 (IP-Adapter)': 'Match composite style & skin tone (IP-Adapter)',
+  '保持与原立绘一致的厚涂光影与色温': 'Matches original shading and color temperature',
+  '锁定线条结构 (ControlNet)': 'Lock line structure (ControlNet)',
+  '微调换装/保持原轮廓开启；彻底删改物件时关闭': 'Keep on for minor edits; turn off for major removals',
+  'Fooocus 专用局部重绘补丁（推荐）': 'Fooocus Inpaint patch (recommended)',
+  '将大模型升级为专用 Inpaint 管线，更好读取周边光影与衔接': 'Upgrades checkpoint to an inpaint pipeline for smoother seams',
+  '自动对齐周边肤色与亮度 (Color Match)': 'Auto match border skin tone & brightness',
+  '重绘后按边缘真实像素校准色温与明暗，防止白一块/色差': 'Calibrates color temperature & brightness along real edges',
+  '跨动作 / 同类部位参考图（可选 · 不写入游戏）': 'Cross-action / similar-part reference (optional · local)',
+  '上传本地图': 'Upload Local',
+  '清除': 'Clear',
+  '不使用跨动作参考图（默认）': 'No cross-action reference (default)',
+  '对齐迁移为微调底图': 'Align as Refine Base',
+  '可选取同角色其他动作已完成图（如 idle 的 chest_l），让当前动作（如 wet/touch）生成尽可能接近的效果': 'Pick a finished part from another pose (e.g. idle chest_l) to match it in wet/touch',
+  'IP-Adapter 参考源：': 'IP-Adapter source:',
+  '当前部件原图（默认）': 'Current part original (default)',
+  '高级设置（点击展开，默认收起）': 'Advanced Settings (click to expand)',
+  '负向提示词 (Negative Prompt，支持中英文自动翻译)': 'Negative Prompt (CN/EN auto-translate)',
+  '随机种子 Seed (-1 = 每次随机)': 'Seed (-1 = random)',
+  '采样步数 Steps': 'Steps',
+  '提示词相关性 CFG': 'CFG Scale',
+  '采样器 Sampler': 'Sampler',
+  '调度器 Scheduler': 'Scheduler',
+  '掩码内缩像素 Erode (防溢边)': 'Mask Erode px',
+  '掩码羽化像素 Feather': 'Mask Feather px',
+  'ControlNet 模型': 'ControlNet Model',
+  'ControlNet 强度 / 结束时机': 'ControlNet Strength / End',
+  'IP-Adapter 模型 / CLIP-Vision': 'IP-Adapter Model / CLIP-Vision',
+  'CLIP-Vision / IP-Adapter 权重': 'CLIP-Vision / IP-Adapter Weight',
+  '可选 LoRA': 'Optional LoRA',
+  '不使用 LoRA': 'No LoRA',
+  'LoRA 权重': 'LoRA Strength',
+  '生成候选图': 'Generate',
+  '停止生成': 'Stop',
+  '2. 合成图点选与实时挑图应用（0.35秒热更新）': '2. Composite Picking & Live Preview (0.35s hot reload)',
+  '完整合成参考图（可点图直接选部件）': 'Full Composite Preview (click parts to select)',
+  '动作': 'Anim',
+  '在合成图画参考线': 'Sketch on Composite',
+  '原图 1:1': '1:1',
+  '适应': 'Fit',
+  '展开高度': 'Taller',
+  '聚光灯高亮': 'Spotlight',
+  '叠加当前 MOD 预览': 'Overlay Active MODs',
+  '线条笔': 'Line',
+  '涂色笔': 'Paint',
+  '吸管': 'Eyedropper',
+  '橡皮': 'Eraser',
+  '撤销': 'Undo',
+  '清空': 'Clear',
+  '粗细': 'Size',
+  '草图线条（推荐）': 'Scribble (rec.)',
+  '精准线稿（严格）': 'Lineart (strict)',
+  '强度': 'Strength',
+  '提示：左键在右侧合成图绘制/吸色；按住': 'Tip: Left-click to draw/pick on composite; hold',
+  '右键': 'Right',
+  '中键': 'Middle',
+  '或': 'or',
+  '空格+左键': 'Space+Left',
+  '拖拽平移，滚轮放大细节；画完直接点中栏「生成候选图」。': 'to pan, scroll to zoom; click Generate when done.',
+  '选定图集后自动渲染完整合成图': 'Composite preview renders automatically after selecting an outfit',
+  '暂存预览 (0)': 'Staged Previews (0)',
+  '全部应用到游戏': 'Apply All to Game',
+  '清空预览': 'Clear Previews',
+  '左键单选，按住 Ctrl+左键 多选或取消选中（左右两侧均可）；拖拽平移，滚轮缩放，点空白或 Esc 取消。': 'Click to select, Ctrl+Click to multi-select/deselect; drag to pan, scroll to zoom, click blank or Esc to clear.',
+  '生成期间每做好 1 张即显示；点击「保留候选」可将满意的图固定在列表前排（再点生成不清除）。': 'Each image appears as it finishes. Click "Pin" to keep favorites across regenerations.',
+  '★ 已保留 0 张': '★ Pinned: 0',
+  '清空保留': 'Unpin All',
+  '部件修改历史': 'Part History',
+  '仅保留各部件每次选中并应用的修改图': 'Stores only applied modifications per part',
+  '关闭': 'Close',
+  '全部部件': 'All Parts',
+  '仅当前选中': 'Selected Only',
+  '清空记录': 'Clear History',
+};
+
+const STUDIO_ATTR_EN = {
+  '立即通知 ComfyUI 卸载大模型并释放显存与内存': 'Tell ComfyUI to unload models and free VRAM/RAM',
+  '工作台状态提示': 'Studio status message',
+  '一键删除当前服装/图集下全部 mods 修改，恢复官方原图': 'Remove all mods for the current outfit/atlas and restore official art',
+  '打开右侧抽屉，查看每个部件历次选中应用的修改图': 'Open history drawer for applied part edits',
+  '快速筛选角色 / 服装（例如：尤里）': 'Filter character / outfit (e.g. Justia)',
+  '一键还原当前选中服装/图集的全部修改': 'Revert all edits for the selected outfit/atlas',
+  '一键还原当前角色所有服装图集的全部修改': 'Revert all edits across all outfits of this character',
+  '在当前选区图上画参考线或粗涂底色，防止 AI 跑偏': 'Draw guide lines or base colors on the selected region',
+  '隐藏当前部件或将已修改部件恢复为官方原图': 'Hide this part or restore a modified part to original',
+  '取消当前选中（快捷键 Esc）': 'Clear selection (Esc)',
+  '允许往可修改图层原本透明但属于 Spine 网格内部的空隙填充像素': 'Allow filling transparent gaps inside editable Spine meshes',
+  '阶段1：用中文自然语言指令拆衣或大改结构（擅长彻底去掉衣物）': 'Stage 1: Natural-language editing / clothing removal',
+  '阶段2：用 WAI/NoobAI 精修二次元画风与衔接，或直接跳过第1步常规重绘': 'Stage 2: WAI/NoobAI anime refinement & seam blending',
+  '勾选后仅在点击「联网翻译」或「生成候选图」时调用 Google 翻译补译词库外中文；日常输入仅本地离线词库预览': 'Uses Google Translate only on Preview/Generate for words outside the local dictionary',
+  '只写想画出的内容（勿写想删的衣物），例如：无遮挡，光滑自然肤色，柔和阴影，汗珠，柔和动漫光影': 'Describe only what to draw (not what to remove), e.g. smooth skin, soft lighting, sweat drops',
+  '填想删掉的旧物件（支持中文，如：内裤, 肩带, 衣物），避免写在正向框': 'Items to remove (CN/EN, e.g. strap, ribbon, cloth)',
+  '自定义单次生成张数（1 ~ 16 张）': 'Batch size per run (1-16)',
+  '从电脑选择一张已改好的同类部位图作为跨动作参考': 'Upload a local finished image as cross-action reference',
+  '清除当前跨动作参考图': 'Clear cross-action reference',
+  '仅单部件可用：将单部件参考图按当前部位 Alpha 轮廓对齐写入本地精修底图（绝不写入游戏）': 'Single part only: align reference to current Alpha silhouette as local refine base (does not write to game)',
+  '直接在右侧完整合成参考图上画线条、涂色覆盖、吸取肤色': 'Draw guide lines, paint base color, or eyedropper skin directly on composite',
+  '缩小合成图': 'Zoom out',
+  '点击恢复 1:1 原图尺寸': 'Click to reset to 1:1 original size',
+  '放大合成图': 'Zoom in',
+  '恢复原图 1:1 像素尺寸': 'Reset to 1:1 pixel size',
+  '缩放以完整适应右侧窗口': 'Fit composite to viewport',
+  '增高/恢复合成图预览框': 'Toggle taller composite viewport',
+  '直接在右侧合成图勾画目标轮廓线条（支持跨边界对齐左右衔接线）': 'Draw target contour lines across seam boundaries',
+  '用颜色覆盖旧衣物或补过渡色': 'Paint over old clothing or transition tones',
+  '直接在合成图周边皮肤/边缘吸取真实颜色并切到涂色笔': 'Pick skin/edge color from composite and switch to paint',
+  '涂色笔颜色（吸管取色后自动更新）': 'Paint brush color (updated by eyedropper)',
+  '擦除自己画的线条和涂色，恢复原图': 'Erase drawn strokes',
+  '撤销上一笔 (Ctrl+Z)': 'Undo last stroke (Ctrl+Z)',
+  '清空所有参考线条和涂色': 'Clear all guide strokes',
+  '草图线条适合随手勾勒定位；精准线稿适合工整描线': 'Scribble for rough placement; Lineart for clean linework',
+  '取消当前部件全部保留标记（不删除文件，将在下次重新生成时清理）': 'Unpin all candidates for this part (files cleaned on next generate)',
+  '部件修改历史抽屉': 'Part history drawer',
+};
+
+const _studioOrigText = new WeakMap();
+const _studioOrigAttr = new WeakMap();
+const _STUDIO_CJK = /[\u4e00-\u9fff]/;
+const _STUDIO_SKIP_IDS = new Set([
+  'headerStatusPill', 'comfyPill', 'modStatePill', 'curRegionTitle', 'curRegionMeta',
+  'atlasHintMeta', 'stageBaseLabel', 'refineBannerText', 'translatedPreview',
+  'qwenStatusLbl', 'fooocusSubLbl', 'crossRefHint', 'compHint', 'stagedPreviewTitle',
+  'compSelectStatus', 'pinnedCandCount', 'partHistorySubHead', 'genTimer',
+  'historyToggleBtn', 'expandStageBtn', 'sketchToggleBtn', 'compSketchToggleBtn',
+  'toggleHideRestoreBtn', 'compTallBtn', 'generateBtn', 'stopGenBtn', 'stopGenTopBtn',
+  'promptHeaderLbl', 'charSel', 'atlasSel', 'qwenModelSel', 'ckptSel', 'cnModelSel',
+  'ipModelSel', 'cvModelSel', 'loraSel', 'crossRefSel', 'ipRefSel', 'compAnimSel',
+  'boxLayerList', 'candGrid', 'partHistoryList', 'sketchHint', 'stageBaseActions',
+  'stagedPreviewChips', 'langToggleBtn', 'emptyStageHint', 'revertCharBtn', 'undoBtn',
+]);
+
+function applyStudioStaticI18n() {
+  const en = isEn();
+  document.documentElement.lang = en ? 'en' : 'zh-CN';
+  document.title = T('BD2 Mod Studio - 本地提示词改图工作台', 'BD2 Mod Studio - Local Prompt Workbench');
+  const walker = document.createTreeWalker(document.body, 4 /* NodeFilter.SHOW_TEXT */);
+  let node;
+  while ((node = walker.nextNode())) {
+    let p = node.parentElement;
+    let skip = false;
+    while (p) {
+      if (p.tagName === 'SCRIPT' || p.tagName === 'STYLE') { skip = true; break; }
+      if (p.id && _STUDIO_SKIP_IDS.has(p.id)) { skip = true; break; }
+      p = p.parentElement;
+    }
+    if (skip) continue;
+    if (!_studioOrigText.has(node)) {
+      const raw = node.nodeValue;
+      const trimmed = raw.trim();
+      if (trimmed && _STUDIO_CJK.test(trimmed)) {
+        const idx = raw.indexOf(trimmed);
+        _studioOrigText.set(node, { raw, trimmed, lead: raw.slice(0, idx), tail: raw.slice(idx + trimmed.length) });
+      } else {
+        continue;
+      }
+    }
+    const rec = _studioOrigText.get(node);
+    node.nodeValue = (en && STUDIO_TEXT_EN[rec.trimmed]) ? (rec.lead + STUDIO_TEXT_EN[rec.trimmed] + rec.tail) : rec.raw;
+  }
+  document.body.querySelectorAll('[placeholder],[title],[aria-label]').forEach(el => {
+    if (el.id === 'langToggleBtn' || el.id === 'headerStatusPill' || el.id === 'qwenStatusLbl'
+        || el.id === 'historyToggleBtn' || el.id === 'undoBtn' || el.id === 'revertCharBtn'
+        || el.id === 'toggleHideRestoreBtn' || el.id === 'transferRefBaseBtn') return;
+    let rec = _studioOrigAttr.get(el);
+    if (!rec) {
+      rec = {};
+      let any = false;
+      for (const attr of ['placeholder', 'title', 'aria-label']) {
+        const v = el.getAttribute(attr);
+        if (v && _STUDIO_CJK.test(v)) { rec[attr] = v; any = true; }
+      }
+      if (!any) return;
+      _studioOrigAttr.set(el, rec);
+    }
+    for (const attr of Object.keys(rec)) {
+      const orig = rec[attr];
+      el.setAttribute(attr, en ? (STUDIO_ATTR_EN[orig] || orig) : orig);
+    }
+  });
+  const btn = document.getElementById('langToggleBtn');
+  if (btn) {
+    btn.textContent = en ? '中文' : 'EN';
+    btn.title = en ? '切换界面为简体中文' : 'Switch UI to English';
+  }
+}
+
+function syncStudioDynamicChrome() {
+  if (state.lastStatusData) renderStatusFromData(state.lastStatusData);
+  else {
+    const cPill = document.getElementById('comfyPill');
+    if (cPill) cPill.textContent = T('ComfyUI 检测中...', 'Checking ComfyUI...');
+    const qLbl = document.getElementById('qwenStatusLbl');
+    if (qLbl) qLbl.textContent = T('正在检测 Qwen-Image-2.1 模型...', 'Checking Qwen-Image-2.1 models...');
+  }
+  setGenEngine(state.genEngine || 'sdxl', { silent: true, skipProjectSave: true });
+  if (state.catalog && state.catalog.length) renderCharacterSelect();
+  if (state.selectedChar) renderAtlasSelect(state.selectedChar);
+  const hintEl = document.getElementById('atlasHintMeta');
+  if (hintEl) {
+    if (state.selectedAtlas && state.regions) {
+      const modCnt = state.regions.filter(r => r.is_modified).length;
+      hintEl.textContent = modCnt > 0
+        ? T(`共 ${state.regions.length} 部件（${modCnt} 处已改）· 点右侧合成图选区`, `${state.regions.length} parts (${modCnt} modified) · Click composite to select`)
+        : T(`共 ${state.regions.length} 部件 · 点击右侧合成图直接选区`, `${state.regions.length} parts · Click composite to select`);
+    } else {
+      hintEl.textContent = T('点击右侧合成图可直接选择部件', 'Click a part on the right composite image');
+    }
+  }
+  const emptyHint = document.getElementById('emptyStageHint');
+  if (emptyHint) emptyHint.textContent = T('请在右侧完整合成图中点击部件（Ctrl+左键多选，Alt+左键设为仅参考）', 'Click a part on the composite preview (Ctrl+Click multi-select, Alt+Click ref-only)');
+  const expBtn = document.getElementById('expandStageBtn');
+  if (expBtn) expBtn.textContent = document.getElementById('stageWrap').classList.contains('expanded') ? T('收起画布', 'Collapse') : T('放大画布', 'Expand');
+  const tallBtn = document.getElementById('compTallBtn');
+  if (tallBtn) tallBtn.textContent = document.getElementById('compStage').classList.contains('tall') ? T('收起高度', 'Shorter') : T('展开高度', 'Taller');
+  const compHint = document.getElementById('compHint');
+  if (compHint && state.atlasLayout) {
+    compHint.textContent = state.atlasLayout.has_preview
+      ? `${state.atlasLayout.anim || 'default'} · ${state.atlasLayout.preview_width}×${state.atlasLayout.preview_height} (${Object.keys(state.atlasLayout.visible_regions || {}).length} ${T('可见部件', 'visible parts')})`
+      : T('无可用骨骼预览', 'No skeleton preview');
+  }
+  if (state.boxPrepared) {
+    const editList = state.boxPrepared.editable_regions || state.selectedRegions;
+    const refList = state.boxPrepared.reference_regions || [];
+    const editCnt = editList.length, refCnt = refList.length;
+    document.getElementById('curRegionTitle').textContent = refCnt > 0
+      ? (editCnt === 1
+        ? T(`定向重绘：仅改 ${editList[0]}（参考 ${refList.join('+')}）`, `Targeted Edit: ${editList[0]} only (ref: ${refList.join('+')})`)
+        : T(`定向重绘 (改 ${editCnt} 个 / 仅参考 ${refCnt} 个)`, `Targeted Edit (${editCnt} edit / ${refCnt} ref)`))
+      : T(`联合重绘 (${state.selectedRegions.length} 个部件)`, `Multi-Part Edit (${state.selectedRegions.length} parts)`);
+    const stagedNote = Number(state.boxPrepared.staged_count || 0) > 0 ? T(` · 含 ${state.boxPrepared.staged_count} 处本地暂存参考`, ` · ${state.boxPrepared.staged_count} staged ref`) : '';
+    document.getElementById('curRegionMeta').textContent = `${state.boxPrepared.canvas_size}×${state.boxPrepared.canvas_size} (${(state.boxPrepared.page_names || []).join(', ')})${stagedNote}`;
+    renderBoxLayerList(state.boxPrepared.layers || []);
+  } else if (state.prepared) {
+    document.getElementById('curRegionTitle').textContent = T(`正在编辑：${state.prepared.region_name}`, `Editing: ${state.prepared.region_name}`);
+    document.getElementById('curRegionMeta').textContent = `${state.prepared.w}×${state.prepared.h} (rotate=${state.prepared.rotate}°, ${state.prepared.page_name})`;
+  } else {
+    document.getElementById('curRegionTitle').textContent = T('1. 选角色与配置', '1. Character & Config');
+    document.getElementById('curRegionMeta').textContent = T('请在右侧合成图点选部件', 'Click a part on the composite image');
+  }
+  const undoBtn = document.getElementById('undoBtn');
+  if (undoBtn && state.atlasUndoInfo) {
+    const cur = state.atlasUndoInfo.current_batch;
+    if (state.atlasUndoInfo.can_undo && cur) undoBtn.title = T(`撤销上一步 #${cur.seq}：${cur.summary}`, `Undo #${cur.seq}: ${cur.summary}`);
+    else if (!state.prepared && !state.boxPrepared) undoBtn.title = T('当前图集没有可撤销的历史记录', 'No undo history for this atlas');
+  }
+  const histBtn = document.getElementById('historyToggleBtn');
+  if (histBtn) {
+    const total = Number((state.partHistory && state.partHistory.total_count) || 0);
+    const pCnt = Number((state.partHistory && state.partHistory.parts_count) || 0);
+    histBtn.textContent = T(`部件修改历史 (${total})`, `Part History (${total})`);
+    histBtn.title = total > 0
+      ? T(`共记录 ${pCnt} 个部件的 ${total} 张已选修改图（点击展开右侧抽屉）`, `${total} applied edit(s) across ${pCnt} part(s) (click to open drawer)`)
+      : T('当前图集暂无已选修改图记录（隐藏/还原/未应用候选均不计入）', 'No applied edits yet (hidden/reverted/unapplied excluded)');
+  }
+  if (!state.lastToastMsg) {
+    const stEl = document.getElementById('headerStatusPill');
+    if (stEl) { stEl.textContent = T('就绪', 'Ready'); stEl.title = T('工作台状态提示', 'Studio status message'); }
+  }
+  const activeModInfo = state.boxPrepared || state.prepared;
+  if (activeModInfo) updateModButtons(activeModInfo);
+  updateAtlasRevertButtons();
+  updateRegionHideRestoreBtn();
+  renderStageBaseBar();
+  updateRefineBanner();
+  refreshIpRefOptions();
+  updateSketchUiControls();
+  renderStagedPreviewBar();
+  renderCrossRefSelector();
+  updateCompositeHighlight();
+  renderCandidates();
+  renderPartHistoryDrawer();
+  if (state.isGenerating) updatePendingCardTimer();
+  const stopBtn = document.getElementById('stopGenBtn');
+  const stopTop = document.getElementById('stopGenTopBtn');
+  if (stopBtn) stopBtn.textContent = state.isCancelling ? T('正在停止...', 'Stopping...') : T('停止生成', 'Stop');
+  if (stopTop) stopTop.textContent = state.isCancelling ? T('正在停止...', 'Stopping...') : T('停止生成', 'Stop');
+}
+
+function toggleStudioLang() {
+  STUDIO_LANG = isEn() ? 'zh' : 'en';
+  try { localStorage.setItem(STUDIO_LANG_KEY, STUDIO_LANG); } catch (_) {}
+  applyStudioStaticI18n();
+  syncStudioDynamicChrome();
+}
+
 const state = {
   catalog: [],
   selectedChar: null,
@@ -1002,6 +1361,8 @@ const state = {
   projectDirty: false,
   projectAtlases: {},
   projectSaveTimer: null,
+  lastStatusData: null,
+  lastToastMsg: '',
 };
 
 function normAtlasKey(p) {
@@ -1248,37 +1609,39 @@ function renderStageBaseBar() {
 
   if (state.refineBase && state.refineBase.path) {
     bar.className = 'stage-base-bar refine';
-    lbl.textContent = `当前编辑底图：精修底图 (seed=${state.refineBase.seed ?? '-'})`;
-    addBtn('恢复默认底图', () => clearRefineBase(), '放弃精修接力底图，恢复为当前部件默认底图');
+    lbl.textContent = T(`当前编辑底图：精修底图 (seed=${state.refineBase.seed ?? '-'})`, `Base image: Refine base (seed=${state.refineBase.seed ?? '-'})`);
+    addBtn(T('恢复默认底图', 'Reset Base'), () => clearRefineBase(), T('放弃精修接力底图，恢复为当前部件默认底图', 'Discard refine base and restore default base image'));
   } else if (state.boxPrepared) {
     const useMods = document.getElementById('compUseModsChk') && document.getElementById('compUseModsChk').checked;
     bar.className = 'stage-base-bar' + (useMods && state.boxPrepared.has_active_mod ? ' mod' : '');
-    lbl.textContent = useMods ? '当前编辑底图：多选合成区（含当前 MOD）' : '当前编辑底图：多选合成区（官方原图）';
+    lbl.textContent = useMods
+      ? T('当前编辑底图：多选合成区（含当前 MOD）', 'Base image: Multi-part composite (with active MODs)')
+      : T('当前编辑底图：多选合成区（官方原图）', 'Base image: Multi-part composite (official original)');
   } else if (state.prepared) {
     const info = getActiveSingleBaseInfo();
     if (info && info.isMod) {
       bar.className = 'stage-base-bar mod';
-      lbl.textContent = '当前编辑底图：已生效 MOD 图（未点应用前仅在本地修改）';
-      addBtn('切回官方原图重画', () => togglePreferOrigBase(true), '忽略现存 MOD，从官方原图重新绘制该部件');
+      lbl.textContent = T('当前编辑底图：已生效 MOD 图（未点应用前仅在本地修改）', 'Base image: Active MOD (edits stay local until applied)');
+      addBtn(T('切回官方原图重画', 'Use Original'), () => togglePreferOrigBase(true), T('忽略现存 MOD，从官方原图重新绘制该部件', 'Ignore existing MOD and redraw from official original'));
     } else if (state.prepared.mod_image_path && state.preferOrigBase) {
       bar.className = 'stage-base-bar orig-override';
-      lbl.textContent = '当前编辑底图：官方原图（忽略现有 MOD）';
-      addBtn('切回已生效 MOD 图', () => togglePreferOrigBase(false), '基于游戏 mods/ 中已生效的改图继续修改');
+      lbl.textContent = T('当前编辑底图：官方原图（忽略现有 MOD）', 'Base image: Official original (ignoring MOD)');
+      addBtn(T('切回已生效 MOD 图', 'Use Active MOD'), () => togglePreferOrigBase(false), T('基于游戏 mods/ 中已生效的改图继续修改', 'Continue editing from active MOD image in mods/'));
     } else if (state.prepared.region_mod_state === 'hidden') {
       bar.className = 'stage-base-bar orig-override';
-      lbl.textContent = '当前编辑底图：官方原图（该部件当前在 MOD 中已隐藏）';
+      lbl.textContent = T('当前编辑底图：官方原图（该部件当前在 MOD 中已隐藏）', 'Base image: Official original (part currently hidden in MOD)');
     } else {
       bar.className = 'stage-base-bar';
-      lbl.textContent = '当前编辑底图：官方原图';
+      lbl.textContent = T('当前编辑底图：官方原图', 'Base image: Official original');
     }
   }
 
   const stagedHit = findStagedPreviewForCurrentSlot();
   if (stagedHit && (!state.refineBase || state.refineBase.path !== stagedHit.edited_path)) {
     addBtn(
-      `载入暂存预览 (s${stagedHit.seed ?? '-'}) 为底图`,
+      T(`载入暂存预览 (s${stagedHit.seed ?? '-'}) 为底图`, `Load Staged (s${stagedHit.seed ?? '-'}) as Base`),
       () => loadStagedPreviewAsBase(),
-      '将「加入预览」的这张本地图载入左侧编辑画布作为底图继续修改（不写游戏）',
+      T('将「加入预览」的这张本地图载入左侧编辑画布作为底图继续修改（不写游戏）', 'Load staged preview image onto the left canvas as refine base (local only)'),
       'seg'
     );
   }
@@ -1296,7 +1659,9 @@ function togglePreferOrigBase(preferOrig) {
   }
   renderStageBaseBar();
   scheduleSaveProjectState();
-  toast(state.preferOrigBase ? '已切回官方原图作为本次重绘底图' : '已切回当前已生效 MOD 图作为本次重绘底图');
+  toast(state.preferOrigBase
+    ? T('已切回官方原图作为本次重绘底图', 'Switched base image to official original')
+    : T('已切回当前已生效 MOD 图作为本次重绘底图', 'Switched base image to active MOD'));
 }
 
 function loadStagedPreviewAsBase() {
@@ -1365,7 +1730,9 @@ function onCompUseModsChanged() {
 function toast(msg, isError=false) {
   const el = document.getElementById('headerStatusPill');
   if (!el) return;
-  const text = String(msg || '').trim() || '就绪';
+  const raw = String(msg || '').trim();
+  state.lastToastMsg = raw;
+  const text = raw || T('就绪', 'Ready');
   el.textContent = text;
   el.title = text;
   el.className = 'pill status-pill ' + (isError ? 'error' : 'info');
@@ -1399,8 +1766,8 @@ function formatModelOptionLabel(name, kind='') {
   const base = raw.split(/[\\/]/).pop();
   const stem = base.replace(/\.(safetensors|ckpt|pt|bin|gguf)$/i, '');
   if (kind === 'qwen') {
-    if (/step90000|omni/i.test(raw)) return 'Qwen 2.1 Omni · 主力拆衣';
-    if (/noctqa|noct/i.test(raw)) return 'Noct-Q Anime V1 · 二次元';
+    if (/step90000|omni/i.test(raw)) return T('Qwen 2.1 Omni · 主力拆衣', 'Qwen 2.1 Omni · Main Edit');
+    if (/noctqa|noct/i.test(raw)) return T('Noct-Q Anime V1 · 二次元', 'Noct-Q Anime V1 · Anime');
     return stem.length > 30 ? stem.slice(0, 29) + '…' : stem;
   }
   if (kind === 'ckpt') {
@@ -1414,8 +1781,8 @@ function formatModelOptionLabel(name, kind='') {
   }
   if (kind === 'cn') {
     if (/union.*promax/i.test(stem)) return 'CN Union ProMax';
-    if (/scribble/i.test(stem)) return 'CN Scribble (涂鸦)';
-    if (/lineart/i.test(stem)) return 'CN Lineart (线稿)';
+    if (/scribble/i.test(stem)) return T('CN Scribble (涂鸦)', 'CN Scribble');
+    if (/lineart/i.test(stem)) return T('CN Lineart (线稿)', 'CN Lineart');
     return stem.length > 26 ? stem.slice(0, 25) + '…' : stem;
   }
   if (kind === 'ip') {
@@ -1461,113 +1828,122 @@ function fillSelect(sel, items, emptyLabel=null, kind='') {
   syncSelectTooltip(sel);
 }
 
+function renderStatusFromData(st) {
+  if (!st) return;
+  const pill = document.getElementById('comfyPill');
+  const startBtn = document.getElementById('startComfyBtn');
+  const freeBtn = document.getElementById('freeVramBtn');
+  if (st.comfyui && st.comfyui.online) {
+    pill.className = 'pill ok';
+    const totG = ((st.comfyui.vram_total_mb || 24436) / 1024).toFixed(1);
+    if (st.comfyui.vram_free_mb !== undefined) {
+      const freeG = (st.comfyui.vram_free_mb / 1024).toFixed(1);
+      pill.textContent = T(`ComfyUI 在线 (空闲 ${freeG}G / ${totG}G)`, `ComfyUI Online (${freeG}G / ${totG}G free)`);
+    } else {
+      pill.textContent = T(`ComfyUI 在线 (${st.comfyui.vram_total_mb || 24436}MB)`, `ComfyUI Online (${st.comfyui.vram_total_mb || 24436}MB)`);
+    }
+    startBtn.style.display = 'none';
+    if (freeBtn) freeBtn.style.display = 'inline-block';
+  } else {
+    pill.className = 'pill warn';
+    pill.textContent = T('ComfyUI 未启动', 'ComfyUI Offline');
+    startBtn.style.display = 'inline-block';
+    if (freeBtn) freeBtn.style.display = 'none';
+  }
+  const ckptList = st.models.checkpoints || [];
+  const ckptSel = document.getElementById('ckptSel');
+  fillSelect(ckptSel, ckptList, null, 'ckpt');
+  if (!state.ckptDefaultApplied && ckptList.length) {
+    state.ckptDefaultApplied = true;
+    const preferredCkpt = ckptList.find(n => /wai/i.test(n));
+    if (preferredCkpt) ckptSel.value = preferredCkpt;
+    syncSelectTooltip(ckptSel);
+  }
+
+  state.qwenInfo = st.qwen21 || null;
+  const qModels = (state.qwenInfo && state.qwenInfo.models) || [];
+  const qSel = document.getElementById('qwenModelSel');
+  if (qSel) {
+    const prevQ = qSel.value;
+    qSel.innerHTML = '';
+    if (!qModels.length) {
+      const o = document.createElement('option');
+      o.value = ''; o.textContent = T('未检测到 Qwen 2.1 模型', 'No Qwen 2.1 model found'); o.title = T('未检测到 Qwen-Image-2.1 模型', 'No Qwen-Image-2.1 model detected');
+      qSel.appendChild(o);
+    } else {
+      for (const nm of qModels) {
+        const o = document.createElement('option');
+        o.value = nm;
+        o.textContent = formatModelOptionLabel(nm, 'qwen');
+        o.title = nm;
+        qSel.appendChild(o);
+      }
+      if (prevQ && qModels.includes(prevQ)) qSel.value = prevQ;
+      else if (state.qwenInfo.default_model) qSel.value = state.qwenInfo.default_model;
+    }
+    if (!qSel.dataset.tipBound) {
+      qSel.dataset.tipBound = '1';
+      qSel.addEventListener('change', () => syncSelectTooltip(qSel));
+    }
+    syncSelectTooltip(qSel);
+    if (!state.qwenDefaultApplied && qModels.length) {
+      state.qwenDefaultApplied = true;
+      onQwenModelChange(true);
+    }
+  }
+  const qLbl = document.getElementById('qwenStatusLbl');
+  if (qLbl) {
+    if (state.qwenInfo && state.qwenInfo.ready) {
+      qLbl.className = 'qwen-status';
+      const turboTxt = state.qwenInfo.turbo_lora ? T('（含 Turbo 8步）', ' (incl. Turbo 8-step)') : '';
+      qLbl.textContent = T(`Qwen 2.1 已就绪${turboTxt}`, `Qwen 2.1 Ready${turboTxt}`);
+      qLbl.title = `CLIP: ${state.qwenInfo.clip} | VAE: ${state.qwenInfo.vae}${state.qwenInfo.turbo_lora ? ' | LoRA: ' + state.qwenInfo.turbo_lora : ''}`;
+    } else {
+      qLbl.className = 'qwen-status warn';
+      const missing = [];
+      if (!qModels.length) missing.push('diffusion_models');
+      if (!state.qwenInfo || !state.qwenInfo.clip) missing.push(T('Qwen3-VL 编码器', 'Qwen3-VL encoder'));
+      if (!state.qwenInfo || !state.qwenInfo.vae) missing.push('Qwen VAE');
+      qLbl.textContent = T(
+        `尚未就绪（缺少：${missing.join('、') || '模型文件'}）`,
+        `Not ready (missing: ${missing.join(', ') || 'model files'})`
+      );
+      qLbl.title = qLbl.textContent;
+    }
+  }
+  const cnList = st.models.controlnet || [];
+  const cnSel = document.getElementById('cnModelSel');
+  fillSelect(cnSel, cnList, null, 'cn');
+  if (!state.cnDefaultApplied && cnList.length) {
+    state.cnDefaultApplied = true;
+    const preferredCn = cnList.find(n => /union/i.test(n)) || cnList.find(n => /scribble|lineart/i.test(n));
+    if (preferredCn) cnSel.value = preferredCn;
+    syncSelectTooltip(cnSel);
+  }
+  fillSelect(document.getElementById('ipModelSel'), st.models.ipadapter || [], null, 'ip');
+  fillSelect(document.getElementById('cvModelSel'), st.models.clip_vision || [], null, 'cv');
+  fillSelect(document.getElementById('loraSel'), st.models.loras || [], T('不使用 LoRA', 'No LoRA'), 'lora');
+  if (!state.ipDefaultApplied && (st.models.ipadapter || []).length && (st.models.clip_vision || []).length) {
+    state.ipDefaultApplied = true;
+    const chk = document.getElementById('useIpAdapterChk');
+    chk.checked = true;
+    if (state.genEngine !== 'qwen21') {
+      document.getElementById('ipRefRow').style.display = 'flex';
+    }
+  }
+  const fLbl = document.getElementById('fooocusSubLbl');
+  if (fLbl && st.fooocus_inpaint) {
+    fLbl.textContent = st.fooocus_inpaint.ready
+      ? T(`已就绪 (${st.fooocus_inpaint.patch})：显著改善融合自然度与环境光影一致性`, `Ready (${st.fooocus_inpaint.patch}): improves blending & lighting consistency`)
+      : T('补丁尚未就绪（当前自动回退至标准重绘模式）', 'Patch not found (falling back to standard inpaint)');
+  }
+}
+
 async function refreshStatus() {
   try {
     const st = await apiGet('/api/status');
-    const pill = document.getElementById('comfyPill');
-    const startBtn = document.getElementById('startComfyBtn');
-    const freeBtn = document.getElementById('freeVramBtn');
-    if (st.comfyui && st.comfyui.online) {
-      pill.className = 'pill ok';
-      const totG = ((st.comfyui.vram_total_mb || 24436) / 1024).toFixed(1);
-      if (st.comfyui.vram_free_mb !== undefined) {
-        const freeG = (st.comfyui.vram_free_mb / 1024).toFixed(1);
-        pill.textContent = `ComfyUI 在线 (空闲 ${freeG}G / ${totG}G)`;
-      } else {
-        pill.textContent = `ComfyUI 在线 (${st.comfyui.vram_total_mb || 24436}MB)`;
-      }
-      startBtn.style.display = 'none';
-      if (freeBtn) freeBtn.style.display = 'inline-block';
-    } else {
-      pill.className = 'pill warn';
-      pill.textContent = 'ComfyUI 未启动';
-      startBtn.style.display = 'inline-block';
-      if (freeBtn) freeBtn.style.display = 'none';
-    }
-    const ckptList = st.models.checkpoints || [];
-    const ckptSel = document.getElementById('ckptSel');
-    fillSelect(ckptSel, ckptList, null, 'ckpt');
-    if (!state.ckptDefaultApplied && ckptList.length) {
-      state.ckptDefaultApplied = true;
-      const preferredCkpt = ckptList.find(n => /wai/i.test(n));
-      if (preferredCkpt) ckptSel.value = preferredCkpt;
-      syncSelectTooltip(ckptSel);
-    }
-
-    state.qwenInfo = st.qwen21 || null;
-    const qModels = (state.qwenInfo && state.qwenInfo.models) || [];
-    const qSel = document.getElementById('qwenModelSel');
-    if (qSel) {
-      const prevQ = qSel.value;
-      qSel.innerHTML = '';
-      if (!qModels.length) {
-        const o = document.createElement('option');
-        o.value = ''; o.textContent = '未检测到 Qwen 2.1 模型'; o.title = '未检测到 Qwen-Image-2.1 模型';
-        qSel.appendChild(o);
-      } else {
-        for (const nm of qModels) {
-          const o = document.createElement('option');
-          o.value = nm;
-          o.textContent = formatModelOptionLabel(nm, 'qwen');
-          o.title = nm;
-          qSel.appendChild(o);
-        }
-        if (prevQ && qModels.includes(prevQ)) qSel.value = prevQ;
-        else if (state.qwenInfo.default_model) qSel.value = state.qwenInfo.default_model;
-      }
-      if (!qSel.dataset.tipBound) {
-        qSel.dataset.tipBound = '1';
-        qSel.addEventListener('change', () => syncSelectTooltip(qSel));
-      }
-      syncSelectTooltip(qSel);
-      if (!state.qwenDefaultApplied && qModels.length) {
-        state.qwenDefaultApplied = true;
-        onQwenModelChange(true);
-      }
-    }
-    const qLbl = document.getElementById('qwenStatusLbl');
-    if (qLbl) {
-      if (state.qwenInfo && state.qwenInfo.ready) {
-        qLbl.className = 'qwen-status';
-        const turboTxt = state.qwenInfo.turbo_lora ? '（含 Turbo 8步）' : '';
-        qLbl.textContent = `Qwen 2.1 已就绪${turboTxt}`;
-        qLbl.title = `CLIP: ${state.qwenInfo.clip} | VAE: ${state.qwenInfo.vae}${state.qwenInfo.turbo_lora ? ' | LoRA: ' + state.qwenInfo.turbo_lora : ''}`;
-      } else {
-        qLbl.className = 'qwen-status warn';
-        const missing = [];
-        if (!qModels.length) missing.push('diffusion_models');
-        if (!state.qwenInfo || !state.qwenInfo.clip) missing.push('Qwen3-VL 编码器');
-        if (!state.qwenInfo || !state.qwenInfo.vae) missing.push('Qwen VAE');
-        qLbl.textContent = `尚未就绪（缺少：${missing.join('、') || '模型文件'}）`;
-        qLbl.title = qLbl.textContent;
-      }
-    }
-    const cnList = st.models.controlnet || [];
-    const cnSel = document.getElementById('cnModelSel');
-    fillSelect(cnSel, cnList, null, 'cn');
-    if (!state.cnDefaultApplied && cnList.length) {
-      state.cnDefaultApplied = true;
-      const preferredCn = cnList.find(n => /union/i.test(n)) || cnList.find(n => /scribble|lineart/i.test(n));
-      if (preferredCn) cnSel.value = preferredCn;
-      syncSelectTooltip(cnSel);
-    }
-    fillSelect(document.getElementById('ipModelSel'), st.models.ipadapter || [], null, 'ip');
-    fillSelect(document.getElementById('cvModelSel'), st.models.clip_vision || [], null, 'cv');
-    fillSelect(document.getElementById('loraSel'), st.models.loras || [], '不使用 LoRA', 'lora');
-    if (!state.ipDefaultApplied && (st.models.ipadapter || []).length && (st.models.clip_vision || []).length) {
-      state.ipDefaultApplied = true;
-      const chk = document.getElementById('useIpAdapterChk');
-      chk.checked = true;
-      if (state.genEngine !== 'qwen21') {
-        document.getElementById('ipRefRow').style.display = 'flex';
-      }
-    }
-    const fLbl = document.getElementById('fooocusSubLbl');
-    if (fLbl && st.fooocus_inpaint) {
-      fLbl.textContent = st.fooocus_inpaint.ready
-        ? `已就绪 (${st.fooocus_inpaint.patch})：显著改善融合自然度与环境光影一致性`
-        : '补丁尚未就绪（当前自动回退至标准重绘模式）';
-    }
+    state.lastStatusData = st;
+    renderStatusFromData(st);
   } catch (e) {
     console.error(e);
   }
@@ -1578,10 +1954,10 @@ async function freeComfyMemory() {
   if (btn) btn.disabled = true;
   try {
     await apiPost('/api/comfyui/free', {});
-    toast('已通知 ComfyUI 卸载大模型并释放显存/内存');
+    toast(T('已通知 ComfyUI 卸载大模型并释放显存/内存', 'Asked ComfyUI to unload models and free VRAM/RAM'));
     await refreshStatus();
   } catch (e) {
-    toast('释放显存失败: ' + e.message, true);
+    toast(T('释放显存失败: ', 'Failed to free VRAM: ') + e.message, true);
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -1630,8 +2006,8 @@ function onQwenModelChange(silent=false) {
   if (!state.hydratingProject) scheduleSaveProjectState();
   if (!silent && modelName) {
     toast(isNoct
-      ? '已切换 Noct-Q Anime V1（自动关闭 Turbo 并启用二次元前缀，CFG 3.0）'
-      : '已切换 chatrlabs Omni（默认启用 8 步 Turbo 极速出结构稿）');
+      ? T('已切换 Noct-Q Anime V1（自动关闭 Turbo 并启用二次元前缀，CFG 3.0）', 'Switched to Noct-Q Anime V1 (Turbo off, anime prefix on, CFG 3.0)')
+      : T('已切换 chatrlabs Omni（默认启用 8 步 Turbo 极速出结构稿）', 'Switched to chatrlabs Omni (8-step Turbo enabled by default)'));
   }
 }
 
@@ -1639,9 +2015,13 @@ function updateGenerateBtnLabel() {
   const btn = document.getElementById('generateBtn');
   if (!btn) return;
   if (state.genEngine === 'qwen21') {
-    btn.textContent = state.refineBase ? '阶段1 · 基于此底图继续拆衣/改图' : '阶段1 · 生成拆衣/改图草稿';
+    btn.textContent = state.refineBase
+      ? T('阶段1 · 基于此底图继续拆衣/改图', 'Stage 1 · Continue Editing Base')
+      : T('阶段1 · 生成拆衣/改图草稿', 'Stage 1 · Generate Edit Draft');
   } else {
-    btn.textContent = state.refineBase ? '阶段2 · 使用 SDXL 精修候选图' : '生成候选图';
+    btn.textContent = state.refineBase
+      ? T('阶段2 · 使用 SDXL 精修候选图', 'Stage 2 · Refine with SDXL')
+      : T('生成候选图', 'Generate');
   }
 }
 
@@ -1669,14 +2049,14 @@ function setGenEngine(engine, opts={}) {
   const hdr = document.getElementById('promptHeaderLbl');
   if (hdr) {
     hdr.textContent = isQwen
-      ? '指令提示词（直写中文自然语言，无需英文标签）'
-      : '提示词（中英文皆可，中文自动转英文标签）';
+      ? T('指令提示词（直写中文自然语言，无需英文标签）', 'Instruction Prompt (natural language, no tags needed)')
+      : T('提示词（中英文皆可，中文自动转英文标签）', 'Prompt (CN/EN; Chinese auto-translates to tags)');
   }
   const ta = document.getElementById('promptInput');
   if (ta) {
     ta.placeholder = isQwen
-      ? '用自然语言描述目标效果，例如：去掉蓝色比基尼上衣和肩带，裸露光滑自然胸部与锁骨，保持原本光影与肤色'
-      : '只写想画出的内容（勿写想删的衣物），例如：无遮挡，光滑自然肤色，柔和阴影，汗珠，柔和动漫光影';
+      ? T('用自然语言描述目标效果，例如：去掉蓝色比基尼上衣和肩带，裸露光滑自然胸部与锁骨，保持原本光影与肤色', 'Describe the target edit in plain language, keeping original lighting and skin tone')
+      : T('只写想画出的内容（勿写想删的衣物），例如：无遮挡，光滑自然肤色，柔和阴影，汗珠，柔和动漫光影', 'Describe only what to draw (not what to remove), e.g. smooth skin, soft lighting, sweat drops');
   }
   if (isQwen) syncQwenPresetInputs();
   updateGenerateBtnLabel();
@@ -1685,25 +2065,25 @@ function setGenEngine(engine, opts={}) {
   if (!state.hydratingProject && !(opts && opts.skipProjectSave)) scheduleSaveProjectState();
   if (!opts.silent) {
     toast(isQwen
-      ? '已切换到阶段1（Qwen-Image-2.1 中文自然语言拆衣；生成时会自动释放 SDXL 显存）'
-      : '已切换到阶段2（SDXL / WAI 精修与日常重绘；生成时会自动释放 Qwen 显存）');
+      ? T('已切换到阶段1（Qwen-Image-2.1 中文自然语言拆衣；生成时会自动释放 SDXL 显存）', 'Switched to Stage 1 (Qwen-Image-2.1; auto-frees SDXL VRAM)')
+      : T('已切换到阶段2（SDXL / WAI 精修与日常重绘；生成时会自动释放 Qwen 显存）', 'Switched to Stage 2 (SDXL / WAI; auto-frees Qwen VRAM)'));
   }
 }
 
 async function startComfyUI() {
   try {
     await apiPost('/api/comfyui/start', {});
-    toast('正在启动本地 ComfyUI，约 10~20 秒后自动上线...');
+    toast(T('正在启动本地 ComfyUI，约 10~20 秒后自动上线...', 'Starting local ComfyUI (~10-20s)...'));
     for (let i = 0; i < 30; i++) {
       await new Promise(r => setTimeout(r, 1500));
       await refreshStatus();
       if (document.getElementById('comfyPill').classList.contains('ok')) {
-        toast('ComfyUI 已上线！');
+        toast(T('ComfyUI 已上线！', 'ComfyUI is online!'));
         return;
       }
     }
   } catch (e) {
-    toast('启动 ComfyUI 失败: ' + e.message, true);
+    toast(T('启动 ComfyUI 失败: ', 'Failed to start ComfyUI: ') + e.message, true);
   }
 }
 
@@ -1734,7 +2114,7 @@ function renderCharacterSelect() {
   if (!list.length) {
     const o = document.createElement('option');
     o.value = '';
-    o.textContent = '未匹配到角色';
+    o.textContent = T('未匹配到角色', 'No matching character');
     sel.appendChild(o);
     return;
   }
@@ -1772,7 +2152,7 @@ function renderAtlasSelect(ch) {
   if (!atlases.length) {
     const o = document.createElement('option');
     o.value = '';
-    o.textContent = '该角色暂无可用服装图集';
+    o.textContent = T('该角色暂无可用服装图集', 'No outfits available');
     sel.appendChild(o);
     return;
   }
@@ -1782,7 +2162,7 @@ function renderAtlasSelect(ch) {
     const rCnt = (state.selectedAtlas === a && state.regions && state.regions.length)
       ? state.regions.length
       : (a.region_count || 0);
-    const rHint = rCnt > 0 ? ` (${rCnt}部件)` : '';
+    const rHint = rCnt > 0 ? T(` (${rCnt}部件)`, ` (${rCnt} parts)`) : '';
     o.textContent = `${a.has_active_mod ? '● ' : ''}${formatAtlasLabel(a)}${rHint}`;
     sel.appendChild(o);
   }
@@ -1860,8 +2240,8 @@ function clearPreparedStage(opts={}) {
   origImg.removeAttribute('src');
   resetSketchState(true);
   document.getElementById('sketchToggleBtn').disabled = true;
-  document.getElementById('curRegionTitle').textContent = '1. 选角色与配置';
-  document.getElementById('curRegionMeta').textContent = '请在右侧合成图点选部件';
+  document.getElementById('curRegionTitle').textContent = T('1. 选角色与配置', '1. Character & Config');
+  document.getElementById('curRegionMeta').textContent = T('请在右侧合成图点选部件', 'Click a part on the composite image');
   document.getElementById('generateBtn').disabled = true;
   updateRegionHideRestoreBtn();
   document.getElementById('clearSelectBtn').disabled = true;
@@ -1877,8 +2257,8 @@ function clearPreparedStage(opts={}) {
   if (stEl) {
     stEl.className = state.stagedPreviews.length ? 'comp-status active' : 'comp-status';
     stEl.textContent = state.stagedPreviews.length
-      ? `已暂存叠加预览 ${state.stagedPreviews.length} 个部件，可继续点图选择其他部件或点「全部应用到游戏」。`
-      : '左键单选，Ctrl+左键多选/取消，Alt+左键追加为「仅参考」；拖拽平移，滚轮缩放，点空白或 Esc 取消。';
+      ? T(`已暂存叠加预览 ${state.stagedPreviews.length} 个部件，可继续点图选择其他部件或点「全部应用到游戏」。`, `${state.stagedPreviews.length} staged preview(s). Select more parts or click Apply All to Game.`)
+      : T('左键单选，Ctrl+左键多选/取消，Alt+左键追加为「仅参考」；拖拽平移，滚轮缩放，点空白或 Esc 取消。', 'Click to select, Ctrl+Click multi-select, Alt+Click ref-only; drag to pan, scroll to zoom, Esc to clear.');
   }
   refreshIpRefOptions();
   renderStagedPreviewBar();
@@ -1891,7 +2271,7 @@ function clearPreparedStage(opts={}) {
 function deselectRegion(silent=false) {
   if (!state.prepared && !state.boxPrepared && !state.selectedRegions.length) return;
   clearPreparedStage();
-  if (!silent) toast('已取消选择');
+  if (!silent) toast(T('已取消选择', 'Selection cleared'));
 }
 
 document.addEventListener('keydown', ev => {
@@ -1960,10 +2340,10 @@ async function refreshAtlasUndoState() {
       const cur = data.current_batch;
       if (data.can_undo && cur) {
         undoBtn.disabled = false;
-        undoBtn.title = `撤销上一步 #${cur.seq}：${cur.summary}`;
+        undoBtn.title = T(`撤销上一步 #${cur.seq}：${cur.summary}`, `Undo #${cur.seq}: ${cur.summary}`);
       } else if (!state.prepared && !state.boxPrepared) {
         undoBtn.disabled = true;
-        undoBtn.title = '当前图集没有可撤销的历史记录';
+        undoBtn.title = T('当前图集没有可撤销的历史记录', 'No undo history for this atlas');
       }
     }
   } catch (_) {}
@@ -1973,7 +2353,7 @@ async function refreshPartHistory() {
   const btn = document.getElementById('historyToggleBtn');
   if (!state.selectedAtlas || !state.selectedAtlas.atlas_path) {
     state.partHistory = null;
-    if (btn) btn.textContent = '部件修改历史 (0)';
+    if (btn) btn.textContent = T('部件修改历史 (0)', 'Part History (0)');
     renderPartHistoryDrawer();
     return;
   }
@@ -1986,10 +2366,10 @@ async function refreshPartHistory() {
     const total = Number(data.total_count || 0);
     const pCnt = Number(data.parts_count || 0);
     if (btn) {
-      btn.textContent = `部件修改历史 (${total})`;
+      btn.textContent = T(`部件修改历史 (${total})`, `Part History (${total})`);
       btn.title = total > 0
-        ? `共记录 ${pCnt} 个部件的 ${total} 张已选修改图（点击展开右侧抽屉）`
-        : '当前图集暂无已选修改图记录（隐藏/还原/未应用候选均不计入）';
+        ? T(`共记录 ${pCnt} 个部件的 ${total} 张已选修改图（点击展开右侧抽屉）`, `${total} applied edit(s) across ${pCnt} part(s) (click to open drawer)`)
+        : T('当前图集暂无已选修改图记录（隐藏/还原/未应用候选均不计入）', 'No applied edits yet (hidden/reverted/unapplied excluded)');
     }
     if (state.partHistoryOpen) renderPartHistoryDrawer();
   } catch (_) {}
@@ -2041,14 +2421,14 @@ function renderPartHistoryDrawer() {
   if (clearBtn) clearBtn.disabled = !!state.isGenerating || totalCount === 0;
   if (subEl) {
     subEl.textContent = totalCount > 0
-      ? `共 ${allParts.length} 个部件 · ${totalCount} 张已选中修改图（不保存未选图）`
-      : '仅保留各部件每次选中并应用的修改图';
+      ? T(`共 ${allParts.length} 个部件 · ${totalCount} 张已选中修改图（不保存未选图）`, `${allParts.length} part(s) · ${totalCount} applied edit(s)`)
+      : T('仅保留各部件每次选中并应用的修改图', 'Stores only applied modifications per part');
   }
 
   let visibleParts = [...allParts];
   if (state.partHistoryFilter === 'selected') {
     if (!state.selectedRegions.length) {
-      listEl.innerHTML = '<div style="color:var(--muted); font-size:12px; padding:20px 10px; text-align:center;">当前未在合成图选中部件；可切回「全部部件」或先在合成图点选部件。</div>';
+      listEl.innerHTML = `<div style="color:var(--muted); font-size:12px; padding:20px 10px; text-align:center;">${T('当前未在合成图选中部件；可切回「全部部件」或先在合成图点选部件。', 'No part selected. Switch to All Parts or click a part on the composite image.')}</div>`;
       return;
     }
     visibleParts = visibleParts.filter(_isPartGroupMatchingSelected);
@@ -2061,7 +2441,7 @@ function renderPartHistoryDrawer() {
   });
 
   if (!visibleParts.length) {
-    listEl.innerHTML = '<div style="color:var(--muted); font-size:12px; padding:22px 10px; text-align:center; line-height:1.6;">暂无已选修改图记录。<br/>只有对候选图点击「应用到游戏」后，选中的修改图才会保留在这里（隐藏、还原和未选中的候选均不记录）。</div>';
+    listEl.innerHTML = `<div style="color:var(--muted); font-size:12px; padding:22px 10px; text-align:center; line-height:1.6;">${T('暂无已选修改图记录。<br/>只有对候选图点击「应用到游戏」后，选中的修改图才会保留在这里（隐藏、还原和未选中的候选均不记录）。', 'No applied edit history yet.<br/>Only candidates applied to the game are saved here.')}</div>`;
     return;
   }
 
@@ -2081,12 +2461,12 @@ function renderPartHistoryDrawer() {
     if (isMatched) {
       const sb = document.createElement('span');
       sb.className = 'ph-sel-badge';
-      sb.textContent = '当前选中';
+      sb.textContent = T('当前选中', 'Selected');
       titleWrap.appendChild(sb);
     }
     const cntEl = document.createElement('span');
     cntEl.style.cssText = 'font-size:11px; color:var(--muted); flex-shrink:0;';
-    cntEl.textContent = `${grp.records.length} 张`;
+    cntEl.textContent = T(`${grp.records.length} 张`, `${grp.records.length}`);
     head.appendChild(titleWrap);
     head.appendChild(cntEl);
 
@@ -2099,7 +2479,7 @@ function renderPartHistoryDrawer() {
 
       const thumb = document.createElement('div');
       thumb.className = 'ph-thumb checker';
-      thumb.title = '点击直接在右侧合成图预览该历史修改图';
+      thumb.title = T('点击直接在右侧合成图预览该历史修改图', 'Click to preview on the composite image');
       const img = document.createElement('img');
       img.loading = 'lazy';
       img.src = rec.image_url;
@@ -2114,7 +2494,7 @@ function renderPartHistoryDrawer() {
       if (rec.is_active) {
         const cur = document.createElement('span');
         cur.className = 'ph-cur-tag';
-        cur.textContent = '当前生效';
+        cur.textContent = T('当前生效', 'Active');
         metaRow.appendChild(cur);
       }
       const isQ = rec.engine === 'qwen21';
@@ -2133,7 +2513,7 @@ function renderPartHistoryDrawer() {
       if (rec.reference_regions && rec.reference_regions.length) {
         const rf = document.createElement('span');
         rf.style.cssText = 'font-size:10px; padding:1px 5px; border-radius:4px; background:rgba(245,185,66,0.16); color:#ffd48a; border:1px solid rgba(245,185,66,0.45);';
-        rf.textContent = `参考: ${rec.reference_regions.join('+')}`;
+        rf.textContent = T(`参考: ${rec.reference_regions.join('+')}`, `Ref: ${rec.reference_regions.join('+')}`);
         metaRow.appendChild(rf);
       }
       info.appendChild(metaRow);
@@ -2151,18 +2531,18 @@ function renderPartHistoryDrawer() {
 
       const prevBtn = document.createElement('button');
       prevBtn.type = 'button';
-      prevBtn.textContent = isCandidateStaged(rec.image_path) ? '移出预览' : '加入预览';
+      prevBtn.textContent = isCandidateStaged(rec.image_path) ? T('移出预览', 'Unstage') : T('加入预览', 'Preview');
       prevBtn.onclick = () => previewPartHistoryItem(rec);
 
       const useRefBtn = document.createElement('button');
       useRefBtn.type = 'button';
-      useRefBtn.textContent = '设为参考';
-      useRefBtn.title = '将该历史改图设为「跨动作/同类部位参考图」，辅助生成当前动作相似部件';
+      useRefBtn.textContent = T('设为参考', 'Use Ref');
+      useRefBtn.title = T('将该历史改图设为「跨动作/同类部位参考图」，辅助生成当前动作相似部件', 'Use this edit as cross-action reference for similar parts');
       useRefBtn.onclick = () => {
         setCrossRef({
           path: rec.image_path,
           url: rec.image_url,
-          label: rec.part_key || (rec.regions || []).join('+') || '历史改图',
+          label: rec.part_key || (rec.regions || []).join('+') || T('历史改图', 'History edit'),
           mode: rec.mode || ((rec.regions && rec.regions.length > 1) ? 'composite' : 'single'),
           regions: Array.isArray(rec.regions) ? [...rec.regions] : [],
           source: 'history',
@@ -2173,22 +2553,22 @@ function renderPartHistoryDrawer() {
       appBtn.type = 'button';
       appBtn.className = rec.is_active ? '' : 'ok';
       appBtn.disabled = !!state.isGenerating;
-      appBtn.textContent = rec.is_active ? '重新应用' : '应用此图';
+      appBtn.textContent = rec.is_active ? T('重新应用', 'Re-apply') : T('应用此图', 'Apply');
       appBtn.onclick = () => applyPartHistoryItem(rec);
 
       const refBtn = document.createElement('button');
       refBtn.type = 'button';
       refBtn.className = 'refine-btn';
       refBtn.disabled = !!state.isGenerating;
-      refBtn.textContent = '载入画布精修';
-      refBtn.title = '将该历史修改图载入左侧画布作为底图继续精修或微调（不写游戏）';
+      refBtn.textContent = T('载入画布精修', 'Load to Refine');
+      refBtn.title = T('将该历史修改图载入左侧画布作为底图继续精修或微调（不写游戏）', 'Load onto the left canvas as refine base (local only)');
       refBtn.onclick = () => refinePartHistoryItem(rec);
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'danger';
       delBtn.disabled = !!state.isGenerating;
-      delBtn.textContent = '删除';
+      delBtn.textContent = T('删除', 'Delete');
       delBtn.onclick = () => deletePartHistoryItem(rec);
 
       acts.appendChild(prevBtn);
@@ -2231,7 +2611,7 @@ function previewPartHistoryItem(rec) {
 async function applyPartHistoryItem(rec) {
   if (!state.selectedAtlas || !rec || !rec.image_path) return;
   if (state.isGenerating) {
-    toast('当前正在生成候选图，请先停止或等待完成', true);
+    toast(T('当前正在生成候选图，请先停止或等待完成', 'Generation in progress — stop or wait first'), true);
     return;
   }
   try {
@@ -2276,7 +2656,7 @@ async function applyPartHistoryItem(rec) {
       rerender: !useMods,
     });
     updateModButtons(res);
-    toast(`已应用「${rec.part_key}」的历史修改图 (seed=${rec.seed ?? '-'})，游戏约 0.35 秒热更新`);
+    toast(T(`已应用「${rec.part_key}」的历史修改图 (seed=${rec.seed ?? '-'})，游戏约 0.35 秒热更新`, `Applied history edit for "${rec.part_key}" (seed=${rec.seed ?? '-'}) — hot reload ~0.35s`));
     refreshStatus();
     await refreshAtlasRegions();
     await refreshPartHistory();
@@ -2285,14 +2665,14 @@ async function applyPartHistoryItem(rec) {
       await refreshPreparedRegionBase({ clearRefine: true });
     }
   } catch (e) {
-    toast('应用历史修改图失败: ' + e.message, true);
+    toast(T('应用历史修改图失败: ', 'Failed to apply history edit: ') + e.message, true);
   }
 }
 
 async function refinePartHistoryItem(rec) {
   if (!state.selectedAtlas || !rec || !rec.image_path) return;
   if (state.isGenerating) {
-    toast('当前正在生成候选图，请先停止或等待完成', true);
+    toast(T('当前正在生成候选图，请先停止或等待完成', 'Generation in progress — stop or wait first'), true);
     return;
   }
   try {
@@ -2322,7 +2702,7 @@ async function refinePartHistoryItem(rec) {
     setRefineBase(cand, { switchToSdxl: rec.engine === 'qwen21' });
     togglePartHistoryDrawer(false);
   } catch (e) {
-    toast('加载历史修改图失败: ' + e.message, true);
+    toast(T('加载历史修改图失败: ', 'Failed to load history edit: ') + e.message, true);
   }
 }
 
@@ -2336,17 +2716,17 @@ async function deletePartHistoryItem(rec) {
     state.partHistory = data;
     await pruneStagedPreviewsForMutation({ editedPath: rec.image_path, rerender: true });
     const btn = document.getElementById('historyToggleBtn');
-    if (btn) btn.textContent = `部件修改历史 (${Number(data.total_count || 0)})`;
+    if (btn) btn.textContent = T(`部件修改历史 (${Number(data.total_count || 0)})`, `Part History (${Number(data.total_count || 0)})`);
     renderPartHistoryDrawer();
-    toast('已删除该条修改记录');
+    toast(T('已删除该条修改记录', 'History entry deleted'));
   } catch (e) {
-    toast('删除记录失败: ' + e.message, true);
+    toast(T('删除记录失败: ', 'Failed to delete entry: ') + e.message, true);
   }
 }
 
 async function clearPartHistory() {
   if (!state.selectedAtlas) return;
-  if (!confirm('确定清空当前服装/图集的全部「部件修改历史」记录吗？（不影响当前已在 mods/ 中生效的贴图）')) return;
+  if (!confirm(T('确定清空当前服装/图集的全部「部件修改历史」记录吗？（不影响当前已在 mods/ 中生效的贴图）', 'Clear all part edit history for this outfit? (Active textures in mods/ stay untouched.)'))) return;
   try {
     const data = await apiPost('/api/atlas/part_history/clear', {
       atlas: state.selectedAtlas.atlas_path,
@@ -2354,11 +2734,11 @@ async function clearPartHistory() {
     state.partHistory = data;
     await pruneStagedPreviewsForMutation({ removeAllHistory: true, rerender: true });
     const btn = document.getElementById('historyToggleBtn');
-    if (btn) btn.textContent = `部件修改历史 (${Number(data.total_count || 0)})`;
+    if (btn) btn.textContent = T(`部件修改历史 (${Number(data.total_count || 0)})`, `Part History (${Number(data.total_count || 0)})`);
     renderPartHistoryDrawer();
-    toast('已清空当前图集的部件修改历史');
+    toast(T('已清空当前图集的部件修改历史', 'Part history cleared'));
   } catch (e) {
-    toast('清空历史失败: ' + e.message, true);
+    toast(T('清空历史失败: ', 'Failed to clear history: ') + e.message, true);
   }
 }
 
@@ -2405,7 +2785,7 @@ async function selectAtlas(atlas, opts={}) {
     atlasSel.value = atlas.atlas_path || '';
   }
   const hintEl = document.getElementById('atlasHintMeta');
-  if (hintEl) hintEl.textContent = '加载图集中...';
+  if (hintEl) hintEl.textContent = T('加载图集中...', 'Loading atlas...');
   const targetAtlasPath = atlas.atlas_path;
   try {
     const [data] = await Promise.all([
@@ -2417,8 +2797,8 @@ async function selectAtlas(atlas, opts={}) {
     const modCnt = state.regions.filter(r => r.is_modified).length;
     if (hintEl) {
       hintEl.textContent = modCnt > 0
-        ? `共 ${state.regions.length} 部件（${modCnt} 处已改）· 点右侧合成图选区`
-        : `共 ${state.regions.length} 部件 · 点击右侧合成图直接选区`;
+        ? T(`共 ${state.regions.length} 部件（${modCnt} 处已改）· 点右侧合成图选区`, `${state.regions.length} parts (${modCnt} modified) · Click composite to select`)
+        : T(`共 ${state.regions.length} 部件 · 点击右侧合成图直接选区`, `${state.regions.length} parts · Click composite to select`);
     }
     syncAtlasModDot(targetAtlasPath, modCnt > 0);
     updateRegionHideRestoreBtn();
@@ -2442,7 +2822,7 @@ async function selectAtlas(atlas, opts={}) {
     }
     if (!state.hydratingProject) scheduleSaveProjectState();
   } catch (e) {
-    toast('读取图集失败: ' + e.message, true);
+    toast(T('读取图集失败: ', 'Failed to load atlas: ') + e.message, true);
   } finally {
     if (state.atlasRestoringPath === targetAtlasPath) {
       state.atlasRestoringPath = '';
@@ -2458,7 +2838,7 @@ async function refreshCompositePreview(resetAnim=false, syncMulti=false, opts={}
   const prefAnim = opts && opts.preferredAnim ? String(opts.preferredAnim) : '';
   const anim = prefAnim ? prefAnim : (resetAnim ? '' : (animSel.value || ''));
   const useMods = document.getElementById('compUseModsChk').checked ? '1' : '0';
-  document.getElementById('compHint').textContent = '渲染合成中...';
+  document.getElementById('compHint').textContent = T('渲染合成中...', 'Rendering composite...');
   try {
     const qs = new URLSearchParams({
       atlas: reqAtlasPath,
@@ -2508,11 +2888,11 @@ async function refreshCompositePreview(resetAnim=false, syncMulti=false, opts={}
         img.src = state.baseCompositeUrl;
       }
       document.getElementById('compHint').textContent =
-        `${layout.anim || 'default'} · ${layout.preview_width}×${layout.preview_height} (${Object.keys(layout.visible_regions || {}).length} 可见部件)`;
+        `${layout.anim || 'default'} · ${layout.preview_width}×${layout.preview_height} (${Object.keys(layout.visible_regions || {}).length} ${T('可见部件', 'visible parts')})`;
     } else {
       img.style.display = 'none';
       emptyHint.style.display = 'block';
-      document.getElementById('compHint').textContent = '无可用骨骼预览';
+      document.getElementById('compHint').textContent = T('无可用骨骼预览', 'No skeleton preview');
     }
     if (syncMulti && state.selectedRegions.length >= 2) {
       await prepareMultiRegions(state.selectedRegions, state.boxUndoPages.length > 0, null, { clearOnFail: true });
@@ -2523,7 +2903,7 @@ async function refreshCompositePreview(resetAnim=false, syncMulti=false, opts={}
       scheduleSaveProjectState();
     }
   } catch (e) {
-    document.getElementById('compHint').textContent = '预览失败';
+    document.getElementById('compHint').textContent = T('预览失败', 'Preview failed');
   }
 }
 
@@ -2559,7 +2939,10 @@ function updateCompositeHighlight() {
     if (ov.width && ov.height) octx.clearRect(0, 0, pw, ph);
     if (stEl) {
       stEl.className = 'comp-status active';
-      stEl.textContent = `已叠加预览 ${stagedCnt} 个部件（未写入游戏）；可继续点图选其他部件叠加预览，再点卡片可移出预览`;
+      stEl.textContent = T(
+        `已叠加预览 ${stagedCnt} 个部件（未写入游戏）；可继续点图选其他部件叠加预览，再点卡片可移出预览`,
+        `Previewing ${stagedCnt} staged part(s) (local only); click other parts to stack or click card again to unstage`
+      );
     }
     return;
   }
@@ -2575,8 +2958,8 @@ function updateCompositeHighlight() {
     if (stEl) {
       stEl.className = stagedCnt ? 'comp-status active' : 'comp-status';
       stEl.textContent = stagedCnt
-        ? `已暂存叠加预览 ${stagedCnt} 个部件，可继续点图选择其他部件或点「全部应用到游戏」。`
-        : '左键单选，Ctrl+左键多选/取消，Alt+左键追加为「仅参考」；拖拽平移，滚轮缩放，点空白或 Esc 取消。';
+        ? T(`已暂存叠加预览 ${stagedCnt} 个部件，可继续点图选择其他部件或点「全部应用到游戏」。`, `${stagedCnt} staged preview(s). Select more parts or click Apply All to Game.`)
+        : T('左键单选，Ctrl+左键多选/取消，Alt+左键追加为「仅参考」；拖拽平移，滚轮缩放，点空白或 Esc 取消。', 'Click to select, Ctrl+Click multi-select, Alt+Click ref-only; drag to pan, scroll to zoom, Esc to clear.');
     }
     applyCompositeTransform();
     return;
@@ -2668,14 +3051,17 @@ function updateCompositeHighlight() {
   const titleText = activeNames.length === 1
     ? activeNames[0]
     : (refNames.length
-      ? `改 ${editNames.join('+') || '-'} · 仅参考 ${refNames.join('+')}`
-      : `已多选 ${activeNames.length} 个部件：${activeNames.join(' + ')}`);
+      ? T(`改 ${editNames.join('+') || '-'} · 仅参考 ${refNames.join('+')}`, `Edit ${editNames.join('+') || '-'} · Ref ${refNames.join('+')}`)
+      : T(`已多选 ${activeNames.length} 个部件：${activeNames.join(' + ')}`, `${activeNames.length} selected: ${activeNames.join(' + ')}`));
 
   if (!rect) {
     boxEl.style.display = 'none';
     if (stEl) {
       stEl.className = 'comp-status warn';
-      stEl.textContent = `部件 ${activeNames.join(', ')} 在当前动作「${lay.anim || 'default'}」中未出现，可切换上方「动作」查看`;
+      stEl.textContent = T(
+        `部件 ${activeNames.join(', ')} 在当前动作「${lay.anim || 'default'}」中未出现，可切换上方「动作」查看`,
+        `Part(s) ${activeNames.join(', ')} not visible in anim "${lay.anim || 'default'}". Switch Anim above.`
+      );
     }
     return;
   }
@@ -2689,19 +3075,22 @@ function updateCompositeHighlight() {
   const occluded = state.hitMap && visPixelCount === 0;
   boxEl.classList.toggle('occluded', !!occluded);
   if (lblEl) {
-    lblEl.textContent = occluded ? `${titleText}（被前层遮挡）` : titleText;
+    lblEl.textContent = occluded ? T(`${titleText}（被前层遮挡）`, `${titleText} (occluded)`) : titleText;
   }
   boxEl.style.display = 'block';
   if (stEl) {
     if (occluded) {
       stEl.className = 'comp-status warn';
-      stEl.textContent = `已定位 ${titleText}：在当前动作「${lay.anim || 'default'}」中被前层完全遮挡（橙框位置），可先点「隐藏」或切换动作`;
+      stEl.textContent = T(
+        `已定位 ${titleText}：在当前动作「${lay.anim || 'default'}」中被前层完全遮挡（橙框位置），可先点「隐藏」或切换动作`,
+        `Located ${titleText}: occluded in "${lay.anim || 'default'}" (amber box). Hide front layer or switch Anim.`
+      );
     } else {
-      const stagedHint = stagedCnt ? ` · 当前已叠加 ${stagedCnt} 个暂存预览` : '';
+      const stagedHint = stagedCnt ? T(` · 当前已叠加 ${stagedCnt} 个暂存预览`, ` · ${stagedCnt} staged preview(s)`) : '';
       stEl.className = 'comp-status active';
       stEl.textContent = (refNames.length
-        ? `聚光对比：青框修改(${editNames.join(', ')}) · 琥珀框仅参考锁定(${refNames.join(', ')}) — Ctrl+左键增删，Alt+左键切换参考`
-        : `已聚光高亮：${titleText}（Ctrl+左键增删，Alt+左键追加为仅参考）`) + stagedHint;
+        ? T(`聚光对比：青框修改(${editNames.join(', ')}) · 琥珀框仅参考锁定(${refNames.join(', ')}) — Ctrl+左键增删，Alt+左键切换参考`, `Spotlight: Cyan=Edit(${editNames.join(', ')}) · Amber=Ref(${refNames.join(', ')}) — Ctrl+Click toggle, Alt+Click ref`)
+        : T(`已聚光高亮：${titleText}（Ctrl+左键增删，Alt+左键追加为仅参考）`, `Highlighted: ${titleText} (Ctrl+Click multi-select, Alt+Click ref-only)`)) + stagedHint;
     }
   }
   applyCompositeTransform();
@@ -2776,7 +3165,7 @@ function toggleCompTall() {
   if (!stage || !btn) return;
   const on = stage.classList.toggle('tall');
   btn.classList.toggle('active', on);
-  btn.textContent = on ? '收起高度' : '展开高度';
+  btn.textContent = on ? T('收起高度', 'Shorter') : T('展开高度', 'Taller');
   requestAnimationFrame(() => {
     updateCompositeHighlight();
     applyCompositeTransform();
@@ -2931,7 +3320,7 @@ function onClickComposite(ev) {
     if (!isCtrl && !isAlt && (state.prepared || state.boxPrepared || state.selectedRegions.length)) {
       deselectRegion();
     } else if (!isCtrl && !isAlt) {
-      toast('该位置没有命中可见部件');
+      toast(T('该位置没有命中可见部件', 'No visible part at that position'));
     }
     return;
   }
@@ -2949,13 +3338,13 @@ function onClickComposite(ev) {
         && state.prepared.atlas_path === state.selectedAtlas.atlas_path
         && state.prepared.region_name.toLowerCase() === matched.name.toLowerCase()) {
       updateCompositeHighlight();
-      toast(`当前已在编辑部件：${matched.name}`);
+      toast(T(`当前已在编辑部件：${matched.name}`, `Already editing: ${matched.name}`));
       return;
     }
     applyRegionSelection([matched.name]);
-    toast(`已从合成图点选部件：${matched.name}`);
+    toast(T(`已从合成图点选部件：${matched.name}`, `Selected part: ${matched.name}`));
   } else {
-    toast(`部件 ${bestName} 不在当前过滤列表中`, true);
+    toast(T(`部件 ${bestName} 不在当前过滤列表中`, `Part ${bestName} is not in the current list`), true);
   }
 }
 
@@ -2987,18 +3376,20 @@ function updateAtlasRevertButtons() {
   if (rcb) {
     rcb.disabled = !charHasMod;
     rcb.title = isBucket
-      ? 'F9 手动导出目录可能包含多个角色，请使用「还原当前服装」'
-      : '一键还原当前角色所有服装图集的全部修改';
+      ? T('F9 手动导出目录可能包含多个角色，请使用「还原当前服装」', 'F9 export folder may contain multiple characters; use Revert Outfit')
+      : T('一键还原当前角色所有服装图集的全部修改', 'Revert all edits across all outfits of this character');
   }
   if (!state.prepared && !state.boxPrepared) {
     const pill = document.getElementById('modStatePill');
     if (pill) {
       if (atlasHasMod) {
         pill.className = 'pill ok';
-        pill.textContent = '当前图集有生效 MOD';
+        pill.textContent = T('当前图集有生效 MOD', 'Active MOD on atlas');
       } else {
         pill.className = 'pill';
-        pill.textContent = state.selectedAtlas ? '当前图集为官方原图' : '当前未选部件';
+        pill.textContent = state.selectedAtlas
+          ? T('当前图集为官方原图', 'Official original art')
+          : T('当前未选部件', 'No part selected');
       }
     }
   }
@@ -3010,8 +3401,8 @@ function updateRegionHideRestoreBtn() {
   if (!state.prepared) {
     btn.disabled = true;
     btn.className = '';
-    btn.textContent = '隐藏该部件';
-    btn.title = '隐藏当前部件或将已修改部件恢复为官方原图';
+    btn.textContent = T('隐藏该部件', 'Hide Part');
+    btn.title = T('隐藏当前部件或将已修改部件恢复为官方原图', 'Hide this part or restore a modified part to original');
     return;
   }
   btn.disabled = false;
@@ -3020,14 +3411,14 @@ function updateRegionHideRestoreBtn() {
   );
   if (rObj && rObj.is_modified) {
     btn.className = 'seg active';
-    btn.textContent = '还原该部件';
+    btn.textContent = T('还原该部件', 'Restore Part');
     btn.title = rObj.mod_state === 'hidden'
-      ? `该部件当前已隐藏，点击立即恢复为官方原图`
-      : `该部件当前已改图，点击立即恢复为官方原图`;
+      ? T('该部件当前已隐藏，点击立即恢复为官方原图', 'Currently hidden — click to restore official original')
+      : T('该部件当前已改图，点击立即恢复为官方原图', 'Currently modified — click to restore official original');
   } else {
     btn.className = '';
-    btn.textContent = '隐藏该部件';
-    btn.title = '一键将当前部位在 mods 中置为透明（再次点击可还原）';
+    btn.textContent = T('隐藏该部件', 'Hide Part');
+    btn.title = T('一键将当前部位在 mods 中置为透明（再次点击可还原）', 'Make this part transparent in mods (click again to restore)');
   }
 }
 
@@ -3042,8 +3433,8 @@ async function refreshAtlasRegions() {
     const hintEl = document.getElementById('atlasHintMeta');
     if (hintEl) {
       hintEl.textContent = modCnt > 0
-        ? `共 ${state.regions.length} 部件（${modCnt} 处已改）· 点右侧合成图选区`
-        : `共 ${state.regions.length} 部件 · 点击右侧合成图直接选区`;
+        ? T(`共 ${state.regions.length} 部件（${modCnt} 处已改）· 点右侧合成图选区`, `${state.regions.length} parts (${modCnt} modified) · Click composite to select`)
+        : T(`共 ${state.regions.length} 部件 · 点击右侧合成图直接选区`, `${state.regions.length} parts · Click composite to select`);
     }
     updateRegionHideRestoreBtn();
     syncAtlasModDot(targetAtlasPath, modCnt > 0);
@@ -3055,7 +3446,7 @@ function toggleStageExpand() {
   const wrap = document.getElementById('stageWrap');
   const on = wrap.classList.toggle('expanded');
   document.getElementById('expandStageBtn').classList.toggle('active', on);
-  document.getElementById('expandStageBtn').textContent = on ? '收起画布' : '放大画布';
+  document.getElementById('expandStageBtn').textContent = on ? T('收起画布', 'Collapse') : T('放大画布', 'Expand');
 }
 
 function getCommittedSelection() {
@@ -3093,7 +3484,7 @@ async function addOrToggleReferenceRegion(regionName) {
   const prevRefs = [...(state.referenceRegions || [])];
   if (!prev.length) {
     await applyRegionSelection([regionName], { referenceRegions: [] });
-    toast(`已选中主部件 ${regionName}；再按 Alt+左键 点击周边部件即可直接追加为「仅参考」`);
+    toast(T(`已选中主部件 ${regionName}；再按 Alt+左键 点击周边部件即可直接追加为「仅参考」`, `Selected main part ${regionName}; Alt+Click nearby parts to add as Ref-Only`));
     return;
   }
   if (prev.some(n => n.toLowerCase() === low)) {
@@ -3121,7 +3512,7 @@ async function toggleRegionReference(regionName) {
   const nextRefSet = new Set(nextRefs.map(n => n.toLowerCase()));
   const remainEditable = curSel.filter(n => !nextRefSet.has(n.toLowerCase()));
   if (!remainEditable.length) {
-    toast('至少需要保留 1 个可修改部件（不能全部设为仅参考）', true);
+    toast(T('至少需要保留 1 个可修改部件（不能全部设为仅参考）', 'Keep at least 1 editable part (cannot mark all as ref-only)'), true);
     return;
   }
   state.referenceRegions = nextRefs;
@@ -3173,7 +3564,7 @@ async function applyRegionSelection(names, opts={}) {
       clearPreparedStage();
       return;
     }
-    toast('不能移除唯一可修改部件；请先将其他参考部件设为「参与修改」或点「取消选择」', true);
+    toast(T('不能移除唯一可修改部件；请先将其他参考部件设为「参与修改」或点「取消选择」', 'Cannot remove the only editable part; mark another as editable or click Deselect'), true);
     return;
   }
   state.selectedRegions = [...clean];
@@ -3235,7 +3626,7 @@ async function prepareRegion(r, preserveHistory=false, rollbackOnFail=null, opts
     img.onload = () => syncSketchCanvasSize(sampleUrl);
     img.src = sampleUrl + (sampleUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
 
-    document.getElementById('curRegionTitle').textContent = `正在编辑：${prep.region_name}`;
+    document.getElementById('curRegionTitle').textContent = T(`正在编辑：${prep.region_name}`, `Editing: ${prep.region_name}`);
     document.getElementById('curRegionMeta').textContent = `${prep.w}×${prep.h} (rotate=${prep.rotate}°, ${prep.page_name})`;
     document.getElementById('generateBtn').disabled = !!state.isGenerating;
     updateRegionHideRestoreBtn();
@@ -3274,7 +3665,7 @@ async function prepareRegion(r, preserveHistory=false, rollbackOnFail=null, opts
       return;
     }
     syncUiSelectionFromCommitted();
-    toast('拆片准备失败: ' + e.message, true);
+    toast(T('拆片准备失败: ', 'Failed to prepare region: ') + e.message, true);
   }
 }
 
@@ -3331,10 +3722,10 @@ async function prepareMultiRegions(regions, preserveHistory=false, rollbackOnFai
     const refCnt = refList.length;
     document.getElementById('curRegionTitle').textContent = refCnt > 0
       ? (editCnt === 1
-        ? `定向重绘：仅改 ${editList[0]}（参考 ${refList.join('+')}）`
-        : `定向重绘 (改 ${editCnt} 个 / 仅参考 ${refCnt} 个)`)
-      : `联合重绘 (${state.selectedRegions.length} 个部件)`;
-    const stagedNote = Number(info.staged_count || 0) > 0 ? ` · 含 ${info.staged_count} 处本地暂存参考` : '';
+        ? T(`定向重绘：仅改 ${editList[0]}（参考 ${refList.join('+')}）`, `Targeted Edit: ${editList[0]} only (ref: ${refList.join('+')})`)
+        : T(`定向重绘 (改 ${editCnt} 个 / 仅参考 ${refCnt} 个)`, `Targeted Edit (${editCnt} edit / ${refCnt} ref)`))
+      : T(`联合重绘 (${state.selectedRegions.length} 个部件)`, `Multi-Part Edit (${state.selectedRegions.length} parts)`);
+    const stagedNote = Number(info.staged_count || 0) > 0 ? T(` · 含 ${info.staged_count} 处本地暂存参考`, ` · ${info.staged_count} staged ref`) : '';
     document.getElementById('curRegionMeta').textContent = `${info.canvas_size}×${info.canvas_size} (${(info.page_names || []).join(', ')})${stagedNote}`;
 
     refreshIpRefOptions();
@@ -3373,7 +3764,7 @@ async function prepareMultiRegions(regions, preserveHistory=false, rollbackOnFai
     } else {
       syncUiSelectionFromCommitted();
     }
-    toast('多选联合准备失败: ' + e.message, true);
+    toast(T('多选联合准备失败: ', 'Failed to prepare multi-select: ') + e.message, true);
   }
 }
 
@@ -3396,14 +3787,14 @@ function renderBoxLayerList(layers) {
     infoSpan.style.cssText = 'display:flex; align-items:center; gap:6px; flex:1; min-width:0;';
     const roleTag = document.createElement('span');
     roleTag.className = 'layer-role-tag ' + (isRef ? 'ref' : 'edit');
-    roleTag.textContent = isRef ? '仅参考' : '修改';
+    roleTag.textContent = isRef ? T('仅参考', 'Ref') : T('修改', 'Edit');
     const nm = document.createElement('span');
     nm.className = 'box-layer-name';
     nm.textContent = lyr.name;
     nm.title = `${lyr.name} (z=${lyr.z})`;
     const vis = document.createElement('span');
     vis.className = 'box-layer-vis';
-    vis.textContent = lyr.visible_px > 0 ? `可见 ${lyr.visible_px}px` : '被遮挡';
+    vis.textContent = lyr.visible_px > 0 ? T(`可见 ${lyr.visible_px}px`, `${lyr.visible_px}px`) : T('被遮挡', 'Occluded');
     infoSpan.appendChild(roleTag);
     infoSpan.appendChild(nm);
     infoSpan.appendChild(vis);
@@ -3416,14 +3807,14 @@ function renderBoxLayerList(layers) {
     refBtn.style.padding = '2px 7px';
     refBtn.style.fontSize = '11px';
     if (isRef) {
-      refBtn.textContent = '参与修改';
-      refBtn.title = `解除 ${lyr.name} 的锁定，允许一起重绘与写回`;
+      refBtn.textContent = T('参与修改', 'Edit');
+      refBtn.title = T(`解除 ${lyr.name} 的锁定，允许一起重绘与写回`, `Unlock ${lyr.name} for editing`);
     } else {
-      refBtn.textContent = '设为参考';
+      refBtn.textContent = T('设为参考', 'Set Ref');
       refBtn.disabled = editableCount <= 1;
       refBtn.title = editableCount <= 1
-        ? '至少需保留 1 个可修改部件'
-        : `锁定 ${lyr.name} 为仅参考（不重绘不改图，仅扩大视野并提供纯净肤色参考）`;
+        ? T('至少需保留 1 个可修改部件', 'Keep at least 1 editable part')
+        : T(`锁定 ${lyr.name} 为仅参考（不重绘不改图，仅扩大视野并提供纯净肤色参考）`, `Lock ${lyr.name} as ref-only (unchanged, skin/style context)`);
     }
     refBtn.onclick = () => toggleRegionReference(lyr.name);
 
@@ -3431,16 +3822,16 @@ function renderBoxLayerList(layers) {
     hideBtn.type = 'button';
     hideBtn.style.padding = '2px 7px';
     hideBtn.style.fontSize = '11px';
-    hideBtn.textContent = '隐藏';
-    hideBtn.title = `一键将 ${lyr.name} 置为透明（露出底层部件）`;
+    hideBtn.textContent = T('隐藏', 'Hide');
+    hideBtn.title = T(`一键将 ${lyr.name} 置为透明（露出底层部件）`, `Make ${lyr.name} transparent`);
     hideBtn.onclick = () => hideSpecificLayer(lyr.name);
 
     const rmBtn = document.createElement('button');
     rmBtn.type = 'button';
     rmBtn.style.padding = '2px 7px';
     rmBtn.style.fontSize = '11px';
-    rmBtn.textContent = '移除';
-    rmBtn.title = `从本次多选中移除 ${lyr.name}（等同 Ctrl+左键取消）`;
+    rmBtn.textContent = T('移除', 'Remove');
+    rmBtn.title = T(`从本次多选中移除 ${lyr.name}（等同 Ctrl+左键取消）`, `Remove ${lyr.name} from selection (Ctrl+Click)`);
     rmBtn.onclick = () => toggleRegionInSelection(lyr.name);
 
     actions.appendChild(refBtn);
@@ -3480,14 +3871,14 @@ async function hidePreparedRegion() {
       rerender: !useMods,
     });
     updateModButtons(res);
-    toast(`已隐藏 ${res.region_name}（已写入 mods/${res.page_name}，可再点「还原该部件」或「撤销上一步」恢复）`);
+    toast(T(`已隐藏 ${res.region_name}（已写入 mods/${res.page_name}，可再点「还原该部件」或「撤销上一步」恢复）`, `Hidden ${res.region_name} (written to mods/${res.page_name}; restore or undo anytime)`));
     refreshStatus();
     await refreshAtlasRegions();
     refreshPartHistory();
     if (useMods) await refreshCompositePreview();
     await refreshPreparedRegionBase({ clearRefine: true });
   } catch (e) {
-    toast('隐藏失败: ' + e.message, true);
+    toast(T('隐藏失败: ', 'Hide failed: ') + e.message, true);
   }
 }
 
@@ -3509,8 +3900,11 @@ async function restoreSpecificRegion(regionName, expectedAtlasPath=null) {
     });
     updateModButtons(res);
     toast(res.already_original
-      ? `${res.region_name} 已经是官方原图`
-      : `已将 ${res.region_name} 恢复为官方原图${res.page_cleaned ? `（已清理 mods/${res.page_name}）` : ''}`);
+      ? T(`${res.region_name} 已经是官方原图`, `${res.region_name} is already original`)
+      : T(
+        `已将 ${res.region_name} 恢复为官方原图${res.page_cleaned ? `（已清理 mods/${res.page_name}）` : ''}`,
+        `Restored ${res.region_name} to original${res.page_cleaned ? ` (cleaned mods/${res.page_name})` : ''}`
+      ));
     refreshStatus();
     await refreshAtlasRegions();
     refreshPartHistory();
@@ -3524,7 +3918,7 @@ async function restoreSpecificRegion(regionName, expectedAtlasPath=null) {
       updateCompositeHighlight();
     }
   } catch (e) {
-    toast('还原失败: ' + e.message, true);
+    toast(T('还原失败: ', 'Restore failed: ') + e.message, true);
   }
 }
 
@@ -3541,7 +3935,7 @@ async function hideSpecificLayer(regionName) {
       rerender: !useMods,
     });
     updateModButtons(res);
-    toast(`已隐藏 ${regionName}，正在刷新底层视野...`);
+    toast(T(`已隐藏 ${regionName}，正在刷新底层视野...`, `Hidden ${regionName}, refreshing view...`));
     refreshStatus();
     refreshAtlasRegions();
     refreshPartHistory();
@@ -3563,19 +3957,19 @@ async function hideSpecificLayer(regionName) {
       if (state.partHistoryOpen) renderPartHistoryDrawer();
     }
   } catch (e) {
-    toast('隐藏失败: ' + e.message, true);
+    toast(T('隐藏失败: ', 'Hide failed: ') + e.message, true);
   }
 }
 
 function refreshIpRefOptions() {
   const sel = document.getElementById('ipRefSel');
   const prev = sel.value;
-  sel.innerHTML = '<option value="self">当前部件原图</option>';
+  sel.innerHTML = `<option value="self">${T('当前部件原图', 'Current part original')}</option>`;
   const hasBoxRef = !!(state.boxPrepared && state.boxPrepared.ref_crop_file);
   if (hasBoxRef) {
     const bo = document.createElement('option');
     bo.value = 'box_ref';
-    bo.textContent = '已选参考部件局部图（推荐，纯净无背景）';
+    bo.textContent = T('已选参考部件局部图（推荐，纯净无背景）', 'Selected ref-only crop (recommended)');
     sel.appendChild(bo);
   }
   let compositeVal = '';
@@ -3583,7 +3977,7 @@ function refreshIpRefOptions() {
     compositeVal = 'atlas_composite';
     const o = document.createElement('option');
     o.value = compositeVal;
-    o.textContent = '当前图集完整合成参考图（推荐）';
+    o.textContent = T('当前图集完整合成参考图（推荐）', 'Current full composite (recommended)');
     sel.appendChild(o);
   }
   for (const [mp, lbl] of Object.entries(state.preparedCache)) {
@@ -3614,22 +4008,22 @@ async function translatePromptNow() {
   const txt = document.getElementById('promptInput').value.trim();
   const excl = (document.getElementById('excludePromptInput').value || '').trim();
   const box = document.getElementById('translatedPreview');
-  if (!txt && !excl) { toast('请先输入提示词', true); return; }
+  if (!txt && !excl) { toast(T('请先输入提示词', 'Enter a prompt first'), true); return; }
   try {
     const allowOnline = document.getElementById('onlineTransChk').checked;
     const lines = [];
     if (txt) {
       const res = await apiPost('/api/translate', { prompt: txt, allow_online: allowOnline });
-      lines.push(`正向英文标签（${res.method}）：${res.translated}`);
+      lines.push(T(`正向英文标签（${res.method}）：${res.translated}`, `Positive (${res.method}): ${res.translated}`));
     }
     if (excl) {
       const exRes = await apiPost('/api/translate', { prompt: excl, allow_online: allowOnline });
-      lines.push(`排除负向标签（${exRes.method}）：${exRes.translated}`);
+      lines.push(T(`排除负向标签（${exRes.method}）：${exRes.translated}`, `Exclude (${exRes.method}): ${exRes.translated}`));
     }
     box.style.display = 'block';
     box.textContent = lines.join(' | ');
   } catch (e) {
-    toast('翻译失败: ' + e.message, true);
+    toast(T('翻译失败: ', 'Translation failed: ') + e.message, true);
   }
 }
 
@@ -3638,10 +4032,10 @@ function updateModButtons(info) {
   const page = info.page_name || (state.prepared && state.prepared.page_name) || '';
   if (info.has_active_mod) {
     pill.className = 'pill ok';
-    pill.textContent = `已启用 MOD: ${page}`;
+    pill.textContent = T(`已启用 MOD: ${page}`, `Active MOD: ${page}`);
   } else {
     pill.className = 'pill';
-    pill.textContent = `当前为官方原图 (${page})`;
+    pill.textContent = T(`当前为官方原图 (${page})`, `Original (${page})`);
   }
   const canHistUndo = !!(state.atlasUndoInfo && state.atlasUndoInfo.can_undo);
   document.getElementById('undoBtn').disabled = !(info.can_undo || canHistUndo);
@@ -3791,22 +4185,22 @@ function updateSketchUiControls() {
     tbtn.classList.toggle('active', state.sketchActive);
     tbtn.disabled = !hasTarget;
     if (!hasTarget) {
-      tbtn.textContent = '画参考线';
+      tbtn.textContent = T('画参考线', 'Sketch Guide');
     } else if (state.sketchActive) {
-      tbtn.textContent = cnt ? `退出画笔 (${cnt}笔)` : '退出画笔';
+      tbtn.textContent = cnt ? T(`退出画笔 (${cnt}笔)`, `Exit Sketch (${cnt})`) : T('退出画笔', 'Exit Sketch');
     } else {
-      tbtn.textContent = cnt ? `画参考线 (${cnt}笔)` : '画参考线';
+      tbtn.textContent = cnt ? T(`画参考线 (${cnt}笔)`, `Sketch Guide (${cnt})`) : T('画参考线', 'Sketch Guide');
     }
   }
   if (cbtn) {
     cbtn.classList.toggle('active', state.sketchActive);
     cbtn.disabled = !hasTarget;
     if (!hasTarget) {
-      cbtn.textContent = '在合成图画参考线';
+      cbtn.textContent = T('在合成图画参考线', 'Sketch on Composite');
     } else if (state.sketchActive) {
-      cbtn.textContent = cnt ? `退出画笔 (${cnt}笔)` : '退出画笔';
+      cbtn.textContent = cnt ? T(`退出画笔 (${cnt}笔)`, `Exit Sketch (${cnt})`) : T('退出画笔', 'Exit Sketch');
     } else {
-      cbtn.textContent = cnt ? `继续画参考线 (${cnt}笔)` : '在合成图画参考线';
+      cbtn.textContent = cnt ? T(`继续画参考线 (${cnt}笔)`, `Resume Sketch (${cnt})`) : T('在合成图画参考线', 'Sketch on Composite');
     }
   }
   if (bar) bar.classList.toggle('open', state.sketchActive);
@@ -3846,21 +4240,27 @@ function updateSketchHint() {
   const onRight = canDrawOnComposite();
   if (!state.sketchStrokes.length) {
     el.innerHTML = onRight
-      ? '提示：左键在右侧合成图绘制/吸色；按住 <b>右键</b>、<b>中键</b> 或 <b>空格+左键</b> 拖拽平移，滚轮放大细节；画完直接点中栏「生成候选图」。'
-      : '当前部件在合成图中不可直接映射，已自动切至左侧缩略画布绘制。';
+      ? T('提示：左键在右侧合成图绘制/吸色；按住 <b>右键</b>、<b>中键</b> 或 <b>空格+左键</b> 拖拽平移，滚轮放大细节；画完直接点中栏「生成候选图」。', 'Tip: Left-click to draw/pick on composite; hold <b>Right</b>, <b>Middle</b>, or <b>Space+Left</b> to pan, scroll to zoom; click Generate when done.')
+      : T('当前部件在合成图中不可直接映射，已自动切至左侧缩略画布绘制。', 'Part cannot be mapped directly on composite; switched to left thumbnail canvas.');
     return;
   }
   const hasPaint = state.sketchStrokes.some(s => s.tool === 'paint');
   const hasLine = state.sketchStrokes.some(s => s.tool === 'line');
   const den = Number(document.getElementById('denoiseSlider').value);
   if (hasPaint && den >= 0.90) {
-    el.textContent = `已涂底色参考：当前 Denoise=${den.toFixed(2)} 过高，会几乎忽略涂色底图；建议调至 0.65~0.85 让 AI 顺着底色自然重绘。`;
+    el.textContent = T(
+      `已涂底色参考：当前 Denoise=${den.toFixed(2)} 过高，会几乎忽略涂色底图；建议调至 0.65~0.85 让 AI 顺着底色自然重绘。`,
+      `Paint guide active: Denoise=${den.toFixed(2)} is too high and will ignore painted base color. Recommend 0.65–0.85.`
+    );
     return;
   }
   const parts = [];
-  if (hasLine) parts.push('线条结构引导');
-  if (hasPaint) parts.push('涂色底图覆盖');
-  el.textContent = `已绘制 ${state.sketchStrokes.length} 笔（${parts.join(' + ') || '草图'}），直接点中栏「生成候选图」即可作为参考生成。`;
+  if (hasLine) parts.push(T('线条结构引导', 'line guide'));
+  if (hasPaint) parts.push(T('涂色底图覆盖', 'color paint'));
+  el.textContent = T(
+    `已绘制 ${state.sketchStrokes.length} 笔（${parts.join(' + ') || '草图'}），直接点中栏「生成候选图」即可作为参考生成。`,
+    `${state.sketchStrokes.length} stroke(s) drawn (${parts.join(' + ') || 'sketch'}). Click Generate to apply.`
+  );
 }
 
 function toggleSketchMode(force=null) {
@@ -4107,21 +4507,21 @@ function exportSketchLayers() {
       if (state.sketchTool === 'eyedropper') {
         const sample = sampleGetter();
         if (!sample) {
-          toast('参考底图尚未加载完成，请稍候再取色', true);
+          toast(T('参考底图尚未加载完成，请稍候再取色', 'Reference image still loading — try again in a moment'), true);
           return;
         }
         const sx = Math.max(0, Math.min(cvs.width - 1, Math.round(x)));
         const sy = Math.max(0, Math.min(cvs.height - 1, Math.round(y)));
         const px = sample.getContext('2d').getImageData(sx, sy, 1, 1).data;
         if (px[3] < 16) {
-          toast('请点在有颜色的部位上取色', true);
+          toast(T('请点在有颜色的部位上取色', 'Click a non-transparent pixel to pick a color'), true);
           return;
         }
         const hex = '#' + [px[0], px[1], px[2]].map(v => v.toString(16).padStart(2, '0')).join('');
         const swatch = document.getElementById('sketchColorInput');
         if (swatch) swatch.value = hex;
         setSketchTool('paint');
-        toast(`已吸取颜色 ${hex}，可直接用涂色笔覆盖涂抹`);
+        toast(T(`已吸取颜色 ${hex}，可直接用涂色笔覆盖涂抹`, `Picked ${hex} — switched to Paint brush`));
         return;
       }
 
@@ -4183,12 +4583,12 @@ function setGeneratingUiState(isGen, isCancelling=false) {
   if (stopBtn) {
     stopBtn.style.display = isGen ? 'inline-block' : 'none';
     stopBtn.disabled = !!isCancelling;
-    stopBtn.textContent = isCancelling ? '正在停止...' : '停止生成';
+    stopBtn.textContent = isCancelling ? T('正在停止...', 'Stopping...') : T('停止生成', 'Stop');
   }
   if (stopTop) {
     stopTop.style.display = isGen ? 'inline-block' : 'none';
     stopTop.disabled = !!isCancelling;
-    stopTop.textContent = isCancelling ? '正在停止...' : '停止生成';
+    stopTop.textContent = isCancelling ? T('正在停止...', 'Stopping...') : T('停止生成', 'Stop');
   }
   updateGenerateBtnLabel();
   updateRefineBanner();
@@ -4210,8 +4610,8 @@ function updatePendingCardTimer() {
   const timerEl = document.getElementById('genTimer');
   const clk = document.getElementById('candPendingClock');
   const txt = state.isCancelling
-    ? `正在停止 (${state.activeJobCompleted}/${state.activeJobTotal}) · ${state.activeJobElapsed.toFixed(1)}s`
-    : `生成中 ${state.activeJobCompleted}/${state.activeJobTotal} 张 · ${state.activeJobElapsed.toFixed(1)}s`;
+    ? T(`正在停止 (${state.activeJobCompleted}/${state.activeJobTotal}) · ${state.activeJobElapsed.toFixed(1)}s`, `Stopping (${state.activeJobCompleted}/${state.activeJobTotal}) · ${state.activeJobElapsed.toFixed(1)}s`)
+    : T(`生成中 ${state.activeJobCompleted}/${state.activeJobTotal} 张 · ${state.activeJobElapsed.toFixed(1)}s`, `Generating ${state.activeJobCompleted}/${state.activeJobTotal} · ${state.activeJobElapsed.toFixed(1)}s`);
   if (timerEl && state.isGenerating) timerEl.textContent = txt;
   if (clk && state.isGenerating && isCurrentTargetGenerating()) clk.textContent = txt;
 }
@@ -4219,23 +4619,23 @@ function updatePendingCardTimer() {
 function showGenerationPromptInfo(res) {
   const box = document.getElementById('translatedPreview');
   if (!box) return;
-  const crNote = res.used_cross_ref ? '（已挂载跨动作参考图）' : '';
+  const crNote = res.used_cross_ref ? T('（已挂载跨动作参考图）', ' (cross-action ref attached)') : '';
   if (res.engine === 'qwen21') {
     box.style.display = 'block';
-    box.textContent = `阶段1 Qwen 提示词：${res.used_prompt}${res.qwen_model ? `（${res.qwen_model}）` : ''}${crNote}`;
+    box.textContent = T(`阶段1 Qwen 提示词：`, `Stage 1 Qwen prompt: `) + `${res.used_prompt}${res.qwen_model ? ` (${res.qwen_model})` : ''}${crNote}`;
   } else if (res.used_translation && (res.translated_prompt || res.translated_negative)) {
     box.style.display = 'block';
     const parts = [];
     if (res.translated_prompt) {
-      parts.push(`正向：${res.translated_prompt}${res.used_context ? '（已融合上下文）' : ''}${crNote}`);
+      parts.push(T(`正向：`, `Positive: `) + `${res.translated_prompt}${res.used_context ? T('（已融合上下文）', ' (+context)') : ''}${crNote}`);
     }
     if (res.translated_negative) {
-      parts.push(`负向排除：${res.translated_negative}`);
+      parts.push(T(`负向排除：`, `Negative: `) + `${res.translated_negative}`);
     }
-    box.textContent = `已自动翻译并提交给 AI — ` + parts.join(' | ');
+    box.textContent = T(`已自动翻译并提交给 AI — `, `Auto-translated & sent — `) + parts.join(' | ');
   } else if (res.used_cross_ref) {
     box.style.display = 'block';
-    box.textContent = '已自动开启 IP-Adapter 跨动作参考图辅助生成';
+    box.textContent = T('已自动开启 IP-Adapter 跨动作参考图辅助生成', 'Auto-enabled IP-Adapter cross-action reference');
   }
 }
 
@@ -4245,14 +4645,14 @@ async function stopGeneration() {
   updatePendingCardTimer();
   if (!state.activeJobId) {
     state.pendingCancelBeforeJob = true;
-    toast('已记录停止请求，正在中止本次生成...');
+    toast(T('已记录停止请求，正在中止本次生成...', 'Stop requested — cancelling job...'));
     return;
   }
   try {
     await apiPost('/api/generate/cancel', { job_id: state.activeJobId });
-    toast('已发送停止指令，正在中断 ComfyUI 并保留已完成的候选图...');
+    toast(T('已发送停止指令，正在中断 ComfyUI 并保留已完成的候选图...', 'Stop sent — interrupting ComfyUI, keeping completed images...'));
   } catch (e) {
-    toast('发送停止指令失败: ' + e.message, true);
+    toast(T('发送停止指令失败: ', 'Failed to cancel: ') + e.message, true);
   }
 }
 
@@ -4309,7 +4709,7 @@ async function pollGenerationJobToCompletion(jobId, targetMetaPath, isBox, prevC
       if (stillHere) {
         state.candidates = restoreCandidatesPreservingNewPins(prevCandidates, state.candidates);
       }
-      throw new Error(finalSnap.error || '生成失败');
+      throw new Error(finalSnap.error || T('生成失败', 'Generation failed'));
     }
 
     const tagged = (finalSnap.candidates || []).map(c => (
@@ -4331,16 +4731,16 @@ async function pollGenerationJobToCompletion(jobId, targetMetaPath, isBox, prevC
       if (stillHere) {
         if (tagged.length > 0) {
           state.candidates = mergeCandidatesPreservingPinned(state.candidates, tagged);
-          timerEl.textContent = `已手动停止 (${tagged.length}/${finalSnap.total} 张 · ${finalSnap.elapsed_sec}s)`;
-          toast(`已手动停止生成，保留已完成的 ${tagged.length} 张候选图`);
+          timerEl.textContent = T(`已手动停止 (${tagged.length}/${finalSnap.total} 张 · ${finalSnap.elapsed_sec}s)`, `Stopped (${tagged.length}/${finalSnap.total} · ${finalSnap.elapsed_sec}s)`);
+          toast(T(`已手动停止生成，保留已完成的 ${tagged.length} 张候选图`, `Stopped — kept ${tagged.length} completed image(s)`));
         } else {
           state.candidates = restoreCandidatesPreservingNewPins(prevCandidates, state.candidates);
-          timerEl.textContent = `已取消生成 (${finalSnap.elapsed_sec}s)`;
-          toast('已手动停止生成');
+          timerEl.textContent = T(`已取消生成 (${finalSnap.elapsed_sec}s)`, `Cancelled (${finalSnap.elapsed_sec}s)`);
+          toast(T('已手动停止生成', 'Generation stopped'));
         }
       } else {
-        timerEl.textContent = `后台任务已停止 (${tagged.length}/${finalSnap.total} 张)`;
-        toast('已停止后台生成任务');
+        timerEl.textContent = T(`后台任务已停止 (${tagged.length}/${finalSnap.total} 张)`, `Background job stopped (${tagged.length}/${finalSnap.total})`);
+        toast(T('已停止后台生成任务', 'Background job stopped'));
       }
       refreshStatus();
       return;
@@ -4348,19 +4748,19 @@ async function pollGenerationJobToCompletion(jobId, targetMetaPath, isBox, prevC
 
     if (stillHere) {
       state.candidates = mergeCandidatesPreservingPinned(state.candidates, tagged);
-      timerEl.textContent = `最近生成耗时 ${finalSnap.elapsed_sec}s`;
-      const skUsed = (finalSnap.used_sketch_line || finalSnap.used_sketch_paint) ? '（已应用手绘参考）' : '';
+      timerEl.textContent = T(`最近生成耗时 ${finalSnap.elapsed_sec}s`, `Last run: ${finalSnap.elapsed_sec}s`);
+      const skUsed = (finalSnap.used_sketch_line || finalSnap.used_sketch_paint) ? T('（已应用手绘参考）', ' (sketch guide)') : '';
       const rfUsed = finalSnap.used_mod_base
-        ? '（基于已生效 MOD 图）'
-        : (finalSnap.used_refine_base ? '（基于精修底图继续优化）' : '');
-      const swUsed = finalSnap.freed_before_switch ? '（已自动释放并切换模型显存）' : '';
-      const crUsed = finalSnap.used_cross_ref ? '（已参考跨动作图）' : '';
-      const stageTag = finalSnap.engine === 'qwen21' ? '阶段1草稿' : '候选图';
-      toast(`已生成 ${tagged.length} 张${stageTag}${crUsed}${rfUsed}${skUsed}${swUsed}`);
+        ? T('（基于已生效 MOD 图）', ' (from active MOD)')
+        : (finalSnap.used_refine_base ? T('（基于精修底图继续优化）', ' (from refine base)') : '');
+      const swUsed = finalSnap.freed_before_switch ? T('（已自动释放并切换模型显存）', ' (VRAM freed & switched)') : '';
+      const crUsed = finalSnap.used_cross_ref ? T('（已参考跨动作图）', ' (cross-action ref)') : '';
+      const stageTag = finalSnap.engine === 'qwen21' ? T('阶段1草稿', 'Stage-1 draft(s)') : T('候选图', 'candidate(s)');
+      toast(T(`已生成 ${tagged.length} 张${stageTag}${crUsed}${rfUsed}${skUsed}${swUsed}`, `Generated ${tagged.length} ${stageTag}${crUsed}${rfUsed}${skUsed}${swUsed}`));
       refreshStatus();
     } else {
-      timerEl.textContent = `后台生成已完成 (${finalSnap.elapsed_sec}s)`;
-      toast('后台生成任务已完成，切回对应部位即可查看结果');
+      timerEl.textContent = T(`后台生成已完成 (${finalSnap.elapsed_sec}s)`, `Background run finished (${finalSnap.elapsed_sec}s)`);
+      toast(T('后台生成任务已完成，切回对应部位即可查看结果', 'Background job finished — switch back to view results'));
     }
   } finally {
     clearInterval(tick);
@@ -4398,7 +4798,7 @@ async function runGenerate() {
   if (state.isGenerating || (!state.prepared && !state.boxPrepared)) return;
   const prompt = document.getElementById('promptInput').value.trim();
   if (!prompt) {
-    toast('请先在输入框填写提示词', true);
+    toast(T('请先在输入框填写提示词', 'Enter a prompt first'), true);
     return;
   }
   if (!state.refineBase) {
@@ -4548,8 +4948,8 @@ async function runGenerate() {
       if (stillHere) state.candidates = prevCandidates;
     }
     renderCandidates();
-    toast('生成失败: ' + e.message, true);
-    if (timerEl) timerEl.textContent = '生成失败';
+    toast(T('生成失败: ', 'Generation failed: ') + e.message, true);
+    if (timerEl) timerEl.textContent = T('生成失败', 'Failed');
   }
 }
 
@@ -4647,7 +5047,7 @@ function renderStagedPreviewBar() {
     return;
   }
   bar.style.display = 'flex';
-  titleEl.textContent = `本地暂存预览 (${list.length}) · 未入游戏`;
+  titleEl.textContent = T(`本地暂存预览 (${list.length}) · 未入游戏`, `Staged Previews (${list.length}) · Local Only`);
   if (applyAllBtn) applyAllBtn.disabled = !!state.isGenerating;
   chipsEl.innerHTML = '';
   for (const item of list) {
@@ -4657,7 +5057,7 @@ function renderStagedPreviewBar() {
     const lbl = document.createElement('span');
     lbl.className = 'staged-chip-lbl';
     lbl.textContent = `${item.label} · s${item.seed ?? '-'}`;
-    lbl.title = `点击切回选中「${item.label}」(seed=${item.seed ?? '-'})`;
+    lbl.title = T(`点击切回选中「${item.label}」(seed=${item.seed ?? '-'})`, `Click to select "${item.label}" (seed=${item.seed ?? '-'})`);
     lbl.onclick = () => {
       if (item.regions && item.regions.length) {
         const allRegs = [...new Set([...item.regions, ...(item.reference_regions || [])])];
@@ -4669,7 +5069,7 @@ function renderStagedPreviewBar() {
     del.type = 'button';
     del.className = 'staged-chip-del';
     del.textContent = '×';
-    del.title = `移出「${item.label}」的叠加预览`;
+    del.title = T(`移出「${item.label}」的叠加预览`, `Remove "${item.label}" from preview`);
     del.onclick = ev => {
       ev.stopPropagation();
       removeStagedPreview(item.slotKey);
@@ -4710,7 +5110,7 @@ async function renderStagedComposite() {
   const stEl = document.getElementById('compSelectStatus');
   if (stEl) {
     stEl.className = 'comp-status active';
-    stEl.textContent = `正在合成叠加预览 (${state.stagedPreviews.length} 个部件)...`;
+    stEl.textContent = T(`正在合成叠加预览 (${state.stagedPreviews.length} 个部件)...`, `Rendering staged preview (${state.stagedPreviews.length} part(s))...`);
   }
   try {
     const reqItems = state.stagedPreviews.map(it => ({
@@ -4746,7 +5146,7 @@ async function renderStagedComposite() {
     if (seq !== state.previewSeq) return;
     updateCompositeHighlight();
     renderStagedPreviewBar();
-    toast('合成图叠加预览失败: ' + e.message, true);
+    toast(T('合成图叠加预览失败: ', 'Composite preview failed: ') + e.message, true);
   }
 }
 
@@ -4873,7 +5273,7 @@ async function previewCandidateOnComposite(c, opts={}) {
           metaPath = prep.meta_path;
         }
       } catch (e) {
-        toast('准备历史预览失败: ' + e.message, true);
+        toast(T('准备历史预览失败: ', 'Failed to prepare history preview: ') + e.message, true);
         return;
       }
     } else if (state.boxPrepared) {
@@ -4884,7 +5284,7 @@ async function previewCandidateOnComposite(c, opts={}) {
   }
 
   if (!metaPath && !boxMetaPath) {
-    toast('缺少选区元数据，无法生成合成预览', true);
+    toast(T('缺少选区元数据，无法生成合成预览', 'Missing region metadata for preview'), true);
     return;
   }
 
@@ -4906,7 +5306,7 @@ async function previewCandidateOnComposite(c, opts={}) {
     return;
   }
 
-  const label = c.part_key || (regions.length ? regions.join('+') : '已选部件');
+  const label = c.part_key || (regions.length ? regions.join('+') : T('已选部件', 'Selected part'));
   const nextEntry = {
     slotKey,
     label,
@@ -4937,7 +5337,7 @@ async function previewCandidateOnComposite(c, opts={}) {
 
 async function applyAllStagedPreviews() {
   if (state.isGenerating) {
-    toast('当前正在生成候选图，请先停止或等待完成', true);
+    toast(T('当前正在生成候选图，请先停止或等待完成', 'Generation in progress — stop or wait first'), true);
     return;
   }
   const snapshot = [...(state.stagedPreviews || [])];
@@ -4999,7 +5399,7 @@ async function applyAllStagedPreviews() {
     const useMods = document.getElementById('compUseModsChk').checked;
     if (!useMods) await clearAllStagedPreviews(true);
     if (lastRes) updateModButtons(lastRes);
-    toast(`已将 ${appliedCount} 处暂存修改全部回贴到 mods/，游戏约 0.35 秒热更新`);
+    toast(T(`已将 ${appliedCount} 处暂存修改全部回贴到 mods/，游戏约 0.35 秒热更新`, `Applied ${appliedCount} staged edit(s) to mods/ — hot reload ~0.35s`));
     refreshStatus();
     await refreshAtlasRegions();
     await refreshPartHistory();
@@ -5016,7 +5416,7 @@ async function applyAllStagedPreviews() {
       await refreshPartHistory();
       if (document.getElementById('compUseModsChk').checked) await refreshCompositePreview();
     }
-    toast(`批量应用中断（已成功 ${appliedCount}/${snapshot.length}）：${e.message}`, true);
+    toast(T(`批量应用中断（已成功 ${appliedCount}/${snapshot.length}）：${e.message}`, `Batch apply stopped (${appliedCount}/${snapshot.length} done): ${e.message}`), true);
   }
 }
 
@@ -5033,9 +5433,15 @@ function updateRefineBanner() {
   }
   const sd = state.refineBase.seed !== undefined && state.refineBase.seed !== '' ? state.refineBase.seed : '-';
   if (state.refineBase.engine === 'qwen21' && state.genEngine === 'sdxl') {
-    txt.textContent = `Stage-1 Qwen 精修接力中 (seed=${sd})：请将上方提示词改为目标肤色/画质描述（勿留“去掉衣物”词），生成时自动卸载 Qwen 并用 WAI 精修`;
+    txt.textContent = T(
+      `Stage-1 Qwen 精修接力中 (seed=${sd})：请将上方提示词改为目标肤色/画质描述（勿留“去掉衣物”词），生成时自动卸载 Qwen 并用 WAI 精修`,
+      `Refining Stage-1 Qwen draft (seed=${sd}): update prompt to skin/quality tags; Qwen will unload automatically for WAI`
+    );
   } else {
-    txt.textContent = `精修接力中：候选图 (seed=${sd})（未写入游戏，可直接画参考线/涂色笔继续优化衔接）`;
+    txt.textContent = T(
+      `精修接力中：候选图 (seed=${sd})（未写入游戏，可直接画参考线/涂色笔继续优化衔接）`,
+      `Refining candidate (seed=${sd}) (local only; draw guide lines or adjust seams)`
+    );
   }
   ban.style.display = 'flex';
 }
@@ -5043,7 +5449,7 @@ function updateRefineBanner() {
 function setRefineBase(c, opts={}) {
   if (!c || !c.path) return;
   if (state.isGenerating) {
-    toast('当前正在生成候选图，请等待本轮完成后再切换精修底图', true);
+    toast(T('当前正在生成候选图，请等待本轮完成后再切换精修底图', 'Wait for current generation before changing refine base'), true);
     return;
   }
   const isBox = !!state.boxPrepared;
@@ -5057,7 +5463,7 @@ function setRefineBase(c, opts={}) {
   const modeOk = isBox ? !!c.box_meta_path : (!!c.meta_path && !c.box_meta_path);
   const slotMatch = !!(modeOk && curSlot && candSlot && curSlot === candSlot && (c.from_staged || c.from_history || (opts && opts.allowStagedSlot)));
   if (!targetMetaPath || !modeOk || ((!candMetaPath || candMetaPath !== targetMetaPath) && !(isBox && inCurrentList) && !slotMatch)) {
-    toast('该候选图不属于当前选中的部件或框选区域，无法作为精修底图', true);
+    toast(T('该候选图不属于当前选中的部件或框选区域，无法作为精修底图', 'Candidate does not match the current selection'), true);
     return;
   }
   state.lastPreviewClickedSlotKey = '';
@@ -5105,8 +5511,8 @@ function setRefineBase(c, opts={}) {
   }
   if (!(opts && opts.silent)) {
     toast(switchToSdxl
-      ? `已送入阶段2 WAI 精修 (Denoise 0.42)；请确认上方提示词已改为肤色/画质描述（勿留衣物词），生成时将自动释放 Qwen 显存`
-      : `已将候选图 (seed=${c.seed}) 设为接力底图；可直接在大图上画参考线或点「生成候选图」精修衔接`);
+      ? T(`已送入阶段2 WAI 精修 (Denoise 0.42)；请确认上方提示词已改为肤色/画质描述（勿留衣物词），生成时将自动释放 Qwen 显存`, `Loaded into Stage-2 WAI Refine (Denoise 0.42). Update prompt to skin/quality tags; Qwen VRAM frees on generate.`)
+      : T(`已将候选图 (seed=${c.seed}) 设为接力底图；可直接在大图上画参考线或点「生成候选图」精修衔接`, `Candidate (seed=${c.seed}) set as refine base. Sketch guides or click Generate to refine.`));
   }
   const rseq = ++state.refinePreviewSeq;
   apiPost('/api/candidate/preview', {
@@ -5136,7 +5542,7 @@ function setRefineBase(c, opts={}) {
 function clearRefineBase(silent=false) {
   if (!state.refineBase) return;
   if (!silent && state.isGenerating) {
-    toast('当前正在生成候选图，请等待本轮完成后再恢复原底图', true);
+    toast(T('当前正在生成候选图，请等待本轮完成后再恢复原底图', 'Wait for current generation before resetting base'), true);
     return;
   }
   state.refineBase = null;
@@ -5178,7 +5584,7 @@ function clearRefineBase(silent=false) {
   updateRefineBanner();
   renderStageBaseBar();
   renderCandidates();
-  if (!silent) toast('已恢复为默认编辑底图');
+  if (!silent) toast(T('已恢复为默认编辑底图', 'Reset to default base image'));
   if (!silent && !state.hydratingProject) scheduleSaveProjectState();
   if (!silent && !state.isGenerating) {
     syncActiveBoxWithStagedIfNeeded();
@@ -5252,7 +5658,7 @@ function getAllCrossRefOptions() {
     add({
       path: sp.edited_path,
       url: '/api/file?path=' + encodeURIComponent(sp.edited_path),
-      label: sp.label || regs.join('+') || '本地暂存',
+      label: sp.label || regs.join('+') || T('本地暂存', 'Staged'),
       mode: (sp.box_meta_path || regs.length > 1) ? 'composite' : 'single',
       regions: regs,
       source: 'staged',
@@ -5263,7 +5669,7 @@ function getAllCrossRefOptions() {
     add({
       path: item.path,
       url: item.url,
-      label: item.part_key || (item.regions || []).join('+') || '参考图',
+      label: item.part_key || (item.regions || []).join('+') || T('参考图', 'Reference'),
       mode: item.mode || 'single',
       regions: Array.isArray(item.regions) ? [...item.regions] : [],
       source: item.source || 'history',
@@ -5315,12 +5721,12 @@ function renderCrossRefSelector() {
     const sameStem = regStems.some(st => targetStems.has(st));
     const exactSameReg = regs.length > 0 && regs.every(r => targetLow.has(String(r).trim().toLowerCase()));
     const isRecommended = sameStem && (!exactSameReg || it.source === 'history' || it.source === 'mod');
-    const srcTag = it.source === 'staged' ? '[本地暂存]'
-      : (it.source === 'pinned' ? '[已保留]'
-      : (it.source === 'mod' ? '[当前MOD]'
-      : (it.source === 'upload' ? '[本地上传]' : '[历史]')));
+    const srcTag = it.source === 'staged' ? T('[本地暂存]', '[Staged]')
+      : (it.source === 'pinned' ? T('[已保留]', '[Pinned]')
+      : (it.source === 'mod' ? T('[当前MOD]', '[MOD]')
+      : (it.source === 'upload' ? T('[本地上传]', '[Upload]') : T('[历史]', '[History]'))));
     const seedNote = (it.seed !== undefined && it.seed !== '' && it.seed !== '-') ? ` · s${it.seed}` : '';
-    const recPrefix = isRecommended ? '★ 同部位推荐 · ' : '';
+    const recPrefix = isRecommended ? T('★ 同部位推荐 · ', '★ Match · ') : '';
     return {
       ...it,
       _rec: isRecommended ? 1 : 0,
@@ -5335,8 +5741,8 @@ function renderCrossRefSelector() {
   const emptyOpt = document.createElement('option');
   emptyOpt.value = '';
   emptyOpt.textContent = rawOpts.length
-    ? '不使用跨动作参考图（默认）'
-    : '暂无跨动作参考图（可点右上「上传本地图」或先改好其他动作部位）';
+    ? T('不使用跨动作参考图（默认）', 'No cross-action reference (default)')
+    : T('暂无跨动作参考图（可点右上「上传本地图」或先改好其他动作部位）', 'No references yet (upload a local image or finish another pose first)');
   sel.appendChild(emptyOpt);
 
   for (const opt of rawOpts) {
@@ -5382,18 +5788,24 @@ function renderCrossRefSelector() {
       && !!(state.crossRef && state.crossRef.path && state.crossRef.mode !== 'composite');
     transferBtn.disabled = !canTransfer;
     if (state.crossRef && state.crossRef.mode === 'composite') {
-      transferBtn.title = '该参考图是多部件合成画布，无法直接按单部件轮廓迁移底图；可直接点下方生成按参考图重绘';
+      transferBtn.title = T('该参考图是多部件合成画布，无法直接按单部件轮廓迁移底图；可直接点下方生成按参考图重绘', 'Composite reference cannot transfer to a single part mask; generate directly using it as reference');
     } else {
-      transferBtn.title = '仅单部件可用：将单部件参考图按当前部位 Alpha 轮廓对齐写入本地精修底图（绝不写入游戏）';
+      transferBtn.title = T('仅单部件可用：将单部件参考图按当前部位 Alpha 轮廓对齐写入本地精修底图（绝不写入游戏）', 'Single part only: align reference to current Alpha silhouette as local refine base (does not write to game)');
     }
   }
   if (hintEl) {
     if (!state.crossRef) {
-      hintEl.textContent = '可选取同角色其他动作已完成图（如 idle 的 chest_l），让当前动作（如 wet/touch）生成尽可能接近的效果';
+      hintEl.textContent = T('可选取同角色其他动作已完成图（如 idle 的 chest_l），让当前动作（如 wet/touch）生成尽可能接近的效果', 'Pick a finished part from another pose (e.g. idle chest_l) to match it in wet/touch');
     } else if (state.genEngine === 'qwen21') {
-      hintEl.textContent = `已选参考「${state.crossRef.label}」：阶段1 Qwen 将作为双图 <image2> 参考该图外观与肤色，保留当前动作姿态/水滴`;
+      hintEl.textContent = T(
+        `已选参考「${state.crossRef.label}」：阶段1 Qwen 将作为双图 <image2> 参考该图外观与肤色，保留当前动作姿态/水滴`,
+        `Using "${state.crossRef.label}": Stage-1 Qwen passes it as <image2> while keeping current pose & details`
+      );
     } else {
-      hintEl.textContent = `已选参考「${state.crossRef.label}」：阶段2 SDXL 将自动用该图作为 IP-Adapter 外观参考`;
+      hintEl.textContent = T(
+        `已选参考「${state.crossRef.label}」：阶段2 SDXL 将自动用该图作为 IP-Adapter 外观参考`,
+        `Using "${state.crossRef.label}": Stage-2 SDXL uses it as IP-Adapter appearance reference`
+      );
     }
   }
 }
@@ -5403,7 +5815,7 @@ function setCrossRef(item, silent=false) {
   state.crossRef = {
     path: item.path,
     url: item.url || ('/api/file?path=' + encodeURIComponent(item.path)),
-    label: item.label || '参考图',
+    label: item.label || T('参考图', 'Reference'),
     mode: item.mode || 'single',
     regions: Array.isArray(item.regions) ? [...item.regions] : [],
     source: item.source || 'history',
@@ -5411,7 +5823,7 @@ function setCrossRef(item, silent=false) {
   renderCrossRefSelector();
   if (!state.hydratingProject) scheduleSaveProjectState();
   if (!silent) {
-    toast(`已设为跨动作参考图：${state.crossRef.label}（不写入游戏）`);
+    toast(T(`已设为跨动作参考图：${state.crossRef.label}（不写入游戏）`, `Set cross-action ref: ${state.crossRef.label} (local only)`));
   }
 }
 
@@ -5419,7 +5831,7 @@ function clearCrossRef(silent=false) {
   state.crossRef = null;
   renderCrossRefSelector();
   if (!state.hydratingProject) scheduleSaveProjectState();
-  if (!silent) toast('已清除跨动作参考图');
+  if (!silent) toast(T('已清除跨动作参考图', 'Cross-action reference cleared'));
 }
 
 function onCrossRefSelectChange() {
@@ -5442,7 +5854,7 @@ async function uploadCrossRefFile(inputEl) {
     const dataUrl = await new Promise((resolve, reject) => {
       const fr = new FileReader();
       fr.onload = () => resolve(String(fr.result || ''));
-      fr.onerror = () => reject(new Error('读取本地图片失败'));
+      fr.onerror = () => reject(new Error(T('读取本地图片失败', 'Failed to read local image')));
       fr.readAsDataURL(file);
     });
     const res = await apiPost('/api/ref/upload', { data_url: dataUrl, filename: file.name });
@@ -5457,9 +5869,9 @@ async function uploadCrossRefFile(inputEl) {
     };
     state.uploadedRefs = [item, ...(state.uploadedRefs || []).filter(x => x.path !== item.path)].slice(0, 8);
     setCrossRef(item, true);
-    toast(`已载入本地参考图：${item.label}（仅用于本地参考，未写入游戏）`);
+    toast(T(`已载入本地参考图：${item.label}（仅用于本地参考，未写入游戏）`, `Loaded local reference: ${item.label} (local only)`));
   } catch (e) {
-    toast('上传参考图失败: ' + e.message, true);
+    toast(T('上传参考图失败: ', 'Upload failed: ') + e.message, true);
   } finally {
     if (inputEl) inputEl.value = '';
   }
@@ -5485,9 +5897,9 @@ async function transferCrossRefAsBase() {
       }
     }
     renderCandidates();
-    toast('已按当前部件轮廓对齐生成本地精修底图（未写入游戏）；可切换阶段2微调或直接预览对比');
+    toast(T('已按当前部件轮廓对齐生成本地精修底图（未写入游戏）；可切换阶段2微调或直接预览对比', 'Aligned reference to silhouette as local refine base (not written to game)'));
   } catch (e) {
-    toast('轮廓对齐迁移失败: ' + e.message, true);
+    toast(T('轮廓对齐迁移失败: ', 'Alignment transfer failed: ') + e.message, true);
   }
 }
 
@@ -5507,10 +5919,10 @@ async function togglePinCandidate(c) {
     renderCandidates();
     refreshAtlasRefCandidates();
     toast(c.pinned
-      ? `已保留候选图 (seed=${c.seed ?? '-'})，下次重新生成不会被清除`
-      : `已取消保留 (seed=${c.seed ?? '-'})`);
+      ? T(`已保留候选图 (seed=${c.seed ?? '-'})，下次重新生成不会被清除`, `Pinned (seed=${c.seed ?? '-'}) — kept on next run`)
+      : T(`已取消保留 (seed=${c.seed ?? '-'})`, `Unpinned (seed=${c.seed ?? '-'})`));
   } catch (e) {
-    toast('切换保留状态失败: ' + e.message, true);
+    toast(T('切换保留状态失败: ', 'Pin toggle failed: ') + e.message, true);
   }
 }
 
@@ -5532,9 +5944,9 @@ async function unpinAllCurrentCandidates() {
     }
     renderCandidates();
     refreshAtlasRefCandidates();
-    toast(`已清空 ${Number(res.unpinned_count || 0)} 张候选图的保留标记`);
+    toast(T(`已清空 ${Number(res.unpinned_count || 0)} 张候选图的保留标记`, `Unpinned ${Number(res.unpinned_count || 0)} candidate(s)`));
   } catch (e) {
-    toast('清空保留标记失败: ' + e.message, true);
+    toast(T('清空保留标记失败: ', 'Unpin all failed: ') + e.message, true);
   }
 }
 
@@ -5552,9 +5964,9 @@ async function deleteCandidateItem(c) {
     state.candidates = (state.candidates || []).filter(item => item.path !== c.path);
     renderCandidates();
     refreshAtlasRefCandidates();
-    toast(`已删除候选图 (seed=${c.seed ?? '-'})`);
+    toast(T(`已删除候选图 (seed=${c.seed ?? '-'})`, `Deleted candidate (seed=${c.seed ?? '-'})`));
   } catch (e) {
-    toast('删除候选图失败: ' + e.message, true);
+    toast(T('删除候选图失败: ', 'Delete failed: ') + e.message, true);
   }
 }
 
@@ -5565,7 +5977,7 @@ function renderCandidates() {
   const pinnedTotal = (state.candidates || []).filter(c => c && c.pinned).length;
   if (pinBar && pinCntEl) {
     pinBar.style.display = pinnedTotal > 0 ? 'inline-flex' : 'none';
-    pinCntEl.textContent = `★ 已保留 ${pinnedTotal} 张`;
+    pinCntEl.textContent = T(`★ 已保留 ${pinnedTotal} 张`, `★ Pinned: ${pinnedTotal}`);
   }
   if (unpinBtn) unpinBtn.disabled = !!state.isGenerating;
 
@@ -5573,7 +5985,7 @@ function renderCandidates() {
   grid.innerHTML = '';
   const showPending = isCurrentTargetGenerating();
   if (!state.candidates.length && !showPending) {
-    grid.innerHTML = '<div style="color:var(--muted); grid-column:1/-1;">暂无候选图，点击右侧合成图选中部件并输入提示词后，点击「生成候选图」即可在此实时出图与挑选。</div>';
+    grid.innerHTML = `<div style="color:var(--muted); grid-column:1/-1;">${T('暂无候选图，点击右侧合成图选中部件并输入提示词后，点击「生成候选图」即可在此实时出图与挑选。', 'No candidates yet. Click a part on the composite image, enter a prompt, and click Generate.')}</div>`;
     return;
   }
   for (const c of state.candidates) {
@@ -5595,15 +6007,19 @@ function renderCandidates() {
     badge.className = 'cand-badge' + (isPreviewing ? ' previewing' : (isQwen ? ' qwen' : ''));
     const qPrefix = isQwen ? '[Qwen] ' : '';
     badge.textContent = isPreviewing
-      ? '已加入合成预览（再点移出）'
-      : (isRefining ? `${qPrefix}当前精修底图 (seed=${c.seed})` : `${qPrefix}加入合成图预览 (seed=${c.seed})`);
+      ? T('已加入合成预览（再点移出）', 'Staged on Preview (click to remove)')
+      : (isRefining
+        ? T(`${qPrefix}当前精修底图 (seed=${c.seed})`, `${qPrefix}Active Refine Base (seed=${c.seed})`)
+        : T(`${qPrefix}加入合成图预览 (seed=${c.seed})`, `${qPrefix}Stage on Preview (seed=${c.seed})`));
 
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'cand-del-btn';
     delBtn.textContent = '×';
     delBtn.disabled = !!(state.isGenerating && isRefining);
-    delBtn.title = delBtn.disabled ? '当前正作为精修底图生成中，暂不可删除' : '删除此候选图';
+    delBtn.title = delBtn.disabled
+      ? T('当前正作为精修底图生成中，暂不可删除', 'In use as refine base — cannot delete during generation')
+      : T('删除此候选图', 'Delete candidate');
     delBtn.onclick = ev => {
       ev.stopPropagation();
       deleteCandidateItem(c);
@@ -5616,7 +6032,7 @@ function renderCandidates() {
     if (isPinned) {
       const pTag = document.createElement('span');
       pTag.className = 'cand-pin-corner';
-      pTag.textContent = '★ 已保留';
+      pTag.textContent = T('★ 已保留', '★ Pinned');
       prev.appendChild(pTag);
     }
     const editRegs = c.box_meta_path
@@ -5633,16 +6049,16 @@ function renderCandidates() {
       if (editRegs.length === 1 && refRegs.length > 0) {
         const sTag = document.createElement('span');
         sTag.className = 'cand-scope-tag';
-        sTag.textContent = `仅改 ${editRegs[0]} · 参考图未改`;
-        sTag.title = `画布包含周边参考图以便对比衔接，实际仅修改 ${editRegs[0]}，不会改动 ${refRegs.join(', ')}`;
+        sTag.textContent = T(`仅改 ${editRegs[0]} · 参考图未改`, `${editRegs[0]} only · Ref untouched`);
+        sTag.title = T(`画布包含周边参考图以便对比衔接，实际仅修改 ${editRegs[0]}，不会改动 ${refRegs.join(', ')}`, `Only modifies ${editRegs[0]}; leaves ${refRegs.join(', ')} untouched`);
         prev.appendChild(sTag);
       } else if (editRegs.length > 1) {
         const sTag = document.createElement('span');
         sTag.className = 'cand-scope-tag';
         sTag.textContent = refRegs.length > 0
-          ? `改 ${editRegs.length} 个部件 · 参考 ${refRegs.length} 个`
-          : `改 ${editRegs.length} 个部件`;
-        sTag.title = `实际修改部件: ${editRegs.join(', ')}` + (refRegs.length ? `（仅参考: ${refRegs.join(', ')}）` : '');
+          ? T(`改 ${editRegs.length} 个部件 · 参考 ${refRegs.length} 个`, `Edit ${editRegs.length} · Ref ${refRegs.length}`)
+          : T(`改 ${editRegs.length} 个部件`, `Edit ${editRegs.length} parts`);
+        sTag.title = T(`实际修改部件: ${editRegs.join(', ')}`, `Editing: ${editRegs.join(', ')}`) + (refRegs.length ? T(`（仅参考: ${refRegs.join(', ')}）`, ` (ref: ${refRegs.join(', ')})`) : '');
         prev.appendChild(sTag);
       }
     }
@@ -5655,8 +6071,8 @@ function renderCandidates() {
       handoffBtn.type = 'button';
       handoffBtn.className = 'handoff-btn';
       handoffBtn.disabled = !!state.isGenerating;
-      handoffBtn.textContent = '送入阶段2：WAI 精修';
-      handoffBtn.title = '将该 Qwen 拆衣结构稿送入阶段2，自动切换 WAI (Denoise=0.42) 并释放 Qwen 显存';
+      handoffBtn.textContent = T('送入阶段2：WAI 精修', 'Send to Stage 2: WAI Refine');
+      handoffBtn.title = T('将该 Qwen 拆衣结构稿送入阶段2，自动切换 WAI (Denoise=0.42) 并释放 Qwen 显存', 'Send Qwen draft to Stage 2 WAI (Denoise=0.42) and free Qwen VRAM');
       handoffBtn.onclick = () => setRefineBase(c, { switchToSdxl: true });
       actions.appendChild(handoffBtn);
     }
@@ -5667,18 +6083,18 @@ function renderCandidates() {
     const pinBtn = document.createElement('button');
     pinBtn.type = 'button';
     pinBtn.className = 'pin-btn' + (isPinned ? ' active' : '');
-    pinBtn.textContent = isPinned ? '★ 已保留' : '☆ 保留候选';
+    pinBtn.textContent = isPinned ? T('★ 已保留', '★ Pinned') : T('☆ 保留候选', '☆ Pin');
     pinBtn.title = isPinned
-      ? '已加入候选保留池：下次重新生成不会被清除，再次点击可取消保留'
-      : '保留此图到候选列表前排，下次重新生成时不会被自动清除';
+      ? T('已加入候选保留池：下次重新生成不会被清除，再次点击可取消保留', 'Pinned: preserved across regenerations (click to unpin)')
+      : T('保留此图到候选列表前排，下次重新生成时不会被自动清除', 'Pin to front so next generation does not clear it');
     pinBtn.onclick = () => togglePinCandidate(c);
 
     const refBtn = document.createElement('button');
     refBtn.type = 'button';
     refBtn.className = 'refine-btn' + (isRefining ? ' active' : '');
     refBtn.disabled = !!state.isGenerating;
-    refBtn.textContent = isRefining ? '精修底图中' : '以此图继续优化';
-    refBtn.title = '不写入游戏，直接以这张候选图作为新底图并轻度降 Denoise 继续精修线条与过渡';
+    refBtn.textContent = isRefining ? T('精修底图中', 'Refining Base') : T('以此图继续优化', 'Refine This');
+    refBtn.title = T('不写入游戏，直接以这张候选图作为新底图并轻度降 Denoise 继续精修线条与过渡', 'Use this candidate as base image (local only) with lower Denoise');
     refBtn.onclick = () => setRefineBase(c);
 
     btnRow.appendChild(pinBtn);
@@ -5688,16 +6104,16 @@ function renderCandidates() {
     applyBtn.className = 'ok';
     if (c.box_meta_path) {
       if (editRegs.length === 1 && refRegs.length > 0) {
-        applyBtn.textContent = `仅应用 ${editRegs[0]} 到游戏`;
-        applyBtn.title = `仅将 ${editRegs[0]} 写入游戏 mods/，不会修改仅参考图层 (${refRegs.join(', ')})`;
+        applyBtn.textContent = T(`仅应用 ${editRegs[0]} 到游戏`, `Apply ${editRegs[0]} Only`);
+        applyBtn.title = T(`仅将 ${editRegs[0]} 写入游戏 mods/，不会修改仅参考图层 (${refRegs.join(', ')})`, `Writes only ${editRegs[0]} to mods/; leaves ${refRegs.join(', ')} untouched`);
       } else if (editRegs.length > 1) {
-        applyBtn.textContent = `应用 ${editRegs.length} 个修改部件到游戏`;
-        applyBtn.title = `仅将 ${editRegs.join(', ')} 写入游戏 mods/` + (refRegs.length ? `，不改参考图层 (${refRegs.join(', ')})` : '');
+        applyBtn.textContent = T(`应用 ${editRegs.length} 个修改部件到游戏`, `Apply ${editRegs.length} Parts to Game`);
+        applyBtn.title = T(`仅将 ${editRegs.join(', ')} 写入游戏 mods/`, `Writes ${editRegs.join(', ')} to mods/`) + (refRegs.length ? T(`，不改参考图层 (${refRegs.join(', ')})`, ` (ref ${refRegs.join(', ')} untouched)`) : '');
       } else {
-        applyBtn.textContent = editRegs.length === 1 ? `应用 ${editRegs[0]} 到游戏` : '反投影应用到游戏（热生效）';
+        applyBtn.textContent = editRegs.length === 1 ? T(`应用 ${editRegs[0]} 到游戏`, `Apply ${editRegs[0]} to Game`) : T('反投影应用到游戏（热生效）', 'Apply to Game (Hot Reload)');
       }
     } else {
-      applyBtn.textContent = '应用到游戏（热生效）';
+      applyBtn.textContent = T('应用到游戏（热生效）', 'Apply to Game (Hot Reload)');
     }
     applyBtn.onclick = () => applyCandidate(c);
 
@@ -5717,16 +6133,16 @@ function renderCandidates() {
     clk.id = 'candPendingClock';
     clk.style.fontWeight = '600';
     clk.textContent = state.isCancelling
-      ? `正在停止 (${state.activeJobCompleted}/${state.activeJobTotal}) · ${state.activeJobElapsed.toFixed(1)}s`
-      : `生成中 ${state.activeJobCompleted}/${state.activeJobTotal} 张 · ${state.activeJobElapsed.toFixed(1)}s`;
+      ? T(`正在停止 (${state.activeJobCompleted}/${state.activeJobTotal}) · ${state.activeJobElapsed.toFixed(1)}s`, `Stopping (${state.activeJobCompleted}/${state.activeJobTotal}) · ${state.activeJobElapsed.toFixed(1)}s`)
+      : T(`生成中 ${state.activeJobCompleted}/${state.activeJobTotal} 张 · ${state.activeJobElapsed.toFixed(1)}s`, `Generating ${state.activeJobCompleted}/${state.activeJobTotal} · ${state.activeJobElapsed.toFixed(1)}s`);
     const sub = document.createElement('div');
     sub.style.cssText = 'font-size:11px; color:var(--muted);';
-    sub.textContent = '每做好 1 张即刻显示在左侧；可随时停止';
+    sub.textContent = T('每做好 1 张即刻显示在左侧；可随时停止', 'Images appear as each finishes; stop anytime');
     const sBtn = document.createElement('button');
     sBtn.type = 'button';
     sBtn.className = 'danger';
     sBtn.disabled = !!state.isCancelling;
-    sBtn.textContent = state.isCancelling ? '正在停止...' : '停止生成';
+    sBtn.textContent = state.isCancelling ? T('正在停止...', 'Stopping...') : T('停止生成', 'Stop');
     sBtn.onclick = () => stopGeneration();
     pend.appendChild(sp);
     pend.appendChild(clk);
@@ -5752,14 +6168,14 @@ async function applyCandidate(c) {
         rerender: !useMods,
       });
       updateModButtons(res);
-      toast(`已按 Spine UV 反投影拆回 ${(res.applied_regions || []).join('+')} 到 mods/${(res.page_names || [res.page_name]).join(', ')}，约 0.35 秒热生效`);
+      toast(T(`已按 Spine UV 反投影拆回 ${(res.applied_regions || []).join('+')} 到 mods/${(res.page_names || [res.page_name]).join(', ')}，约 0.35 秒热生效`, `Applied ${(res.applied_regions || []).join('+')} to mods/${(res.page_names || [res.page_name]).join(', ')} (~0.35s reload)`));
       refreshStatus();
       refreshAtlasRegions();
       refreshPartHistory();
       if (useMods) refreshCompositePreview();
       if (!state.hydratingProject) scheduleSaveProjectState();
     } catch (e) {
-      toast('联合应用失败: ' + e.message, true);
+      toast(T('联合应用失败: ', 'Multi-part apply failed: ') + e.message, true);
     }
     return;
   }
@@ -5779,7 +6195,7 @@ async function applyCandidate(c) {
       rerender: !useMods,
     });
     updateModButtons(res);
-    toast(`已回贴到 mods/${res.page_name}，开着游戏约 0.35 秒自动刷新（或按 F10）`);
+    toast(T(`已回贴到 mods/${res.page_name}，开着游戏约 0.35 秒自动刷新（或按 F10）`, `Applied to mods/${res.page_name} (~0.35s reload or press F10)`));
     refreshStatus();
     refreshAtlasRegions();
     refreshPartHistory();
@@ -5789,7 +6205,7 @@ async function applyCandidate(c) {
     }
     if (!state.hydratingProject) scheduleSaveProjectState();
   } catch (e) {
-    toast('应用失败: ' + e.message, true);
+    toast(T('应用失败: ', 'Apply failed: ') + e.message, true);
   }
 }
 
@@ -5811,7 +6227,7 @@ async function undoMod() {
     if (!res.can_undo) state.boxUndoPages = [];
     updateModButtons(res);
     const label = (res.page_names || [res.page_name]).join(', ');
-    toast(res.ok ? `已撤销 mods/${label} 上一步改动` : (res.message || '无法撤销'));
+    toast(res.ok ? T(`已撤销 mods/${label} 上一步改动`, `Undid last edit on mods/${label}`) : (res.message || T('无法撤销', 'Nothing to undo')));
     await syncCharModFlagsFromCatalog();
     await refreshAtlasRegions();
     await refreshPartHistory();
@@ -5823,7 +6239,7 @@ async function undoMod() {
       updateCompositeHighlight();
     }
   } catch (e) {
-    toast('撤销失败: ' + e.message, true);
+    toast(T('撤销失败: ', 'Undo failed: ') + e.message, true);
   }
 }
 
@@ -5860,8 +6276,8 @@ async function revertCurrentAtlas() {
     updateModButtons(res);
     const cnt = (res.removed_pages || []).length;
     toast(cnt > 0
-      ? `已一键还原当前服装（清理 ${cnt} 个 mods 贴图：${res.removed_pages.join(', ')}），游戏约 0.35 秒恢复官方原图`
-      : '当前服装已经是官方原图');
+      ? T(`已一键还原当前服装（清理 ${cnt} 个 mods 贴图：${res.removed_pages.join(', ')}），游戏约 0.35 秒恢复官方原图`, `Reverted outfit (removed ${cnt} file(s): ${res.removed_pages.join(', ')})`)
+      : T('当前服装已经是官方原图', 'Outfit is already official original'));
     refreshStatus();
     await refreshAtlasRegions();
     refreshPartHistory();
@@ -5873,7 +6289,7 @@ async function revertCurrentAtlas() {
       updateCompositeHighlight();
     }
   } catch (e) {
-    toast('还原当前服装失败: ' + e.message, true);
+    toast(T('还原当前服装失败: ', 'Revert outfit failed: ') + e.message, true);
   }
 }
 
@@ -5881,13 +6297,16 @@ async function revertCurrentCharacter() {
   if (!state.selectedChar || state.selectedChar.unique_char_id === -1) return;
   const allAtlases = (state.selectedChar.atlases || []).map(a => a.atlas_path).filter(Boolean);
   if (!allAtlases.length) {
-    toast('该角色当前没有可用图集');
+    toast(T('该角色当前没有可用图集', 'No atlases available for this character'));
     return;
   }
   const modCountHint = (state.selectedChar.atlases || []).filter(a =>
     a.has_active_mod || (state.selectedAtlas && state.selectedAtlas.atlas_path === a.atlas_path && (state.regions || []).some(r => r.is_modified))
   ).length;
-  if (!confirm(`确定一键还原【${state.selectedChar.char_name}】名下全部服装图集（当前检测到约 ${Math.max(1, modCountHint)} 套含修改）的 MOD 吗？\n（还原后仍可点右上角「撤销上一步」恢复）`)) {
+  if (!confirm(T(
+    `确定一键还原【${state.selectedChar.char_name}】名下全部服装图集（当前检测到约 ${Math.max(1, modCountHint)} 套含修改）的 MOD 吗？\n（还原后仍可点右上角「撤销上一步」恢复）`,
+    `Revert all MODs across all outfits for [${state.selectedChar.char_name}] (~${Math.max(1, modCountHint)} outfit(s))?\n(You can still use Undo to restore.)`
+  ))) {
     return;
   }
   try {
@@ -5906,8 +6325,8 @@ async function revertCurrentCharacter() {
     updateModButtons(res);
     const cnt = (res.removed_pages || []).length;
     toast(cnt > 0
-      ? `已一键还原【${state.selectedChar.char_name}】全部修改（清理 ${cnt} 个 mods 贴图），游戏约 0.35 秒恢复官方原图`
-      : `【${state.selectedChar.char_name}】已经是官方原图`);
+      ? T(`已一键还原【${state.selectedChar.char_name}】全部修改（清理 ${cnt} 个 mods 贴图），游戏约 0.35 秒恢复官方原图`, `Reverted all edits for [${state.selectedChar.char_name}] (removed ${cnt} file(s))`)
+      : T(`【${state.selectedChar.char_name}】已经是官方原图`, `[${state.selectedChar.char_name}] is already official original`));
     refreshStatus();
     await refreshAtlasRegions();
     refreshPartHistory();
@@ -5919,12 +6338,14 @@ async function revertCurrentCharacter() {
       updateCompositeHighlight();
     }
   } catch (e) {
-    toast('还原角色全部修改失败: ' + e.message, true);
+    toast(T('还原角色全部修改失败: ', 'Revert character failed: ') + e.message, true);
   }
 }
 
 async function initStudio() {
+  applyStudioStaticI18n();
   state.hydratingProject = true;
+  syncStudioDynamicChrome();
   try {
     const [, proj, catData] = await Promise.all([
       refreshStatus(),

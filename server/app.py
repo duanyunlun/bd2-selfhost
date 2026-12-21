@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -298,6 +299,9 @@ class Handler(BaseHTTPRequestHandler):
     _bundle_cache_lock = threading.Lock()
     _bundle_cache_index_sig: tuple[str, float] | None = None
     _bundle_cache_index_map: dict[str, tuple[str, str]] = {}
+    _sa_catalog_hash_lock = threading.Lock()
+    _sa_catalog_hash_sig: tuple[str, float, int] | None = None
+    _sa_catalog_hash_bytes: bytes | None = None
 
     @staticmethod
     def _has_unsafe_rel_parts(rel: str) -> bool:
@@ -348,7 +352,7 @@ class Handler(BaseHTTPRequestHandler):
         ):
             if os.path.isfile(rel_cfg):
                 try:
-                    with open(rel_cfg, encoding="utf-8") as f:
+                    with open(rel_cfg, encoding="utf-8-sig") as f:
                         gd = str((json.load(f) or {}).get(key) or "").strip()
                     if gd and os.path.isdir(gd):
                         return gd
@@ -365,7 +369,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg_path = os.path.join(_REPO_ROOT, "launcher", "config.json")
         if os.path.isfile(cfg_path):
             try:
-                with open(cfg_path, encoding="utf-8") as f:
+                with open(cfg_path, encoding="utf-8-sig") as f:
                     cd = str((json.load(f) or {}).get("cache_dir") or "").strip()
                 if cd:
                     cands.append(cd)
@@ -469,9 +473,67 @@ class Handler(BaseHTTPRequestHandler):
         return f"{plat}/{res}/{use}/{rest}"
 
     @classmethod
+    def _streaming_catalog_path(cls) -> str | None:
+        gd = cls._resolve_game_dir_for_fallback()
+        if not gd:
+            return None
+        return cls._safe_join_under(gd, os.path.join("BrownDust II_Data", "StreamingAssets", "aa", "catalog.json"))
+
+    @classmethod
+    def _streaming_catalog_hash_bytes(cls, sa_cat_path: str) -> bytes | None:
+        try:
+            st = os.stat(sa_cat_path)
+            sig = (os.path.realpath(sa_cat_path), st.st_mtime, st.st_size)
+        except OSError:
+            return None
+        with cls._sa_catalog_hash_lock:
+            if cls._sa_catalog_hash_sig == sig and cls._sa_catalog_hash_bytes:
+                return cls._sa_catalog_hash_bytes
+            result: bytes | None = None
+            try:
+                with open(sa_cat_path, "rb") as f:
+                    head = f.read(4096)
+                m = re.search(rb'"m_BuildResultHash"\s*:\s*"([0-9a-fA-F]{16,64})"', head)
+                if m:
+                    result = m.group(1)
+                else:
+                    h = hashlib.md5()
+                    with open(sa_cat_path, "rb") as f:
+                        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                            h.update(chunk)
+                    result = h.hexdigest().encode("ascii")
+            except OSError:
+                return None
+            cls._sa_catalog_hash_sig = sig
+            cls._sa_catalog_hash_bytes = result
+            return result
+
+    @classmethod
+    def _is_catalog_file_stale_vs_streaming(cls, cat_path: str | None, sa_cat_path: str | None) -> bool:
+        if not cat_path or not sa_cat_path or not os.path.isfile(cat_path):
+            return False
+        try:
+            return (
+                os.path.getsize(cat_path) < os.path.getsize(sa_cat_path)
+                and (os.path.getmtime(sa_cat_path) - os.path.getmtime(cat_path) > 86400)
+            )
+        except OSError:
+            return False
+
+    @classmethod
+    def _is_addr_dir_stale_vs_streaming(cls, addr_dir: str, sa_cat_path: str | None) -> bool:
+        if not sa_cat_path:
+            return False
+        addr_cat = cls._safe_join_under(addr_dir, "catalog_alpha.json")
+        if not addr_cat:
+            return bool(cls._safe_join_under(addr_dir, "catalog_alpha.hash"))
+        return cls._is_catalog_file_stale_vs_streaming(addr_cat, sa_cat_path)
+
+    @classmethod
     def _resolve_cdn_static(cls, raw_rel: str) -> tuple[str | None, bytes | None, str]:
         if cls._has_unsafe_rel_parts(raw_rel):
             return None, None, "unsafe"
+        raw_rel = re.sub(r"/+", "/", raw_rel).lstrip("/")
         cdn_root = config.abs_path("cdn.root_dir")
         direct = cls._safe_join_under(cdn_root, raw_rel.replace("/", os.sep))
         if direct:
@@ -508,32 +570,42 @@ class Handler(BaseHTTPRequestHandler):
                 for vdir in sorted(os.listdir(plat_res_dir), reverse=True):
                     if os.path.isdir(os.path.join(plat_res_dir, vdir)):
                         _push_pair(r_try, vdir)
+        sa_cat = cls._streaming_catalog_path() if "/" not in rest and rest in ("catalog_alpha.hash", "catalog_alpha.json", "catalog_alpha_file_hash.json") else None
+        is_catalog_meta = rest in ("catalog_alpha.hash", "catalog_alpha.json") and "/" not in rest
         for r_try, v in search_pairs:
             hit = cls._safe_join_under(cdn_root, os.path.join(plat, r_try, v, rest_os))
             if hit:
+                if is_catalog_meta and v != ver and sa_cat:
+                    cand_cat = cls._safe_join_under(cdn_root, os.path.join(plat, r_try, v, "catalog_alpha.json"))
+                    if cls._is_catalog_file_stale_vs_streaming(cand_cat, sa_cat):
+                        continue
                 tag = f"cdn:{r_try}/{v}" if (r_try != res or v != ver) else ""
                 return hit, None, tag
 
         # 2) 当 CDN_ROOT 尚未填充时（例如全新绿色版或纯英文系统首启），回退到本地 Addressables / StreamingAssets
         if "/" not in rest:
             addr_dirs = cls._client_addressables_dirs()
+            if sa_cat is None:
+                sa_cat = cls._streaming_catalog_path()
+            fresh_addr_dirs = [ad for ad in addr_dirs if not cls._is_addr_dir_stale_vs_streaming(ad, sa_cat)]
             if rest == "catalog_alpha.hash":
-                for ad in addr_dirs:
+                for ad in fresh_addr_dirs:
                     hit = cls._safe_join_under(ad, "catalog_alpha.hash")
-                    if hit:
+                    if hit and (not sa_cat or cls._safe_join_under(ad, "catalog_alpha.json")):
                         return hit, None, "fallback=addr"
+                if sa_cat:
+                    hbytes = cls._streaming_catalog_hash_bytes(sa_cat)
+                    if hbytes:
+                        return None, hbytes, "fallback=streamingassets"
             elif rest == "catalog_alpha.json":
-                for ad in addr_dirs:
+                for ad in fresh_addr_dirs:
                     hit = cls._safe_join_under(ad, "catalog_alpha.json")
                     if hit:
                         return hit, None, "fallback=addr"
-                gd = cls._resolve_game_dir_for_fallback()
-                if gd:
-                    hit = cls._safe_join_under(gd, os.path.join("BrownDust II_Data", "StreamingAssets", "aa", "catalog.json"))
-                    if hit:
-                        return hit, None, "fallback=streamingassets"
+                if sa_cat:
+                    return sa_cat, None, "fallback=streamingassets"
             elif rest == "catalog_alpha_file_hash.json":
-                for ad in addr_dirs:
+                for ad in (fresh_addr_dirs or addr_dirs):
                     hit = cls._safe_join_under(ad, "file.json")
                     if hit:
                         return hit, None, "fallback=addr"
@@ -559,6 +631,7 @@ class Handler(BaseHTTPRequestHandler):
     def _resolve_gamedata_static(cls, raw_rel: str) -> tuple[str | None, str]:
         if cls._has_unsafe_rel_parts(raw_rel):
             return None, "unsafe"
+        raw_rel = re.sub(r"/+", "/", raw_rel).lstrip("/")
         gd_root = config.abs_path("cdn.gamedata_root_dir")
         direct = cls._safe_join_under(gd_root, raw_rel.replace("/", os.sep))
         if direct:
@@ -587,6 +660,7 @@ class Handler(BaseHTTPRequestHandler):
         full: str | None = None
         tag = ""
         is_json = False
+        is_hash = path.lower().endswith(".hash")
 
         if path.startswith("/ServerData/"):
             raw_rel = path.lstrip("/")
@@ -634,6 +708,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(206)
                 if is_json:
                     self.send_header("Content-Type", "application/json; charset=utf-8")
+                elif is_hash:
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
                 self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Length", str(len(chunk)))
@@ -646,6 +722,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         if is_json:
             self.send_header("Content-Type", "application/json; charset=utf-8")
+        elif is_hash:
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(size))
         self.end_headers()

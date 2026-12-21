@@ -101,8 +101,8 @@ def maintenance_info(req: Request) -> Response:
 @route("ServerInfo")
 def server_info(req: Request) -> Response:
     base = _public_base()
-    cdn = (config.get("public.cdn_url") or "").strip() or (base + "cdn/ServerData")
-    gamedata = (config.get("public.gamedata_url") or "").strip() or (base + "gamedata")
+    cdn = ((config.get("public.cdn_url") or "").strip() or (base + "cdn/ServerData")).rstrip("/")
+    gamedata = ((config.get("public.gamedata_url") or "").strip() or (base + "gamedata")).rstrip("/")
 
     chat_addr = str(config.get("server.chat_address", "") or "")
     if not chat_addr and bool(config.get("tcp_gateway.enabled", True)):

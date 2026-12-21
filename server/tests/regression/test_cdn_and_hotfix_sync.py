@@ -54,6 +54,8 @@ class TestCdnAndHotfixSync(unittest.TestCase):
     def tearDown(self):
         app_mod.Handler._bundle_cache_index_sig = None
         app_mod.Handler._bundle_cache_index_map = {}
+        app_mod.Handler._sa_catalog_hash_sig = None
+        app_mod.Handler._sa_catalog_hash_bytes = None
         self._tmp.cleanup()
 
     def test_sync_check_under_cp1252_does_not_crash(self):
@@ -367,6 +369,156 @@ class TestCdnAndHotfixSync(unittest.TestCase):
             p_b, _, tag_b = app_mod.Handler._resolve_cdn_static("ServerData/StandaloneWindows64/HD/20261202213817/common/big_test.bundle")
             self.assertEqual(os.path.realpath(p_b), os.path.realpath(bundle_src))
             self.assertEqual(tag_b, "fallback=cache")
+
+    def test_streaming_assets_catalog_hash_fallback_stale_guard_and_double_slash(self):
+        import time
+
+        fake_root = os.path.join(self.tmp, "sa_ws")
+        cdn_root = os.path.join(fake_root, "empty_cdn")
+        gd_root = os.path.join(fake_root, "empty_gd")
+        off_state = os.path.join(fake_root, "client", "state", "official")
+        priv_state = os.path.join(fake_root, "client", "state", "private")
+        game_dir = os.path.join(self.tmp, "mock_game")
+        sa_cat = os.path.join(game_dir, "BrownDust II_Data", "StreamingAssets", "aa", "catalog.json")
+        fake_home = os.path.join(self.tmp, "sa_home")
+        os.makedirs(cdn_root, exist_ok=True)
+        os.makedirs(gd_root, exist_ok=True)
+        os.makedirs(off_state, exist_ok=True)
+        os.makedirs(priv_state, exist_ok=True)
+        os.makedirs(os.path.dirname(sa_cat), exist_ok=True)
+        os.makedirs(fake_home, exist_ok=True)
+
+        sa_hash = b"5487f50e041d12f8d344e7439e5621cf"
+        sa_payload = b'{"m_LocatorId":"AddressablesMainContentCatalog","m_BuildResultHash":"5487f50e041d12f8d344e7439e5621cf","pad":"' + (b"x" * 200) + b'"}'
+        with open(sa_cat, "wb") as f:
+            f.write(sa_payload)
+
+        fake_cfg = _FakeConfig(cdn_root, gd_root, mirror_ver="20261218115003", version="20261218115003")
+        with mock.patch.object(app_mod, "config", fake_cfg), \
+             mock.patch.object(app_mod, "_REPO_ROOT", fake_root), \
+             mock.patch.dict(os.environ, {"USERPROFILE": fake_home, "BD2_GAME_DIR": game_dir, "BD2_CACHE_DIR": ""}, clear=False):
+            app_mod.Handler._sa_catalog_hash_sig = None
+            app_mod.Handler._sa_catalog_hash_bytes = None
+
+            # 1) 空 CDN + 空 client/state -> 回退 StreamingAssets catalog_alpha.hash 与 catalog_alpha.json
+            p_h, b_h, tag_h = app_mod.Handler._resolve_cdn_static("ServerData/StandaloneWindows64/HD/20261218115003/catalog_alpha.hash")
+            self.assertIsNone(p_h)
+            self.assertEqual(b_h, sa_hash)
+            self.assertEqual(tag_h, "fallback=streamingassets")
+
+            p_c, _, tag_c = app_mod.Handler._resolve_cdn_static("ServerData/StandaloneWindows64/HD/20261218115003/catalog_alpha.json")
+            self.assertEqual(os.path.realpath(p_c), os.path.realpath(sa_cat))
+            self.assertEqual(tag_c, "fallback=streamingassets")
+
+            # 2) 双斜杠 URL 归一化仍可命中
+            p_h2, b_h2, tag_h2 = app_mod.Handler._resolve_cdn_static("ServerData//StandaloneWindows64/HD/20261218115003/catalog_alpha.hash")
+            self.assertIsNone(p_h2)
+            self.assertEqual(b_h2, sa_hash)
+            self.assertEqual(tag_h2, "fallback=streamingassets")
+
+            # 3) 陈旧 addr_dir（catalog_alpha.json 更小且早于 StreamingAssets 超过 2 天）应被跳过
+            stale_addr = os.path.join(off_state, "com.unity.addressables")
+            os.makedirs(stale_addr, exist_ok=True)
+            stale_hash = os.path.join(stale_addr, "catalog_alpha.hash")
+            stale_cat = os.path.join(stale_addr, "catalog_alpha.json")
+            with open(stale_hash, "wb") as f:
+                f.write(b"00000000000000000000000000000000")
+            with open(stale_cat, "wb") as f:
+                f.write(b'{"old":1}')
+            old_ts = time.time() - 86400 * 3
+            os.utime(stale_cat, (old_ts, old_ts))
+            os.utime(stale_hash, (old_ts, old_ts))
+
+            _, b_h3, tag_h3 = app_mod.Handler._resolve_cdn_static("ServerData/StandaloneWindows64/HD/20261218115003/catalog_alpha.hash")
+            self.assertEqual(b_h3, sa_hash)
+            self.assertEqual(tag_h3, "fallback=streamingassets")
+            p_c3, _, tag_c3 = app_mod.Handler._resolve_cdn_static("ServerData/StandaloneWindows64/HD/20261218115003/catalog_alpha.json")
+            self.assertEqual(os.path.realpath(p_c3), os.path.realpath(sa_cat))
+            self.assertEqual(tag_c3, "fallback=streamingassets")
+
+        # 4) sync_official_hotfix._sync_addressables 在缺少 official catalog_alpha.hash 时应从 StreamingAssets 初始化 HD/SD
+        empty_off = os.path.join(self.tmp, "empty_off_sync")
+        os.makedirs(empty_off, exist_ok=True)
+        sync_cdn = os.path.join(self.tmp, "sa_sync_cdn")
+        os.makedirs(sync_cdn, exist_ok=True)
+        srv_cfg = {
+            "cdn": {
+                "version": "20261218115003",
+                "version_sd": "20261218115003",
+                "resolution": "HD",
+                "mirror_version": "20261218115003",
+            }
+        }
+        trace_info = {"client_version": "", "bundle_version": "", "gamedata_version": "", "session": ""}
+        with mock.patch.object(soh, "ROOT_DIR", fake_root), \
+             mock.patch.object(soh, "OFFICIAL_STATE", empty_off), \
+             mock.patch.object(soh, "PRIVATE_STATE", priv_state), \
+             mock.patch.object(soh, "CDN_ROOT", sync_cdn), \
+             mock.patch.object(soh, "GAME_DIR", game_dir), \
+             mock.patch.object(soh, "LL_GAME_DIR", os.path.join(fake_root, "nonexistent_ll")), \
+             mock.patch.object(soh, "_read_official_playerprefs_bundle_info", return_value=("HD", "")):
+            changed, info = soh._sync_addressables(srv_cfg, trace_info, {}, check_only=False, force=False)
+            self.assertTrue(changed)
+            self.assertEqual(info["catalog_hash"], sa_hash.decode("ascii"))
+            self.assertEqual(info["version"], "20261218115003")
+            for res in ("HD", "SD"):
+                out_dir = os.path.join(sync_cdn, "StandaloneWindows64", res, "20261218115003")
+                with open(os.path.join(out_dir, "catalog_alpha.hash"), "rb") as f:
+                    self.assertEqual(f.read().strip(), sa_hash)
+                self.assertTrue(os.path.isfile(os.path.join(out_dir, "catalog_alpha.json")))
+                self.assertTrue(os.path.isfile(os.path.join(out_dir, "catalog_sound.json")))
+
+        # 5) DSH P1 回归：历史旧 CDN 不应遮挡新版 StreamingAssets；孤立旧 hash 不应与新版 JSON 混配
+        stale_cdn_ver = os.path.join(cdn_root, "StandaloneWindows64", "HD", "20261202213817")
+        os.makedirs(stale_cdn_ver, exist_ok=True)
+        with open(os.path.join(stale_cdn_ver, "catalog_alpha.hash"), "wb") as f:
+            f.write(b"11111111111111111111111111111111")
+        with open(os.path.join(stale_cdn_ver, "catalog_alpha.json"), "wb") as f:
+            f.write(b'{"old":1}')
+        old_ts = time.time() - 86400 * 3
+        os.utime(os.path.join(stale_cdn_ver, "catalog_alpha.hash"), (old_ts, old_ts))
+        os.utime(os.path.join(stale_cdn_ver, "catalog_alpha.json"), (old_ts, old_ts))
+        orphan_off = os.path.join(self.tmp, "orphan_off_state")
+        orphan_addr = os.path.join(orphan_off, "com.unity.addressables")
+        os.makedirs(orphan_addr, exist_ok=True)
+        with open(os.path.join(orphan_addr, "catalog_alpha.hash"), "wb") as f:
+            f.write(b"22222222222222222222222222222222")
+        fake_root_orphan = os.path.join(self.tmp, "orphan_root")
+        os.makedirs(os.path.join(fake_root_orphan, "client", "state", "official", "com.unity.addressables"), exist_ok=True)
+        with open(os.path.join(fake_root_orphan, "client", "state", "official", "com.unity.addressables", "catalog_alpha.hash"), "wb") as f:
+            f.write(b"22222222222222222222222222222222")
+        with mock.patch.object(app_mod, "config", fake_cfg), \
+             mock.patch.object(app_mod, "_REPO_ROOT", fake_root_orphan), \
+             mock.patch.dict(os.environ, {"USERPROFILE": fake_home, "BD2_GAME_DIR": game_dir, "BD2_CACHE_DIR": ""}, clear=False):
+            _, b_h4, tag_h4 = app_mod.Handler._resolve_cdn_static("ServerData/StandaloneWindows64/HD/20261218115003/catalog_alpha.hash")
+            self.assertEqual(b_h4, sa_hash)
+            self.assertEqual(tag_h4, "fallback=streamingassets")
+
+        # 6) DSH P1 回归：StreamingAssets 二次同步不应触发 FileNotFoundError，且不得把新 CDN 版本戳降回旧值
+        with mock.patch.object(soh, "ROOT_DIR", fake_root), \
+             mock.patch.object(soh, "OFFICIAL_STATE", empty_off), \
+             mock.patch.object(soh, "PRIVATE_STATE", priv_state), \
+             mock.patch.object(soh, "CDN_ROOT", sync_cdn), \
+             mock.patch.object(soh, "GAME_DIR", game_dir), \
+             mock.patch.object(soh, "LL_GAME_DIR", os.path.join(fake_root, "nonexistent_ll")), \
+             mock.patch.object(soh, "_read_official_playerprefs_bundle_info", return_value=("HD", "20261202213817")):
+            old_cdn_hash = os.path.join(sync_cdn, "StandaloneWindows64", "HD", "20261218115003", "catalog_alpha.hash")
+            with open(old_cdn_hash, "wb") as f:
+                f.write(b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+            srv_cfg2 = {
+                "cdn": {
+                    "version": "20261218115003",
+                    "version_sd": "20261218115003",
+                    "resolution": "HD",
+                    "mirror_version": "20261218115003",
+                }
+            }
+            changed2, info2 = soh._sync_addressables(srv_cfg2, {"client_version": "", "bundle_version": "20261202213817", "gamedata_version": "", "session": ""}, {}, check_only=False, force=False)
+            self.assertTrue(changed2)
+            self.assertEqual(info2["version"], "20261218115003")
+            self.assertEqual(srv_cfg2["cdn"]["version"], "20261218115003")
+            with open(old_cdn_hash, "rb") as f:
+                self.assertEqual(f.read().strip(), sa_hash)
 
 
 if __name__ == "__main__":
