@@ -365,6 +365,9 @@ class TestClientAndUpdater(unittest.TestCase):
             build_rel_src = f.read()
         self.assertNotIn("'server.key'", build_rel_src, "build_release.ps1 严禁将 server.key 打入公开发行包")
         self.assertIn("BepInEx\\plugins", build_rel_src, "build_release.ps1 应确保 bepinex-base 包含 BepInEx\\plugins 目录")
+        self.assertIn("'ensure_proxy_bypass.ps1'", build_rel_src, "build_release.ps1 必须打包 server\\tools\\ensure_proxy_bypass.ps1")
+        upd_section = build_rel_src.split("# 生成轻量热更新补丁 ZIP", 1)[1]
+        self.assertNotIn("client\\bepinex-base\\*", upd_section, "热更新补丁不得排除 client\\bepinex-base")
         self.assertIn(".safetensors", build_rel_src, "build_release.ps1 必须拦截模型权重文件入包")
         self.assertIn(".patch", build_rel_src, "build_release.ps1 必须拦截 Fooocus .patch 权重入包")
         self.assertIn("mods\\README.md", build_rel_src, "build_release.ps1 必须校验 mods 目录仅含 README.md")
@@ -914,6 +917,109 @@ class TestClientAndUpdater(unittest.TestCase):
         r = self._run_ps(self.win_ps, probe_ps)
         self.assertEqual(r.returncode, 0, f"PS 5.1 Save/Restore-Profile 失败: stdout={r.stdout}\nstderr={r.stderr}")
         self.assertIn("PROFILE_REG_PS51_OK", r.stdout)
+
+    def test_apply_private_upgrades_outdated_doorstop_and_bepinex_core(self):
+        """Issue #13: apply_private.ps1 应以 client\\bepinex-base 为优先基准按 SHA-256 覆盖旧 Doorstop 与 BepInEx\\core，并保留用户配置。"""
+        import hashlib
+        ws, game, _prof = self._build_mock_workspace("upgrade_doorstop")
+        shutil.copy2(os.path.join(ROOT_DIR, "client", "apply_private.ps1"), os.path.join(ws, "client", "apply_private.ps1"))
+
+        # 将模拟游戏 DLL 置为 expectPatch（直接走快路径，避免调补丁链）
+        patched_bytes = b"MOCK-PATCHED-DLL-V1311"
+        patched_h8 = hashlib.sha256(patched_bytes).hexdigest()[:8].upper()
+        with open(os.path.join(game, "BrownDust II_Data", "Managed", "Assembly-CSharp.dll"), "wb") as f:
+            f.write(patched_bytes)
+        mf_path = os.path.join(ws, "client", "manifest.json")
+        with open(mf_path, "r", encoding="utf-8") as f:
+            mf = json.load(f)
+        mf["current_patched"] = patched_h8
+        with open(mf_path, "w", encoding="utf-8") as f:
+            json.dump(mf, f, ensure_ascii=False, indent=2)
+
+        root_files = {
+            "winhttp.dll": b"DOORSTOP-4.4.0-NEW",
+            "doorstop_config.ini": b"[General]\ntarget_assembly=BepInEx\\core\\BepInEx.Preloader.dll\n",
+            ".doorstop_version": b"4.4.0",
+            "changelog.txt": b"new changelog 4.4.0",
+        }
+        old_files = {
+            "winhttp.dll": b"DOORSTOP-3.4.0-OLD",
+            "doorstop_config.ini": b"[UnityDoorstop]\ntargetAssembly=BepInEx\\core\\BepInEx.Preloader.dll\n",
+            ".doorstop_version": b"3.4.0",
+            "changelog.txt": b"old changelog 3.4.0",
+        }
+        base_dir = os.path.join(ws, "client", "bepinex-base")
+        bak_dir = os.path.join(ws, "backups", "bepinex")
+        os.makedirs(os.path.join(base_dir, "BepInEx", "core"), exist_ok=True)
+        os.makedirs(os.path.join(bak_dir, "BepInEx", "core"), exist_ok=True)
+        os.makedirs(os.path.join(game, "BepInEx", "core"), exist_ok=True)
+        os.makedirs(os.path.join(game, "BepInEx", "config"), exist_ok=True)
+
+        for name, data in root_files.items():
+            with open(os.path.join(base_dir, name), "wb") as f:
+                f.write(data)
+        with open(os.path.join(base_dir, "BepInEx", "core", "BepInEx.Preloader.dll"), "wb") as f:
+            f.write(b"PRELOADER-5.4.23.3-NEW")
+
+        # 故意在 backups/bepinex 放旧版，验证 client/bepinex-base 优先级更高且不被污染
+        for name, data in old_files.items():
+            with open(os.path.join(bak_dir, name), "wb") as f:
+                f.write(data)
+            with open(os.path.join(game, name), "wb") as f:
+                f.write(data)
+        with open(os.path.join(bak_dir, "BepInEx", "core", "BepInEx.Preloader.dll"), "wb") as f:
+            f.write(b"PRELOADER-OLD-BAK")
+        with open(os.path.join(game, "BepInEx", "core", "BepInEx.Preloader.dll"), "wb") as f:
+            f.write(b"PRELOADER-OLD-GAME")
+        user_cfg = os.path.join(game, "BepInEx", "config", "user_custom.cfg")
+        with open(user_cfg, "wb") as f:
+            f.write(b"keep=true")
+
+        r = self._run_ps(self.win_ps, os.path.join(ws, "client", "apply_private.ps1"), ["-GameDir", game])
+        self.assertEqual(r.returncode, 0, f"apply_private.ps1 失败: stdout={r.stdout}\nstderr={r.stderr}")
+
+        for name, expected in root_files.items():
+            with open(os.path.join(game, name), "rb") as f:
+                self.assertEqual(f.read(), expected, f"{name} 应已更新为 bepinex-base 新版")
+        with open(os.path.join(game, "BepInEx", "core", "BepInEx.Preloader.dll"), "rb") as f:
+            self.assertEqual(f.read(), b"PRELOADER-5.4.23.3-NEW", "BepInEx\\core\\BepInEx.Preloader.dll 应已更新")
+        with open(user_cfg, "rb") as f:
+            self.assertEqual(f.read(), b"keep=true", "用户 BepInEx\\config 文件不得被覆盖或删除")
+
+        # 旧版应已备份到 backups/bepinex-old-*，且 backups/bepinex 未被覆写
+        old_bak_dirs = [d for d in os.listdir(os.path.join(ws, "backups")) if d.startswith("bepinex-old-")]
+        self.assertEqual(len(old_bak_dirs), 1, f"应生成带时间戳的 bepinex-old-* 备份目录: {old_bak_dirs}")
+        old_bak_path = os.path.join(ws, "backups", old_bak_dirs[0])
+        with open(os.path.join(old_bak_path, "winhttp.dll"), "rb") as f:
+            self.assertEqual(f.read(), b"DOORSTOP-3.4.0-OLD")
+        with open(os.path.join(old_bak_path, "BepInEx", "core", "BepInEx.Preloader.dll"), "rb") as f:
+            self.assertEqual(f.read(), b"PRELOADER-OLD-GAME")
+        with open(os.path.join(bak_dir, "winhttp.dll"), "rb") as f:
+            self.assertEqual(f.read(), b"DOORSTOP-3.4.0-OLD", "backups\\bepinex 原基准不应被反向覆写")
+
+    def test_launch_ps1_doorstop_mismatch_check(self):
+        """Issue #13: launch.ps1 应通过 PS 5.1 语法校验，并在 Doorstop winhttp.dll 哈希不符时阻止私服启动。"""
+        launch_path = os.path.join(ROOT_DIR, "client", "launch.ps1")
+        with open(launch_path, "r", encoding="utf-8-sig") as f:
+            src = f.read()
+        self.assertIn("Doorstop/BepInEx mismatch", src)
+        self.assertIn("LogOutput.log", src)
+        self.assertIn("BepInEx\\core\\BepInEx.Preloader.dll", src)
+
+        probe_ps = os.path.join(self.tmp, "probe_launch_syntax.ps1")
+        _write_utf8_bom(
+            probe_ps,
+            "\n".join([
+                "$ErrorActionPreference = 'Stop'",
+                "$errs = $null",
+                f"[System.Management.Automation.Language.Parser]::ParseFile('{launch_path}', [ref]$null, [ref]$errs) | Out-Null",
+                "if ($errs -and $errs.Count -gt 0) { throw ('Parse errors: ' + $errs[0].Message) }",
+                "Write-Host 'LAUNCH_PS51_SYNTAX_OK'",
+            ]) + "\n",
+        )
+        r = self._run_ps(self.win_ps, probe_ps)
+        self.assertEqual(r.returncode, 0, f"launch.ps1 PS 5.1 语法校验失败: {r.stdout} {r.stderr}")
+        self.assertIn("LAUNCH_PS51_SYNTAX_OK", r.stdout)
 
 
 if __name__ == "__main__":

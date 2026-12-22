@@ -147,17 +147,80 @@ if ($curHash -eq $expectPatch) {
 
 Write-Host '=== 2) 确保 BepInEx + 插件集合就位 ==='
 $bepBase = Join-Path $Root 'client\bepinex-base'
-foreach ($n in 'winhttp.dll','doorstop_config.ini','.doorstop_version','changelog.txt','BepInEx') {
-  $dstP = Join-Path $game $n
-  $srcP = Join-Path $bepBak $n
-  if (-not (Test-Path $srcP)) { $srcP = Join-Path $bepBase $n }
-  if (-not (Test-Path $dstP)) {
-    if (Test-Path $srcP) {
-      Copy-Item $srcP $dstP -Recurse -Force
-      Write-Host "  安装 $n"
-    } else {
-      Write-Host "  [!] 缺少备份 $n（请检查 backups\bepinex 或 client\bepinex-base）"
+$bepSrc  = ''
+if (Test-Path -LiteralPath (Join-Path $bepBase 'winhttp.dll')) { $bepSrc = $bepBase }
+elseif (Test-Path -LiteralPath (Join-Path $bepBak 'winhttp.dll')) { $bepSrc = $bepBak }
+
+if (-not $bepSrc) {
+  Write-Host '  [!] 缺少 BepInEx 运行时基准（client\bepinex-base 或 backups\bepinex）'
+} else {
+  $bepOldBak = Join-Path $Root ("backups\bepinex-old-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+  $bepOldCreated = $false
+  $backupOldFile = {
+    param([string]$FilePath, [string]$RelPath)
+    if (-not $bepOldCreated) {
+      New-Item -ItemType Directory -Force -Path $bepOldBak | Out-Null
+      $script:bepOldCreated = $true
     }
+    $bakTarget = Join-Path $bepOldBak $RelPath
+    $bakParent = Split-Path -Parent $bakTarget
+    if (-not (Test-Path -LiteralPath $bakParent)) {
+      New-Item -ItemType Directory -Force -Path $bakParent | Out-Null
+    }
+    Copy-Item -LiteralPath $FilePath -Destination $bakTarget -Force
+  }
+
+  foreach ($n in 'winhttp.dll','doorstop_config.ini','.doorstop_version','changelog.txt') {
+    $srcP = Join-Path $bepSrc $n
+    if (-not (Test-Path -LiteralPath $srcP)) { continue }
+    $dstP = Join-Path $game $n
+    if (-not (Test-Path -LiteralPath $dstP)) {
+      Copy-Item -LiteralPath $srcP -Destination $dstP -Force
+      Write-Host "  安装 $n"
+      continue
+    }
+    $srcHash = Get-BD2FileSha256 -Path $srcP
+    $dstHash = Get-BD2FileSha256 -Path $dstP
+    if ($srcHash -ne $dstHash) {
+      & $backupOldFile $dstP $n
+      Set-ItemProperty -LiteralPath $dstP -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue
+      Copy-Item -LiteralPath $srcP -Destination $dstP -Force
+      Write-Host "  更新 $n（旧版已备份至 $bepOldBak）"
+    }
+  }
+
+  $coreSrc = Join-Path $bepSrc 'BepInEx\core'
+  $coreDst = Join-Path $game 'BepInEx\core'
+  if (Test-Path -LiteralPath $coreSrc) {
+    $coreSrcFull = (Resolve-Path -LiteralPath $coreSrc).Path.TrimEnd('\')
+    $coreUpdated = 0
+    Get-ChildItem -LiteralPath $coreSrcFull -Recurse -File | ForEach-Object {
+      $rel = $_.FullName.Substring($coreSrcFull.Length + 1)
+      $target = Join-Path $coreDst $rel
+      if (-not (Test-Path -LiteralPath $target)) {
+        $tp = Split-Path -Parent $target
+        if (-not (Test-Path -LiteralPath $tp)) { New-Item -ItemType Directory -Force -Path $tp | Out-Null }
+        Copy-Item -LiteralPath $_.FullName -Destination $target -Force
+        $coreUpdated++
+      } else {
+        $srcHash = Get-BD2FileSha256 -Path $_.FullName
+        $dstHash = Get-BD2FileSha256 -Path $target
+        if ($srcHash -ne $dstHash) {
+          & $backupOldFile $target (Join-Path 'BepInEx\core' $rel)
+          Set-ItemProperty -LiteralPath $target -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue
+          Copy-Item -LiteralPath $_.FullName -Destination $target -Force
+          $coreUpdated++
+        }
+      }
+    }
+    if ($coreUpdated -gt 0) {
+      Write-Host "  更新 BepInEx\core ($coreUpdated 个文件)"
+    }
+  }
+
+  $pluginsDst = Join-Path $game 'BepInEx\plugins'
+  if (-not (Test-Path -LiteralPath $pluginsDst)) {
+    New-Item -ItemType Directory -Force -Path $pluginsDst | Out-Null
   }
 }
 # 自建服需要 HostRewrite（官服模式下它会被移走，这里补回来）

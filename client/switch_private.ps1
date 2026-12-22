@@ -100,6 +100,24 @@ if (-not $NoServer) {
   }
 }
 
+try {
+  $inetKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+  if (Test-Path -LiteralPath $inetKey) {
+    $inetProp = Get-ItemProperty -LiteralPath $inetKey -ErrorAction SilentlyContinue
+    if ($inetProp -and ([int]($inetProp.ProxyEnable) -eq 1)) {
+      $poText = if ($null -ne $inetProp.ProxyOverride) { [string]$inetProp.ProxyOverride } else { '' }
+      $poTokens = @($poText -split ';' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
+      if (($poTokens -notcontains 'localhost') -and ($poTokens -notcontains '<local>')) {
+        $psvr = if ($null -ne $inetProp.ProxyServer) { [string]$inetProp.ProxyServer } else { '' }
+        Write-Host ("  [!] 检测到系统代理已开启 ({0})，且 ProxyOverride 缺少 localhost / <local>。" -f $psvr) -ForegroundColor Yellow
+        Write-Host '      若登录超时，可按需运行：pwsh server\tools\ensure_proxy_bypass.ps1 -Domains localhost,127.*,<local>' -ForegroundColor Yellow
+        Write-Host '  [!] System proxy is enabled without localhost/<local> in ProxyOverride.' -ForegroundColor Yellow
+        Write-Host '      If login times out, run: pwsh server\tools\ensure_proxy_bypass.ps1 -Domains localhost,127.*,<local>' -ForegroundColor Yellow
+      }
+    }
+  }
+} catch { }
+
 Complete-ModeSwitch -FromMode $current -ToMode 'private'
 
 Write-Host ''

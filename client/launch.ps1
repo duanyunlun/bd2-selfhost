@@ -146,6 +146,28 @@ try {
     }
     Write-Host ("  插件 = {0}  OK" -f ($plugins -join ', '))
 
+    $bepBase = Join-Path $Root 'client\bepinex-base'
+    $bepBak  = Join-Path $Root 'backups\bepinex'
+    $bepSrc  = ''
+    if (Test-Path -LiteralPath (Join-Path $bepBase 'winhttp.dll')) { $bepSrc = $bepBase }
+    elseif (Test-Path -LiteralPath (Join-Path $bepBak 'winhttp.dll')) { $bepSrc = $bepBak }
+    if ($bepSrc) {
+      foreach ($relCheck in @('winhttp.dll', 'doorstop_config.ini', 'BepInEx\core\BepInEx.Preloader.dll')) {
+        $srcF = Join-Path $bepSrc $relCheck
+        if (-not (Test-Path -LiteralPath $srcF)) { continue }
+        $dstF = Join-Path $GameDir $relCheck
+        if (-not (Test-Path -LiteralPath $dstF)) {
+          throw ("Doorstop/BepInEx 文件缺失: {0}（请重新切换自建服或升级） / Missing Doorstop/BepInEx file: {0}" -f $relCheck)
+        }
+        $srcH = Get-BD2FileSha256 -Path $srcF
+        $dstH = Get-BD2FileSha256 -Path $dstF
+        if ($srcH -ne $dstH) {
+          throw ("Doorstop/BepInEx 文件版本不匹配: {0}（期望 {1}，实际 {2}），阻止启动以免直连官服 / Doorstop/BepInEx mismatch: {0} (expected {1}, got {2})" -f $relCheck, $srcH.Substring(0, 8), $dstH.Substring(0, 8))
+        }
+      }
+      Write-Host '  Doorstop/BepInEx = OK'
+    }
+
     $up443 = $false
     try {
       foreach ($ep in [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()) {
@@ -176,12 +198,32 @@ try {
 
   Write-Host ''
   Write-Host '  启动客户端...'
+  $launchUtc = [DateTime]::UtcNow
   Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$GameDir\BrownDust II.exe`""
   Start-Sleep -Seconds 3
 
   $now = @(Get-Process -Name 'BrownDust*' -ErrorAction SilentlyContinue)
   if ($now.Count -eq 0) { throw '客户端没有起来（进程不存在）' }
   Write-Host ("  已启动 PID={0}" -f ($now.Id -join ','))
+  if ($Mode -eq 'private') {
+    $bepLog = Join-Path $GameDir 'BepInEx\LogOutput.log'
+    $logFresh = $false
+    for ($i = 0; $i -lt 5; $i++) {
+      if (Test-Path -LiteralPath $bepLog) {
+        try {
+          if ((Get-Item -LiteralPath $bepLog).LastWriteTimeUtc -ge $launchUtc.AddSeconds(-2)) {
+            $logFresh = $true
+            break
+          }
+        } catch { }
+      }
+      if ($i -lt 4) { Start-Sleep -Milliseconds 500 }
+    }
+    if (-not $logFresh) {
+      Write-Host '  [!] 警告：未检测到 BepInEx\LogOutput.log 生成/更新，插件可能被拦截未加载（请检查杀软或 winhttp.dll）。' -ForegroundColor Yellow
+      Write-Host '  [!] Warning: BepInEx\LogOutput.log was not created/updated; plugins may not have loaded (check antivirus or winhttp.dll).' -ForegroundColor Yellow
+    }
+  }
   Write-Host ''
 }
 catch {

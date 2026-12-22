@@ -195,7 +195,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $srvDst 'config\server.json'), ($srvCfgRaw | ConvertTo-Json -Depth 10), $utf8NoBom)
 
 New-Item -ItemType Directory -Force -Path (Join-Path $srvDst 'tools') | Out-Null
-foreach ($tf in @('sync_official_hotfix.py', 'sync_official_templates.py', 'disable_hosts.ps1', 'enable_hosts.ps1', 'slot_ctl.py')) {
+foreach ($tf in @('sync_official_hotfix.py', 'sync_official_templates.py', 'disable_hosts.ps1', 'enable_hosts.ps1', 'ensure_proxy_bypass.ps1', 'slot_ctl.py')) {
   $tp = Join-Path $srvSrc "tools\$tf"
   if (Test-Path $tp) { Copy-Item $tp (Join-Path $srvDst "tools\$tf") -Force }
 }
@@ -376,8 +376,7 @@ Get-ChildItem $StageRoot -Recurse -File | ForEach-Object {
   $rel = $_.FullName.Substring($stageFull.Length + 1)
   if (($rel -like 'analysis\*') -or
       ($rel -like 'runtime\*') -or
-      ($rel -like 'tools\bin\*') -or
-      ($rel -like 'client\bepinex-base\*')) {
+      ($rel -like 'tools\bin\*')) {
     return
   }
   $dst = Join-Path $updateStage $rel
