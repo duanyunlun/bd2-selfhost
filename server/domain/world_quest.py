@@ -84,7 +84,33 @@ def _is_synthetic_zero_position(position: str) -> bool:
     return is_origin and d.get("ColleaguePositions") is None
 
 
-def _ensure_pack(account_id: int, pack_id: int) -> dict:
+def _grant_quest_give_items(account_id: int, pack_id: int, quest_id: int) -> list[dict]:
+    """发放任务附带的 GiveQuestItemId（Type=13 任务道具，幂等上限 1，并附带图鉴信息）。"""
+    q_items = starter.quest_give_item_ids(pack_id, quest_id)
+    if not q_items:
+        return []
+    out: list[dict] = []
+    for item_id in q_items:
+        if economy_repo.item_count(account_id, 13, item_id) > 0:
+            continue
+        res = economy_repo.add_item(
+            account_id, 13, item_id, 1,
+            next_inven_fn=lambda: account_repo.next_inven_index(account_id),
+        )
+        entry = {
+            "InvenIndex": int(res["InvenIndex"]),
+            "Id": int(item_id),
+            "Type": 13,
+            "Count": 1,
+        }
+        pic = economy._pictorial_entry_for_item(13, item_id)
+        if pic:
+            entry["PictorialbookInfo"] = pic
+        out.append(entry)
+    return out
+
+
+def _ensure_pack(account_id: int, pack_id: int, *, grant_first_give_items: bool = True) -> dict:
     row = world_repo.get_pack(account_id, pack_id)
     if row is None:
         row = world_repo.upsert_pack(account_id, pack_id, {
@@ -103,6 +129,8 @@ def _ensure_pack(account_id: int, pack_id: int) -> dict:
         first = starter.first_quest(pack_id)
         if first:
             world_repo.upsert_active_quest(account_id, pack_id, int(first["Id"]), int(first.get("Value") or 0))
+            if grant_first_give_items:
+                _grant_quest_give_items(account_id, pack_id, int(first["Id"]))
     return row
 
 
@@ -505,7 +533,7 @@ def clear_quest(
     pack_id: int,
     quest_id: int,
     quest_opt: int = 0,
-) -> tuple[dict | None, dict, dict | None, list[dict], list[int], dict | None, list[dict], dict | None]:
+) -> tuple[dict | None, dict, dict | None, list[dict], list[int], dict | None, list[dict], dict | None, list[dict]]:
     pid = int(pack_id or 0) or current_pack(account_id)
     qid = int(quest_id or 0)
     qopt_req = int(quest_opt or 0)
@@ -520,6 +548,7 @@ def clear_quest(
     quest_level_info: dict | None = None
     pack_infos: list[dict] = []
     retry_info: dict | None = None
+    give_items: list[dict] = []
 
     with UnitOfWork(account_id):
         ps = _ensure_pack(account_id, pid)
@@ -536,7 +565,7 @@ def clear_quest(
                 retry_info = dict(retry_q)
                 nxt_out = {"Id": cur_retry_qid, "PackId": pid, "Value": int(retry_q.get("Value") or 0), "QuestLevel": rlv}
                 _, added_temps, deleted_temp_invens = roster.sync_temp_story_chars(account_id, pid, cur_retry_qid)
-                return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info
+                return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items
             retry_sec = dict(repo.get_section(account_id, SEC_QUEST_RETRY) or {})
             if nxt_raw and not is_terminal:
                 nqid = int(nxt_raw["Id"])
@@ -569,7 +598,7 @@ def clear_quest(
             _, added_temps, deleted_temp_invens = roster.sync_temp_story_chars(
                 account_id, pid, int(nxt_out["Id"]) if nxt_out else 0
             )
-            return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info
+            return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items
 
         # Branch 2: 困难 / 超困难模式 (QuestLevel >= 1)
         is_hard_run = bool(
@@ -593,7 +622,7 @@ def clear_quest(
                 }
                 nxt_out = dict(active_lv)
                 _, added_temps, deleted_temp_invens = roster.sync_temp_story_chars(account_id, pid, cur_alv_qid)
-                return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info
+                return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items
             alv_sec = dict(repo.get_section(account_id, SEC_ACTIVE_LEVEL_QUEST) or {})
             if nxt_raw and not is_terminal:
                 nqid = int(nxt_raw["Id"])
@@ -645,7 +674,7 @@ def clear_quest(
             print(f"[QuestClear] pack={pid} L{lv} {qid} -> next={nxt_out.get('Id') if nxt_out else None} "
                   f"rewards={ {k: len(v) for k, v in bundle.items()} }"
                   f"{' +ending' if ending_bundle else ''} 已落库")
-            return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info
+            return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items
 
         # Branch 3: 普通模式 (QuestLevel == 0) 或 支线任务
         if qid:
@@ -668,6 +697,9 @@ def clear_quest(
             bundle = economy.empty_bundle()
             if qid:
                 print(f"[QuestClear] pack={pid} quest={qid} 已发过奖励，跳过")
+
+        if nxt_raw and int(nxt_raw.get("Id") or 0) > 0:
+            give_items = _grant_quest_give_items(account_id, pid, int(nxt_raw["Id"]))
 
         if is_terminal:
             if economy_repo.grant_once(account_id, "pack_clear", pid):
@@ -693,7 +725,7 @@ def clear_quest(
     print(f"[QuestClear] pack={pid} {qid} -> next={nxt_out.get('Id') if nxt_out else None} "
           f"rewards={ {k: len(v) for k, v in bundle.items()} }"
           f"{' +ending' if ending_bundle else ''} 已落库")
-    return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info
+    return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items
 
 
 def update_active_map(account_id: int, pack_id: int, map_id: int, active_info: list[str]) -> None:
@@ -795,7 +827,7 @@ def accept_quest(
     quest_opt: int = 0,
     is_retry: bool = False,
     is_battle_skip: bool = False,
-) -> tuple[dict, list[dict], list[dict], dict | None]:
+) -> tuple[dict, list[dict], list[dict], dict | None, list[dict]]:
     from store.repos import roster_repo
     pid = int(pack_id or 0) or current_pack(account_id)
     qid = int(quest_id or 0)
@@ -804,9 +836,10 @@ def accept_quest(
     is_main = starter.quest_type(pid, qid) == 0 if qid else True
     added_temps: list[dict] = []
     retry_info: dict | None = None
+    give_items: list[dict] = []
 
     with UnitOfWork(account_id):
-        ps = _ensure_pack(account_id, pid)
+        ps = _ensure_pack(account_id, pid, grant_first_give_items=(is_retry or qlevel >= 1 or not qid))
         if is_retry and is_main:
             target_qid = qid or int((starter.first_quest(pid) or {}).get("Id") or 1)
             retry_info = {
@@ -827,7 +860,7 @@ def accept_quest(
 
             _, added_temps, _ = roster.sync_temp_story_chars(account_id, pid, target_qid)
             deck_rows = roster_repo.list_deck(account_id, "battle")
-            return {}, added_temps, deck_rows, retry_info
+            return {}, added_temps, deck_rows, retry_info, give_items
 
         if is_main and qlevel >= 1:
             retry_sec = dict(repo.get_section(account_id, SEC_QUEST_RETRY) or {})
@@ -868,7 +901,7 @@ def accept_quest(
 
             _, added_temps, _ = roster.sync_temp_story_chars(account_id, pid, target_qid)
             deck_rows = roster_repo.list_deck(account_id, "battle")
-            return quest_db, added_temps, deck_rows, None
+            return quest_db, added_temps, deck_rows, None, give_items
 
         if is_main:
             retry_sec = dict(repo.get_section(account_id, SEC_QUEST_RETRY) or {})
@@ -882,6 +915,7 @@ def accept_quest(
 
         if qid:
             world_repo.upsert_active_quest(account_id, pid, qid, value=0)
+            give_items = _grant_quest_give_items(account_id, pid, qid)
             if is_main:
                 _, added_temps, _ = roster.sync_temp_story_chars(account_id, pid, qid)
         quest_db = next(
@@ -893,7 +927,7 @@ def accept_quest(
         if qopt:
             quest_db["QuestOpt"] = qopt
         deck_rows = roster_repo.list_deck(account_id, "battle")
-    return quest_db, added_temps, deck_rows, None
+    return quest_db, added_temps, deck_rows, None, give_items
 
 
 def give_up_quest(account_id: int, pack_id: int, quest_id: int) -> tuple[int, list[dict], list[int], dict | None]:

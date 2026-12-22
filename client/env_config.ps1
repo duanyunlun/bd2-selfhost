@@ -311,7 +311,13 @@ function Get-BD2IntegrityLabel {
       if ($fromSddl -ne 'Unknown') { return $fromSddl }
     }
   } catch { }
-  $out = (& icacls $Path 2>&1 | Out-String)
+  $prevEA = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $out = (& icacls $Path 2>&1 | Out-String)
+  } finally {
+    $ErrorActionPreference = $prevEA
+  }
   return (Resolve-BD2IntegrityFromText -Text $out)
 }
 

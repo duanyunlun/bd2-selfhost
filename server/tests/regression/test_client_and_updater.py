@@ -867,6 +867,54 @@ class TestClientAndUpdater(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
 
+    def test_profile_lib_ps51_reg_import_no_native_error(self):
+        """回归 Issue #2：Windows PowerShell 5.1 + Stop 模式下 reg.exe import 的 stderr 成功提示不得触发 NativeCommandError。"""
+        import uuid
+
+        reg_subkey = f"Software\\BD2SelfHost_Test_{uuid.uuid4().hex[:12]}"
+        reg_path = f"HKCU\\{reg_subkey}"
+        prof_lib = os.path.join(self.tmp, "profile_lib_test.ps1")
+        shutil.copy2(os.path.join(ROOT_DIR, "client", "env_config.ps1"), os.path.join(self.tmp, "env_config.ps1"))
+        with open(os.path.join(ROOT_DIR, "client", "profile_lib.ps1"), "r", encoding="utf-8-sig") as f:
+            src = f.read()
+        _write_utf8_bom(prof_lib, src)
+
+        state_root = os.path.join(self.tmp, "profile_state")
+        probe_ps = os.path.join(self.tmp, "probe_profile_reg.ps1")
+        _write_utf8_bom(
+            probe_ps,
+            "\n".join([
+                "$ErrorActionPreference = 'Stop'",
+                "$env:BD2_SKIP_REG_PROFILE = '0'",
+                f". '{prof_lib}'",
+                f"$RegPath = '{reg_path}'",
+                f"$Profiles = '{state_root}'",
+                "try {",
+                "  # 1. 注册表键尚不存在时 Save-Profile 应安静跳过而非报错",
+                "  Save-Profile 'official'",
+                "  # 2. 创建临时隔离测试键并导出/删除/恢复（覆盖 reg.exe import 写 stderr 的 PS 5.1 陷阱）",
+                "  New-Item -Path ('Registry::' + $RegPath) -Force | Out-Null",
+                "  New-ItemProperty -Path ('Registry::' + $RegPath) -Name 'TestVal' -Value 'hello_v1310' -PropertyType String -Force | Out-Null",
+                "  Save-Profile 'official'",
+                "  Set-ItemProperty -Path ('Registry::' + $RegPath) -Name 'TestVal' -Value 'overwritten'",
+                "  Restore-Profile 'official'",
+                "  $got = (Get-ItemProperty -Path ('Registry::' + $RegPath) -Name 'TestVal').TestVal",
+                "  if ($got -ne 'hello_v1310') { throw ('Restored value mismatch: ' + $got) }",
+                "  # 3. 键已删除时 Restore-Profile 也应正常导入不崩",
+                "  Remove-Item -Path ('Registry::' + $RegPath) -Recurse -Force -ErrorAction SilentlyContinue",
+                "  Restore-Profile 'official'",
+                "  $got2 = (Get-ItemProperty -Path ('Registry::' + $RegPath) -Name 'TestVal').TestVal",
+                "  if ($got2 -ne 'hello_v1310') { throw ('Restored value2 mismatch: ' + $got2) }",
+                "  Write-Host 'PROFILE_REG_PS51_OK'",
+                "} finally {",
+                "  Remove-Item -Path ('Registry::' + $RegPath) -Recurse -Force -ErrorAction SilentlyContinue",
+                "}",
+            ]) + "\n",
+        )
+        r = self._run_ps(self.win_ps, probe_ps)
+        self.assertEqual(r.returncode, 0, f"PS 5.1 Save/Restore-Profile 失败: stdout={r.stdout}\nstderr={r.stderr}")
+        self.assertIn("PROFILE_REG_PS51_OK", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

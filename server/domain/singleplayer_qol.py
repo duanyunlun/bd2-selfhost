@@ -9,6 +9,7 @@ import uuid
 
 import gamedata
 import projectors
+import starter
 from store import repo
 from store.repos import account_repo, economy_repo, roster_repo, world_repo
 from store.uow import UnitOfWork
@@ -1043,15 +1044,26 @@ def _pictorial_collect(account_id: int) -> tuple[list[dict], list[int]]:
                 costume_lv_by_id[coid] = lv
 
     owned_equips = {int((e.get("BaseInfo") or {}).get("Id") or 0) for e in equips}
-    owned_foods = {int(i.get("Id") or 0) for i in items if int(i.get("Type") or 0) == 5}
-    owned_mats = {int(i.get("Id") or 0) for i in items if int(i.get("Type") or 0) == 8}
-    owned_collections = {int(i.get("Id") or 0) for i in items if int(i.get("Type") or 0) == 17}
+    owned_recipes = {int(i.get("Id") or 0) for i in items if int(i.get("Type") or 0) == 7 and int(i.get("Count") or 0) > 0}
+    owned_mats = {int(i.get("Id") or 0) for i in items if int(i.get("Type") or 0) == 8 and int(i.get("Count") or 0) > 0}
+    owned_quest_items = {int(i.get("Id") or 0) for i in items if int(i.get("Type") or 0) == 13 and int(i.get("Count") or 0) > 0}
+    owned_collections = {int(i.get("Id") or 0) for i in items if int(i.get("Type") or 0) == 17 and int(i.get("Count") or 0) > 0}
     owned_skins = {
         int(v.get("CostumeDesignId") or v.get("Id") or 0)
         for v in prestige.values()
         if isinstance(v, dict)
     }
-    owned_id_cards = {int(i.get("Id") or 0) for i in items if int(i.get("Type") or 0) == 47}
+    owned_id_cards = {int(i.get("Id") or 0) for i in items if int(i.get("Type") or 0) == 47 and int(i.get("Count") or 0) > 0}
+
+    # 旧档只读兼容补齐：已通关任务/已调查物件附带的收集品与任务道具直接计入解锁池（绝不写库）
+    for pid, qid in world_repo.list_all_cleared_quests(account_id):
+        owned_collections.update(starter.quest_collection_ids(pid, qid))
+    for pid, oid in world_repo.list_all_researched_objects(account_id):
+        cid = gamedata.field_research_collection_id(pid, oid)
+        if cid > 0:
+            owned_collections.add(cid)
+    for pid, qid in world_repo.list_all_quest_ids(account_id):
+        owned_quest_items.update(starter.quest_give_item_ids(pid, qid))
 
     entries: list[dict] = []
     seen: set[tuple[int, int]] = set()
@@ -1098,19 +1110,19 @@ def _pictorial_collect(account_id: int) -> tuple[list[dict], list[int]]:
         if eid in saved_equips or any(eqid in owned_equips for eqid in _ints(r.get("EquipmentId"))):
             _add(3, eid, int(r.get("CollectionBuffId") or 0))
 
-    # 4: Cooking
+    # 4: Cooking (CookingPictorialBookTable.CookingId 对应 Type=7 食谱)
     saved_foods = _saved_ids("cooking")
     for r in books.get("cooking", []):
         eid = int(r.get("Id") or 0)
-        if eid in saved_foods or any(fid in owned_foods for fid in _ints(r.get("CookingId"))):
+        if eid in saved_foods or any(fid in owned_recipes for fid in _ints(r.get("CookingId"))):
             _add(4, eid, int(r.get("CollectionBuffId") or 0))
 
-    # 5: Item (Category=1 为 Type=8 材料，Category=0 为 Type=17 收藏物)
+    # 5: Item (Category=1 为 Type=13 任务道具，Category=0 为 Type=17 收藏物)
     saved_items = _saved_ids("item")
     for r in books.get("item", []):
         eid = int(r.get("Id") or 0)
         cat = int(r.get("Category") or 0)
-        pool = owned_mats if cat == 1 else owned_collections
+        pool = owned_quest_items if cat == 1 else owned_collections
         if eid in saved_items or any(iid in pool for iid in _ints(r.get("ItemId"))):
             _add(5, eid, int(r.get("CollectionBuffId") or 0))
 

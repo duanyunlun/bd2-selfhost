@@ -152,6 +152,22 @@ def list_cleared_quest_ids(account_id: int, pack_id: int) -> list[int]:
     return [int(r["quest_id"]) for r in rows]
 
 
+def list_all_cleared_quests(account_id: int) -> list[tuple[int, int]]:
+    rows = get_conn().execute(
+        "SELECT pack_id, quest_id FROM quest WHERE account_id=? AND is_cleared=1 ORDER BY pack_id, quest_id",
+        (int(account_id),),
+    ).fetchall()
+    return [(int(r["pack_id"]), int(r["quest_id"])) for r in rows]
+
+
+def list_all_quest_ids(account_id: int) -> list[tuple[int, int]]:
+    rows = get_conn().execute(
+        "SELECT pack_id, quest_id FROM quest WHERE account_id=? ORDER BY pack_id, quest_id",
+        (int(account_id),),
+    ).fetchall()
+    return [(int(r["pack_id"]), int(r["quest_id"])) for r in rows]
+
+
 def upsert_active_quest(account_id: int, pack_id: int, quest_id: int,
                         value: int | None = None, object_ids: list[int] | None = None) -> None:
     aid, pid, qid = int(account_id), int(pack_id), int(quest_id)
@@ -227,6 +243,14 @@ def list_field_objects(account_id: int, pack_id: int, object_kind: str) -> list[
         (int(account_id), int(pack_id), str(object_kind)),
     ).fetchall()
     return [int(r["object_id"]) for r in rows]
+
+
+def list_all_researched_objects(account_id: int) -> list[tuple[int, int]]:
+    rows = get_conn().execute(
+        "SELECT pack_id, object_id FROM pack_field_object WHERE account_id=? AND object_kind='research' ORDER BY pack_id, object_id",
+        (int(account_id),),
+    ).fetchall()
+    return [(int(r["pack_id"]), int(r["object_id"])) for r in rows]
 
 
 def add_field_object(account_id: int, pack_id: int, object_kind: str, object_id: int) -> bool:

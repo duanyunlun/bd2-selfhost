@@ -12,6 +12,7 @@ from .currencies import (
     PROFILE_CURRENCY_COL,
     REWARD_TYPE_CATALYST,
     REWARD_TYPE_CHAR,
+    REWARD_TYPE_COLLECTION,
     REWARD_TYPE_CONTENT_TICKET,
     REWARD_TYPE_COOKING_RECIPE,
     REWARD_TYPE_COSTUME,
@@ -24,6 +25,7 @@ from .currencies import (
     REWARD_TYPE_MILEAGE,
     REWARD_TYPE_MY_ROOM_TROPHY,
     REWARD_TYPE_PRESTIGE_SKIN,
+    REWARD_TYPE_QUEST_ITEM,
     REWARD_TYPE_RANDOM_BOX,
     REWARD_TYPE_RESOURCE,
     SENTINEL_EXPIRY,
@@ -108,24 +110,25 @@ def _pictorial_entry_for_item(item_type: int, item_id: int) -> dict | None:
     if iid <= 0:
         return None
     books = gamedata.pictorial_book_entries()
-    if it == REWARD_TYPE_FOOD:
+    if it == REWARD_TYPE_COOKING_RECIPE:
         for r in books.get("cooking", []):
             if iid in _pictorial_ints(r.get("CookingId")):
                 gid = int(r.get("Id") or 0)
                 if gid > 0:
                     return {"Id": 4, "GroupId": gid}
-    elif it == REWARD_TYPE_RESOURCE:
+    elif it == REWARD_TYPE_QUEST_ITEM:
         for r in books.get("item", []):
             if int(r.get("Category") or 0) == 1 and iid in _pictorial_ints(r.get("ItemId")):
                 gid = int(r.get("Id") or 0)
                 if gid > 0:
                     return {"Id": 5, "GroupId": gid}
+    elif it == REWARD_TYPE_RESOURCE:
         for r in books.get("alchemy", []):
             if iid in _pictorial_ints(r.get("ItemId")):
                 gid = int(r.get("Id") or 0)
                 if gid > 0:
                     return {"Id": 6, "GroupId": gid}
-    elif it == 17:
+    elif it == REWARD_TYPE_COLLECTION:
         for r in books.get("item", []):
             if int(r.get("Category") or 0) == 0 and iid in _pictorial_ints(r.get("ItemId")):
                 gid = int(r.get("Id") or 0)
@@ -438,7 +441,7 @@ def _grant_item(account_id: int, rtype: int, rid: int, count: int, bundle: dict)
             )
             inven_idx = int(res["InvenIndex"])
         else:
-            inven_idx = int(existing["InvenIndex"])
+            inven_idx = int(existing.get("InvenIndex") or 0)
         entry = {"InvenIndex": inven_idx, "Id": ri, "Type": 61, "Count": 1}
         bundle.setdefault("ItemInfo", []).append(entry)
         bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": 61, "Count": 1})
@@ -518,6 +521,29 @@ def _grant_item(account_id: int, rtype: int, rid: int, count: int, bundle: dict)
             "Count": 1,
             "ExpiryTime": int(res["ExpiryTime"]),
         }
+        bundle.setdefault("ItemInfo", []).append(entry)
+        bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": rt, "Count": 1})
+        return entry
+
+    # 料理食谱 (7) / 收藏品 (17)：唯一解锁类道具，上限 1 幂等写入并附带图鉴信息
+    if rt in (REWARD_TYPE_COOKING_RECIPE, REWARD_TYPE_COLLECTION):
+        existing = next(
+            (it for it in economy_repo.list_items(account_id)
+             if int(it.get("Type") or 0) == rt and int(it.get("Id") or 0) == ri and int(it.get("Count") or 0) > 0),
+            None,
+        )
+        if existing is None:
+            res = economy_repo.add_item(
+                account_id, rt, ri, 1,
+                next_inven_fn=lambda: account_repo.next_inven_index(account_id),
+            )
+            inven_idx = int(res["InvenIndex"])
+        else:
+            inven_idx = int(existing.get("InvenIndex") or 0)
+        entry = {"InvenIndex": inven_idx, "Id": ri, "Type": rt, "Count": 1}
+        pic_item = _pictorial_entry_for_item(rt, ri)
+        if pic_item:
+            entry["PictorialbookInfo"] = pic_item
         bundle.setdefault("ItemInfo", []).append(entry)
         bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": rt, "Count": 1})
         return entry

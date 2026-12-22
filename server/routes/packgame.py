@@ -59,6 +59,7 @@ def quest_clear(req: Request) -> Response:
         quest_level_info,
         pack_infos,
         retry_info,
+        give_items,
     ) = world_dom.clear_quest(aid, pack_id, quest_id, quest_opt=quest_opt)
     body: dict = {
         "ClearQuestId": quest_id,
@@ -68,6 +69,8 @@ def quest_clear(req: Request) -> Response:
         "ImmortalRewardInfoBundle": economy_dom.empty_bundle(),
         "QuestInfo": nxt if nxt else {},
     }
+    if give_items:
+        body["GiveQuestItem"] = give_items
     if quest_level_info is not None:
         body["QuestLevelInfo"] = quest_level_info
     if pack_infos:
@@ -87,7 +90,7 @@ def quest_accept(req: Request) -> Response:
     aid = account_id_of(req)
     pack_id = int(r.get("PackId") or 0)
     quest_id = int(r.get("QuestId") or 0)
-    quest_db, added_temps, deck_rows, retry_info = world_dom.accept_quest(
+    quest_db, added_temps, deck_rows, retry_info, give_items = world_dom.accept_quest(
         aid,
         pack_id,
         quest_id,
@@ -98,7 +101,7 @@ def quest_accept(req: Request) -> Response:
     )
     body: dict = {
         "DeckInfo": deck_rows,
-        "GiveQuestItem": [],
+        "GiveQuestItem": give_items,
     }
     if quest_db:
         body["QuestInfo"] = quest_db

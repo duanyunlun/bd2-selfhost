@@ -15,7 +15,7 @@ from .currencies import (
     consume_currency,
 )
 from .equipment import _find_char
-from .rewards import grant_rewards
+from .rewards import _pictorial_entry_for_item, grant_rewards
 
 
 def _consume_catalyst_and_materials(account_id: int, ch: dict | None, row: dict, cnt: int) -> int:
@@ -75,7 +75,8 @@ def cooking_research(account_id: int, char_inven: int, recipe_id: int) -> dict |
     with UnitOfWork(account_id):
         ch = roster_repo.get_char(account_id, char_inven) if char_inven else None
         _consume_catalyst_and_materials(account_id, ch, row, 1)
-        if rid not in economy_repo.list_recipe_ids(account_id):
+        is_new_recipe = rid not in economy_repo.list_recipe_ids(account_id)
+        if is_new_recipe:
             economy_repo.add_item(
                 account_id, REWARD_TYPE_COOKING_RECIPE, rid, 1,
                 next_inven_fn=lambda: account_repo.next_inven_index(account_id),
@@ -86,13 +87,18 @@ def cooking_research(account_id: int, char_inven: int, recipe_id: int) -> dict |
             account_id, REWARD_TYPE_FOOD, res_id, res_cnt,
             next_inven_fn=lambda: account_repo.next_inven_index(account_id),
         )
-        return {
+        out = {
             "InvenIndex": int(added["InvenIndex"]),
             "Id": res_id,
             "Type": REWARD_TYPE_FOOD,
             "Count": res_cnt,
             "TimeValue": _now_ms(),
         }
+        if is_new_recipe:
+            pic = _pictorial_entry_for_item(REWARD_TYPE_COOKING_RECIPE, rid)
+            if pic:
+                out["PictorialbookInfo"] = pic
+        return out
 
 
 def alchemy(account_id: int, char_inven: int, alchemy_id: int, count: int = 1) -> tuple[list[dict], int]:

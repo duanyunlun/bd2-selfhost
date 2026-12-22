@@ -356,6 +356,45 @@ def quest_char_group_id(pack_id: int, quest_id: int) -> int:
     return 0
 
 
+def _quest_int_list(raw) -> list[int]:
+    if isinstance(raw, list):
+        vals = raw
+    elif raw:
+        vals = [raw]
+    else:
+        return []
+    out: list[int] = []
+    seen: set[int] = set()
+    for x in vals:
+        iv = int(x or 0)
+        if iv > 0 and iv not in seen:
+            seen.add(iv)
+            out.append(iv)
+    return out
+
+
+def quest_collection_ids(pack_id: int, quest_id: int) -> list[int]:
+    """返回 QuestTable<pack_id> 指定任务附带的 CollectionId 列表（Type=17 收藏品）。"""
+    qid = int(quest_id or 0)
+    if not qid:
+        return []
+    for d in _quest_rows(pack_id):
+        if int(d.get("Id") or 0) == qid:
+            return _quest_int_list(d.get("CollectionId"))
+    return []
+
+
+def quest_give_item_ids(pack_id: int, quest_id: int) -> list[int]:
+    """返回 QuestTable<pack_id> 指定任务发放的 GiveQuestItemId 列表（Type=13 任务道具）。"""
+    qid = int(quest_id or 0)
+    if not qid:
+        return []
+    for d in _quest_rows(pack_id):
+        if int(d.get("Id") or 0) == qid:
+            return _quest_int_list(d.get("GiveQuestItemId"))
+    return []
+
+
 def quest_rewards(pack_id: int, quest_id: int, quest_level: int = 0) -> list[dict]:
     """该任务实际发放的奖励（按 QuestLevel 选择基础列或 1/2 后缀难度列）。
 
@@ -384,6 +423,12 @@ def quest_rewards(pack_id: int, quest_id: int, quest_level: int = 0) -> list[dic
                 rc = 1
             if rc > 0:
                 out.append({"Type": rt, "Id": ri, "Count": rc})
+        if lv <= 0:
+            existing_colls = {(int(e["Type"]), int(e["Id"])) for e in out}
+            for cid in _quest_int_list(d.get("CollectionId")):
+                if (17, cid) not in existing_colls:
+                    existing_colls.add((17, cid))
+                    out.append({"Type": 17, "Id": cid, "Count": 1})
         return out
     return []
 

@@ -175,6 +175,17 @@ function Set-StateDir([string]$mode) {
   Write-Host ("  数据目录已切换到 {0}" -f $mode)
 }
 
+function Invoke-RegQuiet([string[]]$RegArgs) {
+  $prevEA = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    & reg.exe @RegArgs 2>&1 | Out-Null
+    return $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $prevEA
+  }
+}
+
 function Save-Profile([string]$mode) {
   $dir = Join-Path $Profiles $mode
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -182,8 +193,12 @@ function Save-Profile([string]$mode) {
     Write-Host ("  [沙箱] 跳过注册表导出 PlayerPrefs: {0}" -f $mode)
     return
   }
-  & reg.exe export $RegPath (Join-Path $dir 'playerprefs.reg') /y 2>&1 | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw "导出 PlayerPrefs 失败: $mode" }
+  if (-not (Test-Path -LiteralPath "Registry::$RegPath")) {
+    Write-Host ("  [!] 注册表尚无 PlayerPrefs 键，跳过保存: {0}" -f $mode)
+    return
+  }
+  $code = Invoke-RegQuiet @('export', $RegPath, (Join-Path $dir 'playerprefs.reg'), '/y')
+  if ($code -ne 0) { throw ("导出 PlayerPrefs 失败: {0} (exit={1})" -f $mode, $code) }
   Write-Host ("  已保存 {0} 的 PlayerPrefs -> {1}" -f $mode, $dir)
 }
 
@@ -193,17 +208,24 @@ function Restore-Profile([string]$mode) {
     return
   }
   $reg = Join-Path (Join-Path $Profiles $mode) 'playerprefs.reg'
-  if (-not (Test-Path $reg)) {
+  if (-not (Test-Path -LiteralPath $reg)) {
     Write-Host ("  [!] {0} 没有 PlayerPrefs 快照，保持当前设置" -f $mode)
     return
   }
   $tmp = Join-Path $env:TEMP ('bd2-prefs-before-' + [guid]::NewGuid().ToString('n') + '.reg')
-  & reg.exe export $RegPath $tmp /y 2>&1 | Out-Null
-  & reg.exe delete $RegPath /f 2>&1 | Out-Null
-  & reg.exe import $reg 2>&1 | Out-Null
-  if ($LASTEXITCODE -ne 0 -and (Test-Path $tmp)) {
-    & reg.exe import $tmp 2>&1 | Out-Null
-    Write-Host '  [!] 导入失败，已回滚到导入前'
+  $hadKey = Test-Path -LiteralPath "Registry::$RegPath"
+  if ($hadKey) {
+    Invoke-RegQuiet @('export', $RegPath, $tmp, '/y') | Out-Null
+    Invoke-RegQuiet @('delete', $RegPath, '/f') | Out-Null
+  }
+  $code = Invoke-RegQuiet @('import', $reg)
+  if ($code -ne 0) {
+    if (Test-Path -LiteralPath $tmp) {
+      Invoke-RegQuiet @('import', $tmp) | Out-Null
+      Write-Host '  [!] 导入失败，已回滚到导入前'
+    } else {
+      Write-Host ("  [!] 导入 PlayerPrefs 失败 (exit={0})" -f $code)
+    }
   } else {
     Write-Host ("  已恢复 {0} 的 PlayerPrefs（先清空再导入）" -f $mode)
   }

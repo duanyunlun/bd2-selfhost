@@ -232,18 +232,28 @@ def field_object_rewards(pack_id: int, field_object_id: int, field_object_group_
     return []
 
 
+def field_research_collection_id(pack_id: int, object_id: int) -> int:
+    """查询 FieldResearchObjectTable 调查点附带的 CollectionId（Type=17 收藏品，无则返回 0）。"""
+    row = _pack_field_tables(pack_id)["research_obj"].get(int(object_id or 0))
+    return int(row.get("CollectionId") or 0) if row else 0
+
+
 def field_research_rewards(pack_id: int, object_id: int) -> list[dict]:
-    """查询 FieldResearchObjectTable 的调查奖励。"""
+    """查询 FieldResearchObjectTable 的调查奖励（含附带的 CollectionId 收藏品）。"""
     row = _pack_field_tables(pack_id)["research_obj"].get(int(object_id or 0))
     if not row:
         return []
+    out: list[dict] = []
     rt = int(row.get("RewardType") or 0)
     rc = int(row.get("RewardCount") or 0)
     if rt in NON_STACK_REWARD_TYPES and rc <= 0:
         rc = 1
     if rt > 0 and rc > 0:
-        return [{"Type": rt, "Id": int(row.get("RewardId") or 0), "Count": rc}]
-    return []
+        out.append({"Type": rt, "Id": int(row.get("RewardId") or 0), "Count": rc})
+    cid = int(row.get("CollectionId") or 0)
+    if cid > 0 and not any(int(e["Type"]) == 17 and int(e["Id"]) == cid for e in out):
+        out.append({"Type": 17, "Id": cid, "Count": 1})
+    return out
 
 
 def mission_row(group_id: int, mission_id: int) -> dict | None:

@@ -381,6 +381,16 @@ class Handler(BaseHTTPRequestHandler):
             if drv:
                 cands.append(os.path.join(drv + os.sep, "Gamfs_BrownDust II"))
         cands.append(os.path.join(os.path.expanduser("~"), "AppData", "LocalLow", "Unity", "Gamfs_BrownDust II"))
+        if os.name == "nt":
+            try:
+                import ctypes
+                get_drive_type = ctypes.windll.kernel32.GetDriveTypeW
+                for code in range(ord("C"), ord("Z") + 1):
+                    root = f"{chr(code)}:\\"
+                    if get_drive_type(root) == 3:
+                        cands.append(os.path.join(root, "Gamfs_BrownDust II"))
+            except Exception:
+                pass
         out: list[str] = []
         seen: set[str] = set()
         for p in cands:
