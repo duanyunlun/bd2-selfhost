@@ -1,0 +1,106 @@
+name: "Bug 反馈 / Bug Report"
+description: "报告启动失败、闪退、游戏内异常或 MOD 工具问题 / Report a launch error, crash, in-game bug, or Mod Studio issue"
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量把下面几项填清楚，这样能更快定位问题。
+        - 提交前建议先看下 [最新 Release](https://github.com/duanyunlun/bd2-selfhost/releases) 是否已修复。
+        - 本项目主要面向**单机离线体验**，**不支持内购**；**多人联网 / 竞技场 / 公会战 / 赛季**相关 bug 基本不在维护范围内。
+
+        Thanks for reporting! Please fill in the fields below so I can diagnose the issue faster.
+        - Please check the [latest release](https://github.com/duanyunlun/bd2-selfhost/releases) first.
+        - **In-app purchases** are not supported, and **multiplayer / PvP / Guild Raid / seasonal** bugs are generally out of scope.
+
+  - type: input
+    id: launcher_version
+    attributes:
+      label: "当前启动器版本 / Launcher Version"
+      description: "在启动器左上角副标题或根目录 `VERSION` 文件里可以看到。 / Found in the launcher subtitle or the root `VERSION` file."
+      placeholder: "例如 v1.3.14"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: "安装或更新方式 / Install Method"
+      options:
+        - "单文件版 (Standalone.exe)"
+        - "绿色免安装版 (Portable.zip)"
+        - "启动器一键热更新 (Hot Update)"
+        - "Git 源码运行 (From source)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: "问题模块 / Category"
+      options:
+        - "启动或切模式（自建服/官服打不开、卡黑屏、登录卡住等） / Launch or Mode Switch"
+        - "游戏内功能（剧情/战斗/卡池/图鉴/闪退等） / In-game Gameplay or Crash"
+        - "启动器或 Web 管理后台 / Launcher or Admin Console"
+        - "MOD 改图工作台或 ModLoader (F9/F10) / Mod Studio or Mod Loader"
+        - "其他 / Other"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: "客户端版本与系统环境 / Client Version & Environment"
+      description: "请写明官服客户端版本、Windows 版本、是否开了代理/VPN/加速器等。 / Include official client version, Windows version, and proxy/VPN/accelerator status."
+      placeholder: "例如 官服 PC 2.41.13 / Windows 11 / 开启了 Clash 或加速器"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "问题描述与复现步骤 / Description & Steps to Reproduce"
+      description: "说明你做了什么操作、实际发生了什么、原本预期是什么。 / Describe what happened, what you expected, and how to reproduce it."
+      placeholder: |
+        1. 点击了……
+        2. 出现……
+        3. 预期应该是……
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: "相关截图 / Screenshots"
+      description: "可以直接粘贴或拖入报错弹窗、卡住界面、启动器日志区域的截图（没有可留空）。 / Paste or drag screenshots of error popups, stuck screens, or launcher logs (optional)."
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "日志信息 / Logs"
+      description: |
+        可以直接粘贴关键报错文本，或把日志文件拖进来上传（没有可留空）。常见日志位置：
+        - 启动器下方「运行日志」抽屉
+        - `client\state\private\Player.log`（自建服客户端）
+        - `client\state\official\Player.log`（官服客户端）
+        - `<游戏目录>\BepInEx\LogOutput.log`（插件加载日志）
+        - `server\logs\stderr443.log`（服务端异常）
+        - `server\logs\requests-*.jsonl` 最新文件末尾约 30 行
+        - `tools\mod_studio.log`（MOD 改图工作台）
+
+        Paste relevant error text or drag `.log` files here (optional). Common paths are listed above.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: "提交前确认 / Checklist"
+      options:
+        - label: "我已填写当前实际使用的启动器版本，并检查过最新版 Release / I filled in my current launcher version and checked the latest release"
+          required: true
+        - label: "我已尽量附上相关截图或日志以帮助定位 / I attached screenshots or logs where applicable"
+          required: false

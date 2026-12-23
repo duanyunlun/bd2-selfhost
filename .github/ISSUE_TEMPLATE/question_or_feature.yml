@@ -1,0 +1,40 @@
+name: "使用咨询 / 功能建议 (Question or Feature Request)"
+description: "询问用法、存档迁移、MOD 制作或提出新功能想法 / Ask a usage question or suggest a feature"
+title: "[Question/Feature]: "
+labels: ["question"]
+body:
+  - type: input
+    id: launcher_version
+    attributes:
+      label: "当前启动器版本 / Launcher Version"
+      description: "在启动器左上角副标题或根目录 `VERSION` 文件里可以看到。 / Found in the launcher subtitle or the root `VERSION` file."
+      placeholder: "例如 v1.3.14"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: topic
+    attributes:
+      label: "类型 / Topic"
+      options:
+        - "使用咨询 / Usage Question"
+        - "功能建议 / Feature Request"
+        - "MOD 制作相关 / Modding"
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: "详细说明 / Details"
+      description: "请尽量写清楚你的问题、使用场景或希望新增的功能。 / Please describe your question, use case, or feature idea clearly."
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: "相关截图或补充信息 / Screenshots or Extra Context"
+      description: "如有截图、配置说明或参考内容可直接粘贴或拖入（没有可留空）。 / Paste or drag screenshots or extra context (optional)."
+    validations:
+      required: false
