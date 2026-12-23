@@ -39,26 +39,45 @@ function Get-IntegrityLabel([string]$path) {
   return (Get-BD2IntegrityLabel -Path $path)
 }
 
-$cur = if (Test-Path $gameRoot) { Get-IntegrityLabel $gameRoot } else { 'Missing' }
+$checkPaths = New-Object System.Collections.Generic.List[string]
+[void]$checkPaths.Add($gameRoot)
+if (($GameDir -ne $gameRoot) -and (Test-Path -LiteralPath $GameDir)) {
+  [void]$checkPaths.Add($GameDir)
+}
+$exePath = Join-Path $GameDir 'BrownDust II.exe'
+if (Test-Path -LiteralPath $exePath) {
+  [void]$checkPaths.Add($exePath)
+}
+
+$mismatched = New-Object System.Collections.Generic.List[string]
+foreach ($cp in $checkPaths) {
+  $lbl = if (Test-Path -LiteralPath $cp) { Get-IntegrityLabel $cp } else { 'Missing' }
+  if ($lbl -ne $want) {
+    [void]$mismatched.Add(("{0}={1}" -f $cp, $lbl))
+  }
+}
 
 if ($Check) {
-  if ($cur -eq $want) { exit 0 } else { exit 1 }
+  if ($mismatched.Count -eq 0) { exit 0 } else { exit 1 }
 }
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
   [Security.Principal.WindowsBuiltInRole]::Administrator)
 
 # 只有"确实需要改"时才要求管理员。级别已经正确时重复启动不该报错、也不该弹 UAC。
-$needChange = ($cur -ne $want)
+$needChange = ($mismatched.Count -gt 0)
 if ($needChange -and -not $isAdmin) {
-  throw "需要管理员权限（当前 $gameRoot 是 $cur，需要 $want）"
+  throw ("需要管理员权限（以下路径不是 {0}: {1}）" -f $want, ($mismatched -join ', '))
 }
 
 if ($needChange) {
-  Write-Host ("  完整性: {0}  {1} -> {2}" -f $gameRoot, $cur, $want)
+  Write-Host ("  完整性: {0} -> {1}" -f ($mismatched -join ', '), $want)
   icacls $gameRoot /setintegritylevel "(OI)(CI)$want" /T /C | Out-Null
+  if ((Test-Path -LiteralPath $exePath) -and ((Get-IntegrityLabel $exePath) -ne $want)) {
+    icacls $exePath /setintegritylevel $want /C | Out-Null
+  }
 } else {
-  Write-Host ("  完整性: {0} 已是 {1}" -f $gameRoot, $want)
+  Write-Host ("  完整性: {0}（含主程序）已是 {1}" -f $gameRoot, $want)
 }
 
 # state 目录始终 Low

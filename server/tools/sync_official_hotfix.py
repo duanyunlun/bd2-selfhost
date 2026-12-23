@@ -617,7 +617,23 @@ def _sync_gamedata(
     changed_files = [fn for fn in cur_files if cur_hashes[fn] != prev_hashes.get(fn)]
     need_archive = force or cur_hashes != prev_hashes or target_ver != cur_ver or archive_missing
 
-    if not need_archive and not changed_files:
+    cur_files_by_upper = {fn.upper(): fn for fn in cur_files}
+    common_sha1 = hashlib.sha1(b"common_v1").hexdigest().upper()
+    common_fn = cur_files_by_upper.get(common_sha1)
+    client_ver = str(server_cfg.get("market", {}).get("client_version") or "").strip()
+    is_v241_plus = False
+    if client_ver:
+        parts = []
+        for p in client_ver.split("."):
+            try:
+                parts.append(int(p))
+            except ValueError:
+                break
+        is_v241_plus = tuple(parts) >= (2, 41)
+    idcard_jsonl = os.path.join(ANALYSIS_EXPORT_DIR, "common", "IdCardpictorialBookTable.jsonl")
+    missing_required_common = is_v241_plus and (common_fn is not None) and (not os.path.isfile(idcard_jsonl))
+
+    if not need_archive and not changed_files and not missing_required_common:
         return False, {"hashes": cur_hashes, "version": cur_ver, "changed_dbs": 0}
 
     proto_msgs = _read_json(PROTO_MANIFEST, [])
@@ -640,18 +656,25 @@ def _sync_gamedata(
         # 首次建立同步基准（含热更新补丁未带 analysis/export 场景）：若版本变化则全量解包，否则仅解包缺失或旧于 Data/t 的库
         todo_files = list(cur_files) if (target_ver != cur_ver) else sorted(set(missing_plain) | set(stale_plain))
     else:
-        todo_files = sorted(set(changed_files) | set(missing_plain))
+        todo_files = sorted(set(changed_files) | set(missing_plain) | set(stale_plain))
+    if missing_required_common and common_fn and common_fn not in todo_files:
+        todo_files = sorted(set(todo_files) | {common_fn})
+
+    if not need_archive and not todo_files:
+        return False, {"hashes": cur_hashes, "version": cur_ver, "changed_dbs": 0}
 
     print(
         f"[GameData] 待同步: version {cur_ver} -> {target_ver}, "
-        f"变更/待解包 DB={len(todo_files)}/{len(cur_files)}, archive_missing={archive_missing}"
+        f"变更/待解包 DB={len(todo_files)}/{len(cur_files)}, archive_missing={archive_missing}, "
+        f"missing_idcard={missing_required_common}"
     )
     if check_only:
         return True, {"hashes": cur_hashes, "version": target_ver, "changed_dbs": len(todo_files)}
 
     t0 = time.time()
-    packed_path, packed_size = _build_gamedata_archive(src_dir, target_ver)
-    print(f"[GameData] 打包完成: {packed_path} ({packed_size} B)")
+    if need_archive:
+        packed_path, packed_size = _build_gamedata_archive(src_dir, target_ver)
+        print(f"[GameData] 打包完成: {packed_path} ({packed_size} B)")
 
     if todo_files:
         db_key = _derive_db_key()

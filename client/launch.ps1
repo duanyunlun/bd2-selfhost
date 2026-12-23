@@ -14,7 +14,8 @@ param(
   [ValidateSet('official', 'private')]
   [string]$Mode,
   [string]$GameDir = '',
-  [switch]$NoPause
+  [switch]$NoPause,
+  [switch]$Clean
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'env_config.ps1')
@@ -79,6 +80,7 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host '  需要管理员权限调整完整性标签，正在提权...'
     $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Mode', $Mode, '-GameDir', "`"$GameDir`"")
     if ($NoPause) { $argv += '-NoPause' }
+    if ($Clean) { $argv += '-Clean' }
     $elevProc = Start-Process -FilePath $PsExe -Verb RunAs -ArgumentList $argv -WorkingDirectory $Root -Wait -PassThru
     exit $elevProc.ExitCode
   }
@@ -88,7 +90,9 @@ try {
   Stop-GameHard
 
   if ($Mode -eq 'official') {
-    & $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\switch_official.ps1') -GameDir $GameDir
+    $swArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Root 'client\switch_official.ps1'), '-GameDir', $GameDir)
+    if ($Clean) { $swArgs += '-Clean' }
+    & $PsExe @swArgs
   } else {
     & $PsExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'client\switch_private.ps1') -GameDir $GameDir
   }

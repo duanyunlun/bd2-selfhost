@@ -85,7 +85,10 @@ function Get-EnvironmentReport {
   $integTarget = $GameDir
   if ($GameDir -match '(?i)^(.+\\Neowiz)(?:\\|$)') { $integTarget = $Matches[1] }
   $integLevel = Get-IntegrityLabel $integTarget
-  $integOk = ($integLevel -eq 'Medium')
+  $exePath = Join-Path $GameDir 'BrownDust II.exe'
+  $exeLevel = if (Test-Path -LiteralPath $exePath) { Get-IntegrityLabel $exePath } else { 'Medium' }
+  $integOk = ($integLevel -eq 'Medium') -and ($exeLevel -eq 'Medium')
+  if (($integLevel -eq 'Medium') -and ($exeLevel -ne 'Medium')) { $integLevel = $exeLevel }
 
   $leftover = @(Get-Content $HostsPath -ErrorAction SilentlyContinue |
     Where-Object { $_ -match '^\s*127\.0\.0\.1\s+\S*bd2\.pmang\.cloud' })

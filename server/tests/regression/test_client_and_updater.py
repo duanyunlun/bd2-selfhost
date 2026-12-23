@@ -1102,6 +1102,194 @@ class TestClientAndUpdater(unittest.TestCase):
         self.assertEqual(r.returncode, 0, f"mod_studio_ctrl.ps1 Python 发现测试失败: stdout={r.stdout}\nstderr={r.stderr}")
         self.assertIn("DISCOVERED_OK=", r.stdout)
 
+    def test_profile_lib_sanitizes_private_playerprefs_leak_on_official_switch(self):
+        """Issue #18: Clear-PrivatePlayerPrefsLeak 必须清理自建服令牌与私有 BundleCache 路径，缺失快照时同时清理版本/自动登录键。"""
+        import uuid
+        lib_path = os.path.join(ROOT_DIR, "client", "profile_lib.ps1")
+        test_key_sub = f"Software\\BD2SelfHost_Test_{uuid.uuid4().hex}"
+        probe_ps = os.path.join(self.tmp, "probe_prefs_clean.ps1")
+        _write_utf8_bom(
+            probe_ps,
+            "\n".join([
+                "$ErrorActionPreference = 'Stop'",
+                "$ast = [System.Management.Automation.Language.Parser]::ParseFile($args[0], [ref]$null, [ref]$null)",
+                "$fn = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Clear-PrivatePlayerPrefsLeak' }, $true) | Select-Object -First 1",
+                "if (-not $fn) { throw 'Missing Clear-PrivatePlayerPrefsLeak' }",
+                "Invoke-Expression $fn.Extent.Text",
+                "$regPs = 'HKCU:\\' + $args[1]",
+                "function To-NullUtf8([string]$s) { $b = [System.Text.Encoding]::UTF8.GetBytes($s); $o = New-Object byte[] ($b.Length + 1); [System.Buffer]::BlockCopy($b, 0, $o, 0, $b.Length); return $o }",
+                "New-Item -Path $regPs -Force | Out-Null",
+                "try {",
+                "  Set-ItemProperty -LiteralPath $regPs -Name 'BD2SelfHost_AuthToken_h985682465' -Value (To-NullUtf8 'bd2u_secret') -Type Binary",
+                "  Set-ItemProperty -LiteralPath $regPs -Name 'AccessToken_h661897274' -Value (To-NullUtf8 'bd2u_tok') -Type Binary",
+                "  Set-ItemProperty -LiteralPath $regPs -Name 'StandaloneCachingPathList_h1335817254' -Value (To-NullUtf8 '[\"D:\\\\BD2SelfHost\\\\client\\\\state\\\\private\\\\BundleCache\",\"D:\\\\Gamfs_BrownDust II\"]') -Type Binary",
+                "  Set-ItemProperty -LiteralPath $regPs -Name 'game_data_version_h4282896641' -Value (To-NullUtf8 '20261218133354') -Type Binary",
+                "  Set-ItemProperty -LiteralPath $regPs -Name 'bundle_catalog_version_h3949374808' -Value (To-NullUtf8 'HD/20261202213817') -Type Binary",
+                "  Set-ItemProperty -LiteralPath $regPs -Name 'bundle_version_h2128257140' -Value (To-NullUtf8 'HD/20261202213817|HD/20261202213817') -Type Binary",
+                "  Set-ItemProperty -LiteralPath $regPs -Name 'BuildPlayerVersion_h4033911322' -Value (To-NullUtf8 '2.40.16') -Type Binary",
+                "  Set-ItemProperty -LiteralPath $regPs -Name 'IsAutoLogin_h601540819' -Value 1 -Type DWord",
+                "  Set-ItemProperty -LiteralPath $regPs -Name 'StandaloneAutoLogin_h1463356620' -Value 1 -Type DWord",
+                "  Set-ItemProperty -LiteralPath $regPs -Name 'neon_access_token_h1862384816' -Value (To-NullUtf8 'official_neon_tok') -Type Binary",
+                "  Set-ItemProperty -LiteralPath $regPs -Name 'LanguageGame_h2027447897' -Value 5 -Type DWord",
+                "  # Case A: gentle mode (existing official snapshot)",
+                "  $c1 = @(Clear-PrivatePlayerPrefsLeak -RegistryPsPath $regPs)",
+                "  $k1 = Get-Item -LiteralPath $regPs",
+                "  $n1 = @($k1.GetValueNames())",
+                "  if ($n1 -contains 'BD2SelfHost_AuthToken_h985682465') { throw 'BD2SelfHost_AuthToken not removed' }",
+                "  if ($n1 -contains 'AccessToken_h661897274') { throw 'bd2u_ AccessToken not removed' }",
+                "  if ($n1 -notcontains 'neon_access_token_h1862384816') { throw 'neon_access_token should be kept in gentle mode' }",
+                "  if ($n1 -notcontains 'IsAutoLogin_h601540819') { throw 'IsAutoLogin should be kept in gentle mode' }",
+                "  if ($n1 -notcontains 'LanguageGame_h2027447897') { throw 'LanguageGame should be kept' }",
+                "  $cacheRaw = [byte[]]$k1.GetValue('StandaloneCachingPathList_h1335817254')",
+                "  if ($cacheRaw[$cacheRaw.Length - 1] -ne 0) { throw 'StandaloneCachingPathList missing trailing null byte' }",
+                "  $cacheStr = [System.Text.Encoding]::UTF8.GetString($cacheRaw).TrimEnd([char]0)",
+                "  $cacheArr = @(ConvertFrom-Json -InputObject $cacheStr)",
+                "  if ($cacheArr.Count -ne 1 -or $cacheArr[0] -ne 'D:\\Gamfs_BrownDust II') { throw ('Unexpected sanitized cache list: ' + $cacheStr) }",
+                "  # Case B: missing official snapshot (-StripSessionAndVersionKeys)",
+                "  $c2 = @(Clear-PrivatePlayerPrefsLeak -RegistryPsPath $regPs -StripSessionAndVersionKeys)",
+                "  $k2 = Get-Item -LiteralPath $regPs",
+                "  $n2 = @($k2.GetValueNames())",
+                "  foreach ($shouldDrop in @('game_data_version_h4282896641','bundle_catalog_version_h3949374808','bundle_version_h2128257140','BuildPlayerVersion_h4033911322','IsAutoLogin_h601540819','StandaloneAutoLogin_h1463356620')) {",
+                "    if ($n2 -contains $shouldDrop) { throw ('Missing-snapshot mode failed to remove ' + $shouldDrop) }",
+                "  }",
+                "  if ($n2 -notcontains 'LanguageGame_h2027447897') { throw 'LanguageGame must survive missing-snapshot cleanup' }",
+                "  # Case C: StandaloneCachingPathList containing ONLY private BundleCache -> removed entirely",
+                "  Set-ItemProperty -LiteralPath $regPs -Name 'StandaloneCachingPathList_h1335817254' -Value (To-NullUtf8 '[\"D:\\\\BD2SelfHost\\\\client\\\\state\\\\private\\\\BundleCache\"]') -Type Binary",
+                "  $c3 = @(Clear-PrivatePlayerPrefsLeak -RegistryPsPath $regPs)",
+                "  $n3 = @((Get-Item -LiteralPath $regPs).GetValueNames())",
+                "  if ($n3 -contains 'StandaloneCachingPathList_h1335817254') { throw 'Private-only StandaloneCachingPathList should be removed' }",
+                "  Write-Host ('SANITIZE_OK c1=' + $c1.Count + ' c2=' + $c2.Count + ' c3=' + $c3.Count)",
+                "} finally {",
+                "  Remove-Item -LiteralPath $regPs -Recurse -Force -ErrorAction SilentlyContinue",
+                "}",
+            ]) + "\n",
+        )
+        r = self._run_ps(self.win_ps, probe_ps, [lib_path, test_key_sub])
+        self.assertEqual(r.returncode, 0, f"PlayerPrefs 泄漏清理测试失败: stdout={r.stdout}\nstderr={r.stderr}")
+        self.assertIn("SANITIZE_OK", r.stdout)
+
+    def test_switch_official_archives_stale_addressables_catalog_and_supports_clean_mode(self):
+        """Issue #18: switch_official.ps1 应归档旧版 catalog_alpha.json，并支持 -Clean 纯净移除 BepInEx。"""
+        import time as _time
+        ws, game, prof = self._build_mock_workspace("stale_cat")
+        _write_utf8_bom(os.path.join(ws, "client", "fix_integrity.ps1"), "param([string]$Mode,[string]$GameDir,[switch]$Check,[switch]$Revert)\nexit 0\n")
+
+        sa_aa = os.path.join(game, "BrownDust II_Data", "StreamingAssets", "aa")
+        off_aa = os.path.join(ws, "client", "state", "official", "com.unity.addressables")
+        os.makedirs(sa_aa, exist_ok=True)
+        os.makedirs(off_aa, exist_ok=True)
+
+        with open(os.path.join(sa_aa, "catalog.json"), "wb") as f:
+            f.write(b"X" * 200)
+        stale_cat = os.path.join(off_aa, "catalog_alpha.json")
+        with open(stale_cat, "wb") as f:
+            f.write(b"S" * 50)
+        with open(os.path.join(off_aa, "catalog_alpha.hash"), "wb") as f:
+            f.write(b"oldhash")
+        with open(os.path.join(off_aa, "file.json"), "wb") as f:
+            f.write(b"{}")
+        old_ts = _time.time() - (72 * 3600)
+        os.utime(stale_cat, (old_ts, old_ts))
+
+        # 放入 winhttp.dll 以验证 -Clean 会完全移走
+        winhttp_path = os.path.join(game, "winhttp.dll")
+        with open(winhttp_path, "wb") as f:
+            f.write(b"DOORSTOP")
+
+        env = {"USERPROFILE": prof, "BD2_SKIP_REG_PROFILE": "1"}
+        r1 = self._run_ps(self.win_ps, os.path.join(ws, "client", "switch_official.ps1"), ["-GameDir", game], env=env)
+        self.assertEqual(r1.returncode, 0, f"switch_official 失败: stdout={r1.stdout}\nstderr={r1.stderr}")
+        self.assertFalse(os.path.exists(stale_cat), "旧版 catalog_alpha.json 应已被归档移走")
+        backup_dirs = [d for d in os.listdir(off_aa) if d.startswith("_stale_backup_")]
+        self.assertEqual(len(backup_dirs), 1, f"应生成 _stale_backup_* 目录: {backup_dirs}")
+        self.assertTrue(os.path.isfile(os.path.join(off_aa, backup_dirs[0], "catalog_alpha.json")))
+        self.assertTrue(os.path.isfile(winhttp_path), "默认 switch_official（非 -Clean）应保留 winhttp.dll")
+
+        # 放入新版 catalog_alpha.json 并运行 -Clean
+        fresh_cat = os.path.join(off_aa, "catalog_alpha.json")
+        with open(fresh_cat, "wb") as f:
+            f.write(b"F" * 200)
+        r2 = self._run_ps(self.win_ps, os.path.join(ws, "client", "switch_official.ps1"), ["-GameDir", game, "-Clean"], env=env)
+        self.assertEqual(r2.returncode, 0, f"switch_official -Clean 失败: stdout={r2.stdout}\nstderr={r2.stderr}")
+        self.assertTrue(os.path.isfile(fresh_cat), "新版 catalog_alpha.json 不应被归档")
+        self.assertFalse(os.path.exists(winhttp_path), "-Clean 模式应移走 winhttp.dll")
+        self.assertFalse(os.path.exists(os.path.join(game, "BepInEx")), "-Clean 模式应移走 BepInEx 目录")
+
+    def test_fix_integrity_checks_game_exe_not_only_parent_dir(self):
+        """Issue #18: fix_integrity.ps1 与 setup_env.ps1 必须直接校验 BrownDust II.exe 完整性且通过 PS 5.1 语法检查。"""
+        fix_path = os.path.join(ROOT_DIR, "client", "fix_integrity.ps1")
+        setup_path = os.path.join(ROOT_DIR, "launcher", "setup_env.ps1")
+        with open(fix_path, "r", encoding="utf-8-sig") as f:
+            fix_src = f.read()
+        with open(setup_path, "r", encoding="utf-8-sig") as f:
+            setup_src = f.read()
+        self.assertIn("BrownDust II.exe", fix_src, "fix_integrity.ps1 必须显式校验 BrownDust II.exe")
+        self.assertIn("icacls $exePath /setintegritylevel $want", fix_src)
+        self.assertIn("BrownDust II.exe", setup_src, "setup_env.ps1 必须显式校验 BrownDust II.exe")
+        self.assertIn("$exeLevel", setup_src)
+
+        probe_ps = os.path.join(self.tmp, "probe_integ_syntax.ps1")
+        _write_utf8_bom(
+            probe_ps,
+            "\n".join([
+                "$ErrorActionPreference = 'Stop'",
+                "foreach ($p in $args) {",
+                "  $errs = $null",
+                "  [System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$null, [ref]$errs) | Out-Null",
+                "  if ($errs -and $errs.Count -gt 0) { throw ($p + ' parse error: ' + $errs[0].Message) }",
+                "}",
+                "Write-Host 'INTEG_SYNTAX_OK'",
+            ]) + "\n",
+        )
+        r = self._run_ps(self.win_ps, probe_ps, [fix_path, setup_path])
+        self.assertEqual(r.returncode, 0, f"fix_integrity/setup_env PS 5.1 语法检查失败: {r.stdout} {r.stderr}")
+        self.assertIn("INTEG_SYNTAX_OK", r.stdout)
+
+    def test_sync_gamedata_regenerates_missing_idcard_table_even_when_hashes_match(self):
+        """Issue #18: 热更新补丁缺少 analysis/export/common/IdCardpictorialBookTable.jsonl 时，即使哈希未变也必须触发重解包。"""
+        import hashlib
+        from unittest import mock
+        from tools import sync_official_hotfix as soh
+
+        sbx = os.path.join(self.tmp, "soh_sbx")
+        off_state = os.path.join(sbx, "official")
+        dt_dir = os.path.join(off_state, "Data", "t")
+        gd_out = os.path.join(sbx, "gamedata")
+        exp_dir = os.path.join(sbx, "analysis_export")
+        ver = "20261218122354"
+        os.makedirs(dt_dir, exist_ok=True)
+        os.makedirs(os.path.join(gd_out, ver, "release"), exist_ok=True)
+        os.makedirs(os.path.join(exp_dir, "common"), exist_ok=True)
+
+        common_sha1 = hashlib.sha1(b"common_v1").hexdigest().upper()
+        common_path = os.path.join(dt_dir, common_sha1)
+        with open(common_path, "wb") as f:
+            f.write(b"MOCK-ENCRYPTED-COMMON-DB")
+        common_hash = hashlib.sha256(b"MOCK-ENCRYPTED-COMMON-DB").hexdigest()
+        with open(os.path.join(gd_out, ver, "release", "common-dbdata.bin"), "wb") as f:
+            f.write(b"BIN")
+        with open(os.path.join(gd_out, ver, "release", "common-dbdata.info"), "wb") as f:
+            f.write(b"INFO")
+
+        proto_path = os.path.join(sbx, "proto.json")
+        with open(proto_path, "w", encoding="utf-8") as f:
+            json.dump([{"name": "CommonDb", "dbName": "common"}], f)
+
+        server_cfg = {
+            "market": {"client_version": "2.41.13"},
+            "cdn": {"gamedata_version": ver},
+        }
+        prev_state = {"db_hashes": {common_sha1: common_hash}}
+        with (
+            mock.patch.object(soh, "OFFICIAL_STATE", off_state),
+            mock.patch.object(soh, "GAMEDATA_OUT_DIR", gd_out),
+            mock.patch.object(soh, "ANALYSIS_EXPORT_DIR", exp_dir),
+            mock.patch.object(soh, "PROTO_MANIFEST", proto_path),
+        ):
+            changed, info = soh._sync_gamedata(server_cfg, {"gamedata_version": ver}, prev_state, check_only=True, force=False)
+        self.assertTrue(changed, "缺少 IdCardpictorialBookTable.jsonl 时必须触发同步")
+        self.assertGreaterEqual(int(info.get("changed_dbs") or 0), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

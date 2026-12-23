@@ -202,6 +202,88 @@ function Save-Profile([string]$mode) {
   Write-Host ("  已保存 {0} 的 PlayerPrefs -> {1}" -f $mode, $dir)
 }
 
+function Clear-PrivatePlayerPrefsLeak {
+  param(
+    [Parameter(Mandatory = $true)][string]$RegistryPsPath,
+    [switch]$StripSessionAndVersionKeys
+  )
+  $cleaned = New-Object System.Collections.Generic.List[string]
+  if (-not (Test-Path -LiteralPath $RegistryPsPath)) { return @() }
+  $keyObj = Get-Item -LiteralPath $RegistryPsPath -ErrorAction SilentlyContinue
+  if (-not $keyObj) { return @() }
+  $valueNames = @($keyObj.GetValueNames())
+  foreach ($valName in $valueNames) {
+    if (-not $valName) { continue }
+    $remove = $false
+    if ($valName -match '^BD2SelfHost_') {
+      $remove = $true
+    } elseif ($valName -match '^AccessToken_h\d+$') {
+      if ($StripSessionAndVersionKeys) {
+        $remove = $true
+      } else {
+        try {
+          $raw = $keyObj.GetValue($valName)
+          $decoded = ''
+          if ($raw -is [byte[]]) {
+            $decoded = [System.Text.Encoding]::UTF8.GetString($raw).TrimEnd([char]0)
+          } elseif ($null -ne $raw) {
+            $decoded = ([string]$raw).TrimEnd([char]0)
+          }
+          if ($decoded -match '(?i)^bd2u_') { $remove = $true }
+        } catch { }
+      }
+    } elseif ($StripSessionAndVersionKeys -and ($valName -match '^(game_data_version|bundle_catalog_version|bundle_version|BuildPlayerVersion|IsAutoLogin|StandaloneAutoLogin)_h\d+$')) {
+      $remove = $true
+    }
+
+    if ($remove) {
+      Remove-ItemProperty -LiteralPath $RegistryPsPath -Name $valName -ErrorAction SilentlyContinue
+      [void]$cleaned.Add($valName)
+      continue
+    }
+
+    if ($valName -match '^StandaloneCachingPathList_h\d+$') {
+      try {
+        $raw = $keyObj.GetValue($valName)
+        $decoded = ''
+        if ($raw -is [byte[]]) {
+          $decoded = [System.Text.Encoding]::UTF8.GetString($raw).TrimEnd([char]0)
+        } elseif ($null -ne $raw) {
+          $decoded = ([string]$raw).TrimEnd([char]0)
+        }
+        if ($decoded) {
+          $parsed = ConvertFrom-Json -InputObject $decoded
+          $items = @($parsed)
+          $kept = New-Object System.Collections.Generic.List[string]
+          $removedAny = $false
+          foreach ($entry in $items) {
+            $s = [string]$entry
+            if ($s -match '(?i)[\\/]client[\\/]state[\\/]private(?:[\\/]|$)') {
+              $removedAny = $true
+            } else {
+              [void]$kept.Add($s)
+            }
+          }
+          if ($removedAny) {
+            if ($kept.Count -eq 0) {
+              Remove-ItemProperty -LiteralPath $RegistryPsPath -Name $valName -ErrorAction SilentlyContinue
+            } else {
+              $jsonOut = '[' + (($kept | ForEach-Object { ConvertTo-Json -InputObject ([string]$_) -Compress }) -join ',') + ']'
+              $strBytes = [System.Text.Encoding]::UTF8.GetBytes($jsonOut)
+              $outBytes = New-Object byte[] ($strBytes.Length + 1)
+              [System.Buffer]::BlockCopy($strBytes, 0, $outBytes, 0, $strBytes.Length)
+              $outBytes[$strBytes.Length] = 0
+              Set-ItemProperty -LiteralPath $RegistryPsPath -Name $valName -Value $outBytes -Type Binary -ErrorAction SilentlyContinue
+            }
+            [void]$cleaned.Add($valName)
+          }
+        }
+      } catch { }
+    }
+  }
+  return $cleaned.ToArray()
+}
+
 function Restore-Profile([string]$mode) {
   if ($env:BD2_SKIP_REG_PROFILE -eq '1') {
     Write-Host ("  [沙箱] 跳过注册表导入 PlayerPrefs: {0}" -f $mode)
@@ -209,7 +291,12 @@ function Restore-Profile([string]$mode) {
   }
   $reg = Join-Path (Join-Path $Profiles $mode) 'playerprefs.reg'
   if (-not (Test-Path -LiteralPath $reg)) {
-    Write-Host ("  [!] {0} 没有 PlayerPrefs 快照，保持当前设置" -f $mode)
+    if ($mode -eq 'official') {
+      $cleaned = @(Clear-PrivatePlayerPrefsLeak -RegistryPsPath "Registry::$RegPath" -StripSessionAndVersionKeys)
+      Write-Host ("  [!] official 没有 PlayerPrefs 快照，已清理自建服私有键（共 {0} 项），保留显示与语言设置" -f $cleaned.Count)
+    } else {
+      Write-Host ("  [!] {0} 没有 PlayerPrefs 快照，保持当前设置" -f $mode)
+    }
     return
   }
   $tmp = Join-Path $env:TEMP ('bd2-prefs-before-' + [guid]::NewGuid().ToString('n') + '.reg')
@@ -228,6 +315,12 @@ function Restore-Profile([string]$mode) {
     }
   } else {
     Write-Host ("  已恢复 {0} 的 PlayerPrefs（先清空再导入）" -f $mode)
+    if ($mode -eq 'official') {
+      $cleaned = @(Clear-PrivatePlayerPrefsLeak -RegistryPsPath "Registry::$RegPath")
+      if ($cleaned.Count -gt 0) {
+        Write-Host ("  已从官服快照中清除串档的自建服键（共 {0} 项）: {1}" -f $cleaned.Count, ($cleaned -join ', '))
+      }
+    }
   }
   Remove-Item $tmp -Force -ErrorAction SilentlyContinue
 }
