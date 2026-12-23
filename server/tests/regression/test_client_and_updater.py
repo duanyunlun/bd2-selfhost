@@ -1021,6 +1021,87 @@ class TestClientAndUpdater(unittest.TestCase):
         self.assertEqual(r.returncode, 0, f"launch.ps1 PS 5.1 语法校验失败: {r.stdout} {r.stderr}")
         self.assertIn("LAUNCH_PS51_SYNTAX_OK", r.stdout)
 
+    def test_deploy_plugins_ensures_hide_manager_game_object_true(self):
+        """Issue #15: deploy_plugins.ps1 -Mode private 必须确保 BepInEx.cfg 的 HideManagerGameObject = true。"""
+        ws, game, _prof = self._build_mock_workspace("bep_hide")
+        deploy = os.path.join(ws, "client", "deploy_plugins.ps1")
+        bep_cfg = os.path.join(game, "BepInEx", "config", "BepInEx.cfg")
+
+        # 场景 A: BepInEx.cfg 不存在时自动创建
+        r1 = self._run_ps(self.win_ps, deploy, ["-Mode", "private", "-GameDir", game])
+        self.assertEqual(r1.returncode, 0, f"deploy_plugins.ps1 失败: {r1.stdout}\n{r1.stderr}")
+        self.assertTrue(os.path.isfile(bep_cfg), "应自动生成 BepInEx.cfg")
+        with open(bep_cfg, "r", encoding="utf-8") as f:
+            txt1 = f.read()
+        self.assertIn("[Chainloader]", txt1)
+        self.assertIn("HideManagerGameObject = true", txt1)
+
+        # 场景 B: 已存在且为 false 时覆写为 true，同时保留其他配置段
+        with open(bep_cfg, "w", encoding="utf-8") as f:
+            f.write("[Chainloader]\nHideManagerGameObject = false\n\n[Logging]\nEnabled = true\n")
+        r2 = self._run_ps(self.win_ps, deploy, ["-Mode", "private", "-GameDir", game])
+        self.assertEqual(r2.returncode, 0, f"deploy_plugins.ps1 二次运行失败: {r2.stdout}\n{r2.stderr}")
+        with open(bep_cfg, "r", encoding="utf-8") as f:
+            txt2 = f.read()
+        self.assertIn("HideManagerGameObject = true", txt2)
+        self.assertNotIn("HideManagerGameObject = false", txt2)
+        self.assertIn("[Logging]", txt2)
+        self.assertIn("Enabled = true", txt2)
+
+    def test_mod_studio_ctrl_discovers_localappdata_python_past_windowsapps_stub(self):
+        """Issue #15: mod_studio_ctrl.ps1 必须跳过 WindowsApps 别名，并在标准安装目录/stderr 告警下找到含 Pillow 的 Python。"""
+        ctrl_path = os.path.join(ROOT_DIR, "tools", "mod_studio_ctrl.ps1")
+        fake_root = os.path.join(self.tmp, "ms_root")
+        fake_local = os.path.join(self.tmp, "ms_local")
+        fake_winapps = os.path.join(self.tmp, "ms_winapps", "Microsoft", "WindowsApps")
+        fake_py314_dir = os.path.join(fake_local, "Programs", "Python", "Python314")
+        os.makedirs(fake_root, exist_ok=True)
+        os.makedirs(fake_winapps, exist_ok=True)
+        os.makedirs(fake_py314_dir, exist_ok=True)
+
+        fake_stub = os.path.join(fake_winapps, "python.exe")
+        fake_py314 = os.path.join(fake_py314_dir, "python.exe")
+        with open(fake_stub, "wb") as f:
+            f.write(b"STUB")
+        with open(fake_py314, "wb") as f:
+            f.write(b"MOCKPY314")
+
+        probe_ps = os.path.join(self.tmp, "probe_mod_studio_py.ps1")
+        _write_utf8_bom(
+            probe_ps,
+            "\n".join([
+                "$ErrorActionPreference = 'Stop'",
+                "$ast = [System.Management.Automation.Language.Parser]::ParseFile($args[0], [ref]$null, [ref]$null)",
+                "foreach ($fnName in @('Test-PythonHasPil', 'Add-PythonCandidateList', 'Get-PythonPath')) {",
+                "  $fn = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $fnName }, $true) | Select-Object -First 1",
+                "  if (-not $fn) { throw ('Missing function: ' + $fnName) }",
+                "  Invoke-Expression $fn.Extent.Text",
+                "}",
+                "$RootDir = $args[1]",
+                "$realPy = $args[2]",
+                "$stubPy = $args[3]",
+                "$expectedPy314 = (Get-Item -LiteralPath $args[4]).FullName",
+                "if (Test-PythonHasPil -PyExe $stubPy) { throw 'WindowsApps stub should return false' }",
+                "$env:PYTHONWARNINGS = 'always'",
+                "if (-not (Test-PythonHasPil -PyExe $realPy)) { throw 'Real Python with Pillow should return true even under Stop' }",
+                "function Test-PythonHasPil { param([string]$PyExe) return ((Test-Path -LiteralPath $PyExe) -and ((Get-Item -LiteralPath $PyExe).FullName -ieq $expectedPy314)) }",
+                "$env:BD2_MOD_STUDIO_PYTHON = ''",
+                "$env:BD2_PYTHON_EXE = ''",
+                "$env:LOCALAPPDATA = $args[5]",
+                "$env:PATH = (Split-Path -Parent $stubPy)",
+                "$picked = Get-PythonPath",
+                "if ($picked -ine $expectedPy314) { throw ('Expected ' + $expectedPy314 + ', got ' + $picked) }",
+                "Write-Host ('DISCOVERED_OK=' + $picked)",
+            ]) + "\n",
+        )
+        r = self._run_ps(
+            self.win_ps,
+            probe_ps,
+            [ctrl_path, fake_root, sys.executable, fake_stub, fake_py314, fake_local],
+        )
+        self.assertEqual(r.returncode, 0, f"mod_studio_ctrl.ps1 Python 发现测试失败: stdout={r.stdout}\nstderr={r.stderr}")
+        self.assertIn("DISCOVERED_OK=", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

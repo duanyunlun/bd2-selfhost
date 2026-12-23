@@ -548,6 +548,12 @@ namespace BD2ModLoader
             }
 
             _activeMode = true;
+            try
+            {
+                gameObject.hideFlags |= HideFlags.HideAndDontSave;
+                UnityEngine.Object.DontDestroyOnLoad(gameObject);
+            }
+            catch { }
             EnsureDirectory(ModsDir.Value);
             RefreshModIndex();
             StartWatcher();
@@ -1633,7 +1639,7 @@ namespace BD2ModLoader
 
             string msg = string.Format(
                 CultureInfo.InvariantCulture,
-                "[ModLoader] {0}: 索引 {1} 张贴图, 隐藏规则 {2} 组, 更新/应用 {3} 处, 还原 {4} 处",
+                "[ModLoader] {0}: indexed={1}, hidden={2}, applied={3}, restored={4}",
                 reason, ModIndex.Count, HiddenRules.Count, appliedCount, restoredCount);
             Log.LogInfo(msg);
             ShowToast(msg);
@@ -1672,7 +1678,7 @@ namespace BD2ModLoader
             if (targets.Count == 0)
             {
                 Log.LogInfo("[ModLoader] 当前画面未检测到活跃的 Spine 动画，可按 Shift+F9 导出全部已加载 Atlas。");
-                ShowToast("[ModLoader] 当前画面无活跃 Spine，可按 Shift+F9 导出已加载图集");
+                ShowToast("[ModLoader] No active Spine on screen — press Shift+F9 to dump all loaded atlases");
                 return;
             }
 
@@ -1875,7 +1881,7 @@ namespace BD2ModLoader
 
             string info = string.Format(
                 CultureInfo.InvariantCulture,
-                "[ModLoader] 已导出 {0}/{1} 张 Spine 原图 -> {2}",
+                "[ModLoader] Exported / 已导出 {0}/{1} Spine PNG -> {2}",
                 okCount, targets.Count, dumpDir);
             Log.LogInfo(info);
             ShowToast(info, 5.0f);

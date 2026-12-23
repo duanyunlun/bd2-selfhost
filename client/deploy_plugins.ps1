@@ -101,6 +101,48 @@ if (($Mode -eq 'private') -and (-not $DryRun)) {
   $cfgFile = Join-Path $cfgDir 'bd2.cacheredirect.cfg'
   $cacheTarget = Join-Path $Root 'client\state\private\BundleCache'
   if (-not (Test-Path $cfgDir)) { New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null }
+
+  # 确保 BepInEx.cfg 的 HideManagerGameObject = true，防止 Unity 切换场景时销毁 BepInEx_Manager 导致 ModLoader 热键与监听失效
+  $bepCfgFile = Join-Path $cfgDir 'BepInEx.cfg'
+  $utf8NoBomBep = New-Object System.Text.UTF8Encoding($false)
+  if (-not (Test-Path -LiteralPath $bepCfgFile)) {
+    [System.IO.File]::WriteAllText($bepCfgFile, "[Chainloader]`r`nHideManagerGameObject = true`r`n", $utf8NoBomBep)
+    Write-Host '  ~ BepInEx.cfg: HideManagerGameObject = true'
+  } else {
+    $bLines = New-Object System.Collections.Generic.List[string]
+    foreach ($bl in @(Get-Content -LiteralPath $bepCfgFile -Encoding UTF8)) {
+      $bLines.Add([string]$bl)
+    }
+    $foundHideKey = $false
+    $chainIdx = -1
+    $bUpdated = $false
+    for ($i = 0; $i -lt $bLines.Count; $i++) {
+      if ($bLines[$i] -match '^\s*\[Chainloader\]\s*$') {
+        $chainIdx = $i
+      }
+      if ($bLines[$i] -match '^\s*HideManagerGameObject\s*=') {
+        $foundHideKey = $true
+        if ($bLines[$i] -notmatch '^\s*HideManagerGameObject\s*=\s*true\s*$') {
+          $bLines[$i] = 'HideManagerGameObject = true'
+          $bUpdated = $true
+        }
+      }
+    }
+    if (-not $foundHideKey) {
+      if ($chainIdx -ge 0) {
+        $bLines.Insert($chainIdx + 1, 'HideManagerGameObject = true')
+      } else {
+        if ($bLines.Count -gt 0 -and $bLines[$bLines.Count - 1] -ne '') { $bLines.Add('') }
+        $bLines.Add('[Chainloader]')
+        $bLines.Add('HideManagerGameObject = true')
+      }
+      $bUpdated = $true
+    }
+    if ($bUpdated) {
+      [System.IO.File]::WriteAllText($bepCfgFile, ($bLines -join "`r`n") + "`r`n", $utf8NoBomBep)
+      Write-Host '  ~ BepInEx.cfg: HideManagerGameObject = true'
+    }
+  }
   if (-not (Test-Path $cfgFile)) {
     $cfgText = "[General]`r`nEnabled = true`r`nCacheDir = $cacheTarget`r`n"
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)

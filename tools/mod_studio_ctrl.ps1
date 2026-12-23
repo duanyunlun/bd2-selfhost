@@ -26,60 +26,169 @@ $StdErr = Join-Path $LogDir 'mod_studio_stderr.log'
 function Test-PythonHasPil {
   param([string]$PyExe)
   if (-not $PyExe) { return $false }
+  if ($PyExe -like '*WindowsApps\python*.exe') { return $false }
   if (($PyExe -ne 'python') -and ($PyExe -ne 'python.exe') -and (-not (Test-Path -LiteralPath $PyExe))) { return $false }
+  $prevEA = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
   try {
-    & $PyExe -c "import PIL" 2>$null | Out-Null
+    & $PyExe -c "import PIL, PIL.Image" 2>$null | Out-Null
     return ($LASTEXITCODE -eq 0)
   } catch {
     return $false
+  } finally {
+    $ErrorActionPreference = $prevEA
   }
+}
+
+function Add-PythonCandidateList {
+  param(
+    [System.Collections.Generic.List[string]]$List,
+    [string]$PathValue
+  )
+  if ([string]::IsNullOrWhiteSpace($PathValue)) { return }
+  $clean = $PathValue.Trim().Trim('"')
+  if (-not $clean) { return }
+  if ($clean -like '*WindowsApps\python*.exe') { return }
+  $List.Add($clean)
 }
 
 function Get-PythonPath {
   $candidates = New-Object System.Collections.Generic.List[string]
-  if ($env:BD2_MOD_STUDIO_PYTHON) { $candidates.Add($env:BD2_MOD_STUDIO_PYTHON) }
-  if ($env:BD2_PYTHON_EXE) { $candidates.Add($env:BD2_PYTHON_EXE) }
+  if ($env:BD2_MOD_STUDIO_PYTHON) { Add-PythonCandidateList -List $candidates -PathValue $env:BD2_MOD_STUDIO_PYTHON }
+  if ($env:BD2_PYTHON_EXE) { Add-PythonCandidateList -List $candidates -PathValue $env:BD2_PYTHON_EXE }
 
-  $envCfg = Join-Path $RootDir 'client\env_config.ps1'
-  if (Test-Path $envCfg) {
+  $launcherCfg = Join-Path $RootDir 'launcher\config.json'
+  if (Test-Path -LiteralPath $launcherCfg) {
     try {
-      . $envCfg
-      $resolved = Get-BD2PythonExe
-      if ($resolved) { $candidates.Add($resolved) }
+      $lcfg = Get-Content -LiteralPath $launcherCfg -Raw -Encoding UTF8 | ConvertFrom-Json
+      if ($lcfg -and $lcfg.python_exe) {
+        Add-PythonCandidateList -List $candidates -PathValue ([string]$lcfg.python_exe)
+      }
     } catch { }
   }
 
-  # 系统 Python（如已安装 pip install pillow）
-  $sysCmd = Get-Command 'python.exe' -ErrorAction SilentlyContinue
-  if (-not $sysCmd) { $sysCmd = Get-Command 'python' -ErrorAction SilentlyContinue }
-  if ($sysCmd -and $sysCmd.Source -and ($sysCmd.Source -notlike '*WindowsApps\python.exe')) {
-    $candidates.Add($sysCmd.Source)
+  $envCfg = Join-Path $RootDir 'client\env_config.ps1'
+  if (Test-Path -LiteralPath $envCfg) {
+    try {
+      . $envCfg
+      $resolved = Get-BD2PythonExe
+      if ($resolved) { Add-PythonCandidateList -List $candidates -PathValue $resolved }
+    } catch { }
   }
+
+  # 系统 Python（使用 -All，避免被 Microsoft Store 的 WindowsApps\python.exe 别名遮蔽）
+  foreach ($cmdName in @('python.exe', 'python')) {
+    try {
+      $cmds = @(Get-Command $cmdName -All -ErrorAction SilentlyContinue)
+      foreach ($cmd in $cmds) {
+        if ($cmd -and $cmd.Source) {
+          Add-PythonCandidateList -List $candidates -PathValue $cmd.Source
+        }
+      }
+    } catch { }
+  }
+
+  # 读取最新的注册表 PATH（User / Machine），兼容启动器打开后新安装的 Python
+  foreach ($scope in @('User', 'Machine')) {
+    try {
+      $rawPath = [Environment]::GetEnvironmentVariable('Path', $scope)
+      if ($rawPath) {
+        foreach ($dir in ($rawPath -split ';')) {
+          $d = $dir.Trim().Trim('"')
+          if (-not $d -or ($d -like '*WindowsApps*')) { continue }
+          $exe = Join-Path $d 'python.exe'
+          if (Test-Path -LiteralPath $exe) {
+            Add-PythonCandidateList -List $candidates -PathValue $exe
+          }
+        }
+      }
+    } catch { }
+  }
+
+  # py.exe 启动器（-0p 列出所有已注册 Python）
   $pyLauncher = Get-Command 'py.exe' -ErrorAction SilentlyContinue
   if ($pyLauncher -and $pyLauncher.Source) {
+    $prevEA = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     try {
+      $lines = @(& $pyLauncher.Source -0p 2>$null)
+      foreach ($line in $lines) {
+        if ($line -match '([A-Za-z]:\\[^\r\n"]*?python\.exe)') {
+          Add-PythonCandidateList -List $candidates -PathValue $Matches[1]
+        }
+      }
       $py3 = (& $pyLauncher.Source -3 -c "import sys; print(sys.executable)" 2>$null | Select-Object -First 1)
-      if ($py3) { $candidates.Add($py3.Trim()) }
+      if ($py3) { Add-PythonCandidateList -List $candidates -PathValue ([string]$py3) }
+    } catch { } finally {
+      $ErrorActionPreference = $prevEA
+    }
+  }
+
+  # Windows 注册表 PythonCore\*\InstallPath（按版本号倒序优先新版）
+  foreach ($regRoot in @(
+    'HKCU:\Software\Python\PythonCore',
+    'HKLM:\Software\Python\PythonCore',
+    'HKLM:\Software\Wow6432Node\Python\PythonCore'
+  )) {
+    if (-not (Test-Path -LiteralPath $regRoot)) { continue }
+    try {
+      $verKeys = @(Get-ChildItem -LiteralPath $regRoot -ErrorAction SilentlyContinue | Sort-Object -Property PSChildName -Descending)
+      foreach ($vk in $verKeys) {
+        $ipKey = Join-Path $vk.PSPath 'InstallPath'
+        if (-not (Test-Path -LiteralPath $ipKey)) { continue }
+        $props = Get-ItemProperty -LiteralPath $ipKey -ErrorAction SilentlyContinue
+        if (-not $props) { continue }
+        if ($props.ExecutablePath) {
+          Add-PythonCandidateList -List $candidates -PathValue ([string]$props.ExecutablePath)
+        }
+        $defDir = $props.'(default)'
+        if ($defDir) {
+          Add-PythonCandidateList -List $candidates -PathValue (Join-Path ([string]$defDir) 'python.exe')
+        }
+      }
+    } catch { }
+  }
+
+  # 常见标准安装目录（按目录名倒序优先尝试最新 Python 3.x）
+  $stdPatterns = @()
+  if ($env:LOCALAPPDATA) { $stdPatterns += (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python3*\python.exe') }
+  if ($env:ProgramFiles) { $stdPatterns += (Join-Path $env:ProgramFiles 'Python3*\python.exe') }
+  $pf86 = ${env:ProgramFiles(x86)}
+  if ($pf86) { $stdPatterns += (Join-Path $pf86 'Python3*\python.exe') }
+  $stdPatterns += 'C:\Python3*\python.exe'
+  foreach ($pat in $stdPatterns) {
+    try {
+      $found = @(Get-Item -Path $pat -ErrorAction SilentlyContinue | Sort-Object -Property { $_.Directory.Name } -Descending)
+      foreach ($it in $found) {
+        Add-PythonCandidateList -List $candidates -PathValue $it.FullName
+      }
     } catch { }
   }
 
   # ComfyUI Portable 内置 python_embeded（通常已预装 Pillow）
   if ($env:BD2_MOD_STUDIO_COMFY_ROOT) {
-    $candidates.Add((Join-Path (Split-Path -Parent $env:BD2_MOD_STUDIO_COMFY_ROOT) 'python_embeded\python.exe'))
+    Add-PythonCandidateList -List $candidates -PathValue (Join-Path (Split-Path -Parent $env:BD2_MOD_STUDIO_COMFY_ROOT) 'python_embeded\python.exe')
   }
-  $candidates.Add('D:\AI\ComfyUI_windows_portable\python_embeded\python.exe')
-  $candidates.Add((Join-Path $RootDir 'python_embeded\python.exe'))
-  $candidates.Add((Join-Path $env:USERPROFILE '.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'))
+  Add-PythonCandidateList -List $candidates -PathValue 'D:\AI\ComfyUI_windows_portable\python_embeded\python.exe'
+  Add-PythonCandidateList -List $candidates -PathValue (Join-Path $RootDir 'python_embeded\python.exe')
+  if ($env:USERPROFILE) {
+    Add-PythonCandidateList -List $candidates -PathValue (Join-Path $env:USERPROFILE '.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe')
+  }
 
   $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+  $checked = New-Object System.Collections.Generic.List[string]
   foreach ($cand in $candidates) {
     if ([string]::IsNullOrWhiteSpace($cand)) { continue }
     $c = $cand.Trim()
     if (-not $seen.Add($c)) { continue }
-    if (Test-PythonHasPil -PyExe $c) { return $c }
+    if (($c -eq 'python') -or ($c -eq 'python.exe') -or (Test-Path -LiteralPath $c)) {
+      if ($checked.Count -lt 6) { $checked.Add($c) }
+      if (Test-PythonHasPil -PyExe $c) { return $c }
+    }
   }
 
-  throw '未检测到包含 Pillow (PIL) 的 Python 运行时（发行包内置精简 Python 不含 Pillow）；请在系统 Python 执行 pip install pillow，或设置 BD2_MOD_STUDIO_PYTHON 指向含 Pillow 的 python.exe。 / Python runtime with Pillow (PIL) not found (the bundled portable Python does not include Pillow). Install Python 3.10+ and run "pip install pillow", or set BD2_MOD_STUDIO_PYTHON to a python.exe with Pillow (e.g. ComfyUI python_embeded\python.exe).'
+  $checkedNote = if ($checked.Count -gt 0) { " (Checked: $($checked -join '; '))" } else { '' }
+  throw ('未检测到包含 Pillow (PIL) 的 Python 运行时（发行包内置精简 Python 不含 Pillow）；请在系统 Python 执行 pip install pillow，或设置 BD2_MOD_STUDIO_PYTHON 指向含 Pillow 的 python.exe。 / Python runtime with Pillow (PIL) not found (the bundled portable Python does not include Pillow). Install Python 3.10+ and run "pip install pillow", or set BD2_MOD_STUDIO_PYTHON to a python.exe with Pillow (e.g. ComfyUI python_embeded\python.exe).' + $checkedNote)
 }
 
 function Test-IsWorkspaceModStudioProc {

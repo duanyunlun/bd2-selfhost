@@ -15,7 +15,7 @@ If you just want to swap a Spine character's texture PNG or hide an overlay laye
 ### A. Drop-in PNG Texture Replacement (3 Steps)
 
 1. **Dump the original texture in-game**: Launch **Private** mode, open the character / lobby / Heart-Bond / cutscene screen you want to edit, and press **`F9`** (or **`Shift + F9`** to dump every currently loaded Spine atlas).
-   - Output folder: `mods\_dumped\<timestamp>\`
+   - Output folder: `mods\_dumped\<timestamp>\` *(for Standalone `.exe` users, this is under `%LocalAppData%\BD2SelfHost\app\mods\_dumped\` — the exact path is shown in the top-left overlay when you press `F9`)*
    - Contains the original `.png` atlas, `.atlas.txt` region coordinates, `*.slots.txt` (list of hideable slot/attachment names), and `manifest.txt` (recommended target path).
 2. **Edit the PNG (keep part positions intact)**:
    - Spine uses `.atlas.txt` coordinates and mesh polygons to crop parts from the sheet, so paint/edit directly over the original part pixels without wiping neighboring regions.
