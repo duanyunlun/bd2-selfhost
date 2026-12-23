@@ -79,7 +79,7 @@ function Get-PythonPath {
     if (Test-PythonHasPil -PyExe $c) { return $c }
   }
 
-  throw '未检测到包含 Pillow (PIL) 的 Python 运行时（发行包内置精简 Python 不含 Pillow）；请在系统 Python 执行 pip install pillow，或设置 BD2_MOD_STUDIO_PYTHON 指向含 Pillow 的 python.exe。'
+  throw '未检测到包含 Pillow (PIL) 的 Python 运行时（发行包内置精简 Python 不含 Pillow）；请在系统 Python 执行 pip install pillow，或设置 BD2_MOD_STUDIO_PYTHON 指向含 Pillow 的 python.exe。 / Python runtime with Pillow (PIL) not found (the bundled portable Python does not include Pillow). Install Python 3.10+ and run "pip install pillow", or set BD2_MOD_STUDIO_PYTHON to a python.exe with Pillow (e.g. ComfyUI python_embeded\python.exe).'
 }
 
 function Test-IsWorkspaceModStudioProc {

@@ -53,7 +53,8 @@ function Test-ShouldPreserve {
     return $true
   }
   if ($RelNorm.StartsWith('mods/', [System.StringComparison]::OrdinalIgnoreCase) -and
-      -not $RelNorm.Equals('mods/README.md', [System.StringComparison]::OrdinalIgnoreCase)) {
+      -not $RelNorm.Equals('mods/README.md', [System.StringComparison]::OrdinalIgnoreCase) -and
+      -not $RelNorm.Equals('mods/README_EN.md', [System.StringComparison]::OrdinalIgnoreCase)) {
     return $true
   }
   if ($RelNorm.StartsWith('tools/work/', [System.StringComparison]::OrdinalIgnoreCase)) {

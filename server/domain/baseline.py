@@ -418,7 +418,12 @@ def reset_ops_to_baseline() -> dict:
         }
 
 
-def sync_ops_from_templates(preserve_custom_notices: bool = True, sync_passes: bool = True) -> dict:
+def sync_ops_from_templates(
+    preserve_custom_notices: bool = True,
+    sync_passes: bool = True,
+    *,
+    sync_trace: bool = True,
+) -> dict:
     """从最新官方模板同步 Live-Ops 排期/EventHub/通行证/公告（同步前自动备份）。"""
     with player.lock:
         auto_snap = save_baseline(
@@ -427,6 +432,29 @@ def sync_ops_from_templates(preserve_custom_notices: bool = True, sync_passes: b
             include_db=False,
             is_auto=True,
         )
+        imported_session = ""
+        if sync_trace and not os.environ.get("BD2_LIVE_OPS_PATH"):
+            try:
+                from templates import templates
+                from tools import sync_official_templates as sot
+
+                if os.path.abspath(templates.raw_dir) == os.path.abspath(sot.DEFAULT_TEMPLATES_DIR):
+                    latest_dir = sot.find_latest_official_trace()
+                    if latest_dir:
+                        cand_session = os.path.basename(os.path.abspath(latest_dir))
+                        cur_source = ""
+                        idx_path = os.path.join(sot.DEFAULT_TEMPLATES_DIR, "index.json")
+                        if os.path.isfile(idx_path):
+                            with open(idx_path, encoding="utf-8") as f:
+                                idx_obj = json.load(f)
+                            if isinstance(idx_obj, dict):
+                                cur_source = str(((idx_obj.get("GachaInfo") or {}).get("source")) or "")
+                        if cand_session and cand_session != cur_source:
+                            tres = sot.sync_from_official_trace(latest_dir, update_live_ops=False)
+                            if tres.get("ok") and tres.get("updated"):
+                                imported_session = cand_session
+            except Exception as e:
+                print(f"[baseline] [!] 从本地 BD2Trace 预同步官方模板跳过: {e}")
         res = live_ops.sync_from_templates(
             preserve_custom_notices=preserve_custom_notices,
             sync_passes=sync_passes,
@@ -434,6 +462,7 @@ def sync_ops_from_templates(preserve_custom_notices: bool = True, sync_passes: b
         return {
             "synced": True,
             "auto_backup_id": auto_snap["id"],
+            "trace_session": imported_session,
             "summary": res["summary"],
             "ops": res["ops"],
         }

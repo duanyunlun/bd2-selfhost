@@ -563,6 +563,24 @@ def _build_gamedata_archive(src_dir: str, gd_version: str) -> tuple[str, int]:
     return bin_path, size
 
 
+def _is_export_db_stale(src_file_path: str, db_export_dir: str) -> bool:
+    """判断 analysis/export/<db> 是否缺失、无 .jsonl 或早于源加密 DB 文件。"""
+    if not os.path.isdir(db_export_dir):
+        return True
+    try:
+        src_mtime = os.path.getmtime(src_file_path)
+        jsonl_mtimes = [
+            os.path.getmtime(os.path.join(db_export_dir, fn))
+            for fn in os.listdir(db_export_dir)
+            if fn.endswith(".jsonl") and os.path.isfile(os.path.join(db_export_dir, fn))
+        ]
+    except OSError:
+        return True
+    if not jsonl_mtimes:
+        return True
+    return src_mtime > max(jsonl_mtimes) + 2.0
+
+
 def _sync_gamedata(
     server_cfg: dict,
     trace_info: dict[str, str],
@@ -608,12 +626,19 @@ def _sync_gamedata(
         fn for fn in cur_files
         if not os.path.isdir(os.path.join(ANALYSIS_EXPORT_DIR, sha1_map.get(fn.upper(), fn)))
     ]
+    stale_plain = [
+        fn for fn in cur_files
+        if _is_export_db_stale(
+            os.path.join(src_dir, fn),
+            os.path.join(ANALYSIS_EXPORT_DIR, sha1_map.get(fn.upper(), fn)),
+        )
+    ]
 
     if force:
         todo_files = list(cur_files)
     elif not prev_hashes:
-        # 首次建立同步基准：比较 Data/t 解密后的文件名与已有表；若版本不同则全量同步一次以确保一致
-        todo_files = list(cur_files) if (target_ver != cur_ver or missing_plain) else []
+        # 首次建立同步基准（含热更新补丁未带 analysis/export 场景）：若版本变化则全量解包，否则仅解包缺失或旧于 Data/t 的库
+        todo_files = list(cur_files) if (target_ver != cur_ver) else sorted(set(missing_plain) | set(stale_plain))
     else:
         todo_files = sorted(set(changed_files) | set(missing_plain))
 

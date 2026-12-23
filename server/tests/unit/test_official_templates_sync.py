@@ -352,6 +352,31 @@ class OfficialTemplatesSyncTest(unittest.TestCase):
         self.assertEqual(after_check, before_ops)
         self.assertIn(77777, [b["GroupId"] for b in live_ops.get_all()["gacha"]["schedules"]])
 
+    def test_shipped_gacha_template_has_valze_216_and_excludes_text_colliding_banners(self):
+        import gamedata
+        from domain import gacha as gacha_dom
+
+        gi_json_path = os.path.join(SERVER_DIR, "data", "profile", "GachaInfo.json")
+        gi_bin_path = os.path.join(SERVER_DIR, "data", "templates", "GachaInfo.bin")
+        with open(gi_json_path, encoding="utf-8") as f:
+            gi_json = json.load(f)
+        with open(gi_bin_path, "rb") as f:
+            gi_bin = protocol.decode("GachaInfoResponse", f.read())
+
+        json_gids = [int(s["GroupId"]) for s in (gi_json.get("ScheduleInfo") or [])]
+        bin_gids = [int(s["GroupId"]) for s in (gi_bin.get("ScheduleInfo") or [])]
+        self.assertEqual(json_gids, bin_gids)
+
+        gid_set = set(json_gids)
+        for required_gid in (216, 212, 214, 189, 183, 44, 46):
+            self.assertIn(required_gid, gid_set, f"内置 GachaInfo 模板缺少 {required_gid}")
+        for colliding_gid in (215, 185, 59):
+            self.assertNotIn(colliding_gid, gid_set, f"内置 GachaInfo 模板不应保留文案撞车旧池 {colliding_gid}")
+
+        self.assertEqual(int(gamedata.gacha_group_row(216)["PickUpItemId"]), 68002)
+        _, _, resolved_gid = gacha_dom._resolve_banner_and_table(10100155, 1)
+        self.assertEqual(resolved_gid, 216)
+
 
 if __name__ == "__main__":
     unittest.main()

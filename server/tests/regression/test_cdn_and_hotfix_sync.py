@@ -520,6 +520,41 @@ class TestCdnAndHotfixSync(unittest.TestCase):
             with open(old_cdn_hash, "rb") as f:
                 self.assertEqual(f.read().strip(), sa_hash)
 
+    def test_sync_gamedata_exports_stale_plain_tables_when_prev_hashes_empty_and_version_matches(self):
+        import hashlib
+        import time
+
+        fake_root = os.path.join(self.tmp, "stale_gd_ws")
+        off_state = os.path.join(fake_root, "client", "state", "official")
+        src_t = os.path.join(off_state, "Data", "t")
+        export_dir = os.path.join(fake_root, "analysis", "export")
+        common_export = os.path.join(export_dir, "common")
+        gd_out = os.path.join(fake_root, "server", "gamedata")
+        os.makedirs(src_t, exist_ok=True)
+        os.makedirs(common_export, exist_ok=True)
+        os.makedirs(gd_out, exist_ok=True)
+
+        common_sha1 = hashlib.sha1(b"common_v1").hexdigest().upper()
+        src_common = os.path.join(src_t, common_sha1)
+        with open(src_common, "wb") as f:
+            f.write(b"MOCK-UPDATED-COMMON-DB")
+
+        old_jsonl = os.path.join(common_export, "CostumeTable.jsonl")
+        with open(old_jsonl, "w", encoding="utf-8") as f:
+            f.write('{"Id": 1}\n')
+        old_ts = time.time() - 3600
+        os.utime(old_jsonl, (old_ts, old_ts))
+
+        server_cfg = {"cdn": {"gamedata_version": "20261218133354"}}
+        trace_info = {"client_version": "", "bundle_version": "", "gamedata_version": "20261218133354", "session": ""}
+
+        with mock.patch.object(soh, "OFFICIAL_STATE", off_state), \
+             mock.patch.object(soh, "ANALYSIS_EXPORT_DIR", export_dir), \
+             mock.patch.object(soh, "GAMEDATA_OUT_DIR", gd_out):
+            changed, info = soh._sync_gamedata(server_cfg, trace_info, {}, check_only=True, force=False)
+        self.assertTrue(changed)
+        self.assertGreaterEqual(int(info.get("changed_dbs") or 0), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

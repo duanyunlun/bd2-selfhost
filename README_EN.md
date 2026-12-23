@@ -60,35 +60,36 @@ powershell -NoProfile -ExecutionPolicy Bypass -File client\launch.ps1 -Mode priv
 
 ---
 
-## BD2 Mod Studio Workbench Usage (Skeleton Guide)
+## Modding & BD2 Mod Studio Guide
 
-> **Reminder**: Only the workbench skeleton is included here — zero official textures, ComfyUI binaries, or AI weights are bundled. Manual mod placement & `hidden_slots.txt` details are in [mods/README.md](./mods/README.md).
+> **Full step-by-step guide**: See [mods/README_EN.md](./mods/README_EN.md) for detailed instructions on PNG replacement, slot hiding, external mod compatibility, and Mod Studio setup. Only the workbench skeleton is included here — zero official textures, ComfyUI binaries, or AI weights are bundled.
 
-### 1. Prerequisites & Optional Polygon Renderer
+### Quick Summary: 3 Ways to Mod
 
-1. **Python packages**: `pip install pillow UnityPy`
-2. **Local ComfyUI** (`http://127.0.0.1:8188`): Install ComfyUI (e.g., Windows Portable) and place your own model weights under `ComfyUI\models\`. For Stage 2 IP-Adapter and Fooocus Inpaint options, install `ComfyUI_IPAdapter_plus` and `comfyui-inpaint-nodes`.
-3. **Optional — Build `tools\dump_spine_polygons.exe`** for Spine composite rendering & mesh backprojection using Windows built-in `.NET 4.x csc.exe`:
-   ```powershell
-   $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-   $managed = "<Your_BD2_GameDir>\BrownDust II_Data\Managed"
-   & $csc /nologo /optimize+ /out:tools\dump_spine_polygons.exe /r:"$managed\spine-csharp.dll" /r:System.Drawing.dll tools\dump_spine_polygons.cs
-   ```
+1. **Simple Drop-In PNG / Slot Hiding (No Python or AI Needed)**: Press **`F9`** (`Shift + F9` for all loaded atlases) in `private` mode to dump originals into `mods\_dumped\<timestamp>\`. Drop edited 32-bit Straight-Alpha PNGs into `mods\<texture>.png` (or `mods\<atlas_dir>\<texture>.png`) or add hide rules in `mods\hidden_slots.txt`. Auto hot-reloads in ~0.35s (`F10` manual); delete the file to revert.
+2. **External Mod Managers / Community Mods**:
+   - **Texture-only PNG packs**: Drop them directly into `mods\` — no external manager required.
+   - **Third-party BepInEx plugins (e.g., BrownDustX)**: `client\deploy_plugins.ps1` enforces a strict allowlist on mode switch and moves unrecognized folders from `BepInEx\plugins\` to `backups\plugins-off\` to keep Official mode clean.
+   - **Unity `.bundle` / `.skel`+`.atlas` mesh mods**: `BD2ModLoader` only swaps texture PNGs and hides Spine slots (not geometry or `.bundle` archives), and `BD2CacheRedirect` isolates Private mode to `client\state\private\BundleCache`.
+3. **BD2 Mod Studio Workbench (Optional AI Inpainting UI on `http://127.0.0.1:8199`)**:
+   - **Step 1 — Python + Pillow (important for Portable/Standalone users)**: The bundled `runtime\python` does **not** include `Pillow`. Install Python 3.10+ from python.org and run `pip install pillow UnityPy` (or set `BD2_MOD_STUDIO_PYTHON` to a Python with Pillow, such as ComfyUI's `python_embeded\python.exe`).
+   - **Step 2 — Export Atlases**: Press `F9` in-game (`mods\_dumped`), or batch export with `python tools\export_all_atlases.py --cdn <LOCAL_BD2CDN_HD_DIR> --out <DUMPED_OUT_DIR>`.
+   - **Step 3 — Optional Polygon Renderer (`tools\dump_spine_polygons.exe`)** using Windows built-in `.NET 4.x csc.exe`:
+     ```powershell
+     $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+     $managed = "<Your_BD2_GameDir>\BrownDust II_Data\Managed"
+     & $csc /nologo /optimize+ /out:tools\dump_spine_polygons.exe /r:"$managed\spine-csharp.dll" /r:System.Drawing.dll tools\dump_spine_polygons.cs
+     ```
+   - **Step 4 — Optional Local ComfyUI** (`http://127.0.0.1:8188`): Install ComfyUI Windows Portable and place your own model weights under `ComfyUI\models\`. For Stage 2 IP-Adapter and Fooocus Inpaint options, install `ComfyUI_IPAdapter_plus` and `comfyui-inpaint-nodes`.
+   - **Step 5 — Launch**: Click **Mod Studio** in `BD2Launcher.exe` (or run `powershell -NoProfile -ExecutionPolicy Bypass -File tools\mod_studio_ctrl.ps1 -Action start`), use **EN/ZH** toggle as needed, and stop it afterward (`-Action stop`) to free RAM/VRAM.
 
-### 2. Export Spine Atlases
-
-- **In-game single export**: Press **`F9`** (or `Shift + F9` for all loaded atlases) in `private` mode -> writes to `mods\_dumped\<timestamp>\`.
-- **Batch full export** (from local unpacked CDN bundles, builds searchable Chinese `catalog.json`):
-  ```powershell
-  python tools\export_all_atlases.py --cdn <LOCAL_BD2CDN_HD_DIR> --out <DUMPED_OUT_DIR>
-  ```
-
-### 3. Path Configuration & Launching
+### Path Configuration (Env Variables / CLI Flags)
 
 `tools/mod_studio.py` resolves paths in order: **Environment Variable -> Legacy `D:\AI\...` path (if present) -> `tools\work\...` fallback**:
 
 | Env Variable | CLI Flag (`tools\mod_studio.py`) | Purpose |
 |---|---|---|
+| `BD2_MOD_STUDIO_PYTHON` | *(used by `mod_studio_ctrl.ps1`)* | Python executable containing `Pillow` |
 | `BD2_MOD_STUDIO_DUMPED_ROOT` | `--dumped-root` | Batch-exported atlas directory (`catalog.json`) |
 | `BD2_MOD_STUDIO_WORK_DIR` | `--work-dir` | Workbench projects, candidates & preview cache (gitignored) |
 | `BD2_MOD_STUDIO_COMFY_ROOT` | `--comfy-root` | Local `ComfyUI` root directory (for model discovery & launch) |
@@ -103,11 +104,11 @@ pwsh tools\mod_studio_ctrl.ps1 -Action stop    # Stop workbench (8199) & ComfyUI
 pwsh tools\mod_studio_ctrl.ps1 -Action status
 ```
 
-### 4. Typical Workflow
+### Typical Workbench Workflow
 
 1. Pick character/costume/action -> click target parts directly on the composite canvas (`Ctrl+Click` to multi-select, `Alt+Click` to lock neighboring parts as read-only context).
 2. Run **Stage 1** (instruction editing) and/or **Stage 2** (SDXL anime refinement) with live card streaming, cancel/stop, candidate pinning, iterative refinement, and optional cross-action reference images.
-3. Click any candidate to preview on the live composite canvas (`mods\` stays untouched until you explicitly click **「应用到游戏」**, which atomically writes Straight-Alpha PNGs and hot-reloads in ~0.35s).
+3. Click any candidate to preview on the live composite canvas (`mods\` stays untouched until you explicitly click **Apply to Game** / **「应用到游戏」**, which atomically writes Straight-Alpha PNGs and hot-reloads in ~0.35s).
 
 ---
 

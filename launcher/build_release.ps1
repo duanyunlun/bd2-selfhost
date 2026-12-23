@@ -246,6 +246,8 @@ $modsDst = Join-Path $StageRoot 'mods'
 New-Item -ItemType Directory -Force -Path $modsDst | Out-Null
 $modsReadme = Join-Path $RootDir 'mods\README.md'
 if (Test-Path $modsReadme) { Copy-Item $modsReadme (Join-Path $modsDst 'README.md') -Force }
+$modsReadmeEn = Join-Path $RootDir 'mods\README_EN.md'
+if (Test-Path $modsReadmeEn) { Copy-Item $modsReadmeEn (Join-Path $modsDst 'README_EN.md') -Force }
 foreach ($toolSkel in @(
   'mod_studio.py',
   'mod_studio_ui.html',
@@ -279,7 +281,7 @@ foreach ($sf in $allStageFiles) {
       (($extLow -eq '.bin') -and ($relSf -notlike 'server\data\templates\*'))) {
     throw "合规拦截：检测到模型/权重文件 $relSf，发行包严禁包含任何 AI 权重，已中止打包"
   }
-  if (($relSf -like 'mods\*') -and ($relSf -ne 'mods\README.md')) {
+  if (($relSf -like 'mods\*') -and ($relSf -notin @('mods\README.md', 'mods\README_EN.md'))) {
     throw "合规拦截：检测到非说明文档文件 $relSf 位于 mods 目录，发行包严禁包含实际 MOD 成品或导出图集，已中止打包"
   }
 }

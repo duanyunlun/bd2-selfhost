@@ -1,5 +1,7 @@
 # BD2SelfHost 运行时 Spine 贴图 MOD 目录 (`BD2ModLoader`)
 
+**简体中文** | [English](./README_EN.md)
+
 本目录由 `BD2ModLoader.dll` 插件监听，仅在 **自建服模式 (`private`)** 下自动加载；切回 **官服模式 (`official`)** 时该插件会自动停用，不会修改任何官服文件。
 
 > 本仓库仅随附说明文档，不包含任何导出原图或改图成品（本目录下的本地 `.png` / `_dumped` / `hidden_slots.txt` 均已被 `.gitignore` 排除且在热更新时自动保留）。
