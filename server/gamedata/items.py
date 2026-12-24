@@ -660,6 +660,75 @@ def gacha_equip_pools() -> dict[int, list[int]]:
     return {k: list(v) for k, v in cached.items()}
 
 
+def gacha_rate_display_rows(group_id: int) -> list[dict]:
+    def _build():
+        by_grp: dict[int, list[dict]] = {}
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "GachaRateDisplayTable.jsonl")):
+            gid = int(r.get("GachaGroupId") or 0)
+            if gid > 0:
+                by_grp.setdefault(gid, []).append(r)
+        return by_grp
+    mp: dict = _cached_table("gacha_rate_display", _build)
+    return [dict(r) for r in mp.get(int(group_id or 0), [])]
+
+
+def gacha_costume_pools_by_element() -> dict[int, dict[int, list[int]]]:
+    def _build():
+        pools: dict[int, dict[int, list[int]]] = {
+            el: {5: [], 4: [], 3: []} for el in range(5)
+        }
+        for c in playable_costumes():
+            g = int(c.get("Grade") or 0)
+            cid = int(c.get("CostumeId") or 0)
+            row = costume_row(cid) or {}
+            uid = int(row.get("UseUniqueCharId") or 0)
+            base_ch = base_char_for_unique(uid) if uid > 0 else None
+            if not cid or g not in (3, 4, 5) or base_ch is None:
+                continue
+            el = int(base_ch.get("Element") or 0)
+            pools.setdefault(el, {5: [], 4: [], 3: []})[g].append(cid)
+        for el in pools:
+            for g in pools[el]:
+                pools[el][g].sort()
+        return pools
+    cached: dict = _cached_table("gacha_costume_pools_by_element", _build)
+    return {el: {g: list(ids) for g, ids in gmap.items()} for el, gmap in cached.items()}
+
+
+def gacha_exclusive_equip_pools_by_char_grade() -> dict[int, dict[int, list[int]]]:
+    def _build():
+        pools: dict[int, dict[int, list[int]]] = {
+            eg: {5: [], 4: [], 3: []} for eg in (4, 3, 2)
+        }
+        tbl: dict = _cached_table("equip", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "EquipmentTable.jsonl")))
+        pic_ids: set[int] = set()
+        for pr in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "EquipmentPictorialBookTable.jsonl")):
+            peid = pr.get("EquipmentId")
+            if isinstance(peid, list):
+                pic_ids.update(int(x) for x in peid if x)
+            elif peid:
+                pic_ids.add(int(peid))
+        for eid, row in tbl.items():
+            eid_i = int(eid)
+            puid = int(row.get("PrivateUniqueCharId") or 0)
+            quality = int(row.get("QualityType") or 0)
+            eg = int(row.get("Grade") or 0)
+            if eid_i not in pic_ids or puid <= 0 or quality != 3 or eg not in pools:
+                continue
+            base_ch = base_char_for_unique(puid)
+            if base_ch is None:
+                continue
+            cg = int(base_ch.get("Grade") or 0)
+            if cg in (3, 4, 5):
+                pools[eg][cg].append(eid_i)
+        for eg in pools:
+            for cg in pools[eg]:
+                pools[eg][cg].sort()
+        return pools
+    cached: dict = _cached_table("gacha_excl_equip_pools_by_char_grade", _build)
+    return {eg: {cg: list(ids) for cg, ids in cmap.items()} for eg, cmap in cached.items()}
+
+
 def gacha_catalog() -> list[dict]:
     def _build():
         names = _ensure_tables()["names"]

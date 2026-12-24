@@ -130,6 +130,27 @@ def buy_pass(account_id: int, pass_id: int, buy_type: int) -> int:
         return int(row.get("Exp") or 0)
 
 
+def add_pass_exp(account_id: int, pass_id: int, delta_exp: int) -> int:
+    """为指定通行证增加经验（完成通行证/新手任务时调用）。"""
+    pid = int(pass_id or 0)
+    delta = max(0, int(delta_exp or 0))
+    if pid <= 0 or delta <= 0:
+        return 0
+    with UnitOfWork(account_id):
+        sec = get_pass_info(account_id)
+        rows = [dict(r) for r in (sec.get("PassInfo") or []) if isinstance(r, dict)]
+        row = next((x for x in rows if int(x.get("Id") or 0) == pid), None)
+        if row is None:
+            row = {"Id": pid, "Exp": 0, "ActivePremium1": False}
+            rows.append(row)
+        new_exp = int(row.get("Exp") or 0) + delta
+        row["Exp"] = new_exp
+        sec["PassInfo"] = rows
+        sec.setdefault("PassRewardInfo", [])
+        legacy_repo.save_section(account_id, "PassInfo", sec)
+        return new_exp
+
+
 def claim_pass_reward(account_id: int, is_all: bool, pass_id: int, level_id: int, reward_type: int) -> tuple[dict, int]:
     """领取通行证等级奖励：校验通行证存在、等级已解锁、高级权限及幂等。"""
     pid = int(pass_id or 0)
@@ -160,6 +181,7 @@ def claim_pass_reward(account_id: int, is_all: bool, pass_id: int, level_id: int
         by_key = {(int(r.get("PassId") or 0), int(r.get("Id") or 0)): r for r in rw_rows}
         entries: list[dict] = []
         changed_rw = False
+        max_claimed_lv = 0
         for lv in levels:
             lid = int(lv.get("Id") or 0)
             if lid <= 0 or lid > max_lv:
@@ -186,10 +208,16 @@ def claim_pass_reward(account_id: int, is_all: bool, pass_id: int, level_id: int
                     else:
                         rec["Premium1"] = True
                     changed_rw = True
+                    max_claimed_lv = max(max_claimed_lv, lid)
 
         if changed_rw:
             sec["PassRewardInfo"] = rw_rows
             legacy_repo.save_section(account_id, "PassInfo", sec)
+            try:
+                from . import mission_tracker
+                mission_tracker.safe_record(account_id, 223, sub_type=max_claimed_lv, match_gte_sub=True, set_value=1)
+            except ImportError:
+                pass
         bundle = economy.grant_rewards(account_id, _merge_entries(entries), source=f"pass {pid} x{len(entries)}") if entries else economy.empty_bundle()
         step = int(account_repo.get_profile(account_id).get("newbie_pass_step") or 1)
         return (bundle, step)

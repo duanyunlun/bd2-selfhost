@@ -28,7 +28,7 @@ def gacha_buy(req: Request) -> Response:
         res = gacha_dom.buy_gacha(
             account_id_of(req),
             int(r.get("Id") or 0),
-            int(r.get("BuyType") or 1),
+            int(r.get("BuyType") or 0),
             list(r.get("UseGachaTicketInfo") or []),
             int(r.get("CharElementType") or 0),
         )
@@ -43,11 +43,8 @@ def gacha_multi_buy(req: Request) -> Response:
     r = _req("GachaMultiBuy", req)
     aid = account_id_of(req)
     gids = [int(x) for x in (r.get("Id") or []) if int(x)]
-    results = []
     try:
-        with UnitOfWork(aid):
-            for gid in gids:
-                results.append(gacha_dom.buy_gacha(aid, gid, 1))
+        results = gacha_dom.multi_buy_gacha(aid, gids, buy_type=0)
     except ValueError as e:
         print(f"[GachaMultiBuy] 失败: {e}")
         return reply(req, "GachaMultiBuy", {"Results": []}, error_type=1)

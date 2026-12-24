@@ -179,32 +179,55 @@ def list_missions(account_id: int) -> list[dict]:
     return out
 
 
-def upsert_mission(account_id: int, group_id: int, mission_id: int, value: int, group_type: int = 0) -> None:
+def upsert_mission(account_id: int, group_id: int, mission_id: int, value: int,
+                   group_type: int = 0, event_id: int = 0) -> None:
     aid, gid, mid, val, gt = int(account_id), int(group_id), int(mission_id), int(value), int(group_type)
+    eid = int(event_id or 0)
     with tx() as conn:
+        existing = conn.execute(
+            "SELECT extra_json FROM player_mission WHERE account_id=? AND group_id=? AND mission_id=?",
+            (aid, gid, mid),
+        ).fetchone()
+        extra = _loads(existing["extra_json"], {}) if existing is not None else {}
+        if eid > 0:
+            extra["EventId"] = eid
+        extra_str = json.dumps(extra, ensure_ascii=False) if extra else "{}"
         conn.execute(
             """INSERT INTO player_mission(
-                account_id, group_id, mission_id, group_type, value, is_complete, updated_at
-            ) VALUES(?,?,?,?,?,0,?)
+                account_id, group_id, mission_id, group_type, value, is_complete, extra_json, updated_at
+            ) VALUES(?,?,?,?,?,0,?,?)
             ON CONFLICT(account_id, group_id, mission_id) DO UPDATE SET
                 value=MAX(player_mission.value, excluded.value),
                 group_type=CASE WHEN excluded.group_type>0 THEN excluded.group_type ELSE player_mission.group_type END,
+                extra_json=CASE WHEN ? > 0 THEN excluded.extra_json ELSE player_mission.extra_json END,
                 updated_at=excluded.updated_at""",
-            (aid, gid, mid, gt, val, _now()),
+            (aid, gid, mid, gt, val, extra_str, _now(), eid),
         )
 
 
-def mark_mission_complete(account_id: int, group_id: int, mission_id: int, group_type: int = 0) -> None:
+def mark_mission_complete(account_id: int, group_id: int, mission_id: int,
+                          group_type: int = 0, event_id: int = 0) -> None:
+    aid, gid, mid, gt = int(account_id), int(group_id), int(mission_id), int(group_type)
+    eid = int(event_id or 0)
     with tx() as conn:
+        existing = conn.execute(
+            "SELECT extra_json FROM player_mission WHERE account_id=? AND group_id=? AND mission_id=?",
+            (aid, gid, mid),
+        ).fetchone()
+        extra = _loads(existing["extra_json"], {}) if existing is not None else {}
+        if eid > 0:
+            extra["EventId"] = eid
+        extra_str = json.dumps(extra, ensure_ascii=False) if extra else "{}"
         conn.execute(
             """INSERT INTO player_mission(
-                account_id, group_id, mission_id, group_type, value, is_complete, updated_at
-            ) VALUES(?,?,?,?,1,1,?)
+                account_id, group_id, mission_id, group_type, value, is_complete, extra_json, updated_at
+            ) VALUES(?,?,?,?,1,1,?,?)
             ON CONFLICT(account_id, group_id, mission_id) DO UPDATE SET
                 is_complete=1,
                 group_type=CASE WHEN excluded.group_type>0 THEN excluded.group_type ELSE player_mission.group_type END,
+                extra_json=CASE WHEN ? > 0 THEN excluded.extra_json ELSE player_mission.extra_json END,
                 updated_at=excluded.updated_at""",
-            (int(account_id), int(group_id), int(mission_id), int(group_type), _now()),
+            (aid, gid, mid, gt, extra_str, _now(), eid),
         )
 
 
@@ -219,6 +242,29 @@ def reset_periodic_missions(account_id: int, group_types: tuple[int, ...]) -> in
             (_now(), int(account_id), *[int(g) for g in group_types]),
         )
         return int(cur.rowcount or 0)
+
+
+def reset_mission_groups(account_id: int, group_ids: list[int] | tuple[int, ...]) -> int:
+    clean = sorted({int(g) for g in (group_ids or []) if int(g or 0) > 0})
+    if not clean:
+        return 0
+    placeholders = ",".join("?" for _ in clean)
+    with tx() as conn:
+        cur = conn.execute(
+            f"UPDATE player_mission SET value=0, is_complete=0, updated_at=? "
+            f"WHERE account_id=? AND group_id IN ({placeholders})",
+            (_now(), int(account_id), *clean),
+        )
+        return int(cur.rowcount or 0)
+
+
+def list_claimed_section_rewards(account_id: int, group_type: int, period_tag: str) -> list[int]:
+    kind = f"mission_section:{int(group_type)}:{period_tag}"
+    rows = get_conn().execute(
+        "SELECT ref_id FROM reward_log WHERE account_id=? AND kind=? ORDER BY ref_id",
+        (int(account_id), kind),
+    ).fetchall()
+    return [int(r["ref_id"]) for r in rows]
 
 
 # ------------------------------------------------------------------ battle_state

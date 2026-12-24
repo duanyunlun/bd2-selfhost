@@ -679,6 +679,8 @@ def la_battle_settle(account_id: int, battle_id: int, aborted: bool = False) -> 
             srow["FirstClearRewardClaimed"] = True
             srow["BestBossDefeatTimeMs"] = int(srow.get("BestBossDefeatTimeMs") or 15000)
         st["stages"][str(sid)] = srow
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 365, 1)
         settle = {
             "BattleId": bid,
             "Result": 2 if aborted else 1,

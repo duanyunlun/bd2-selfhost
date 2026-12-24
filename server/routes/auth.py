@@ -220,6 +220,7 @@ def login_user(req: Request) -> Response:
     from domain import economy as economy_dom
     from domain import events_daily as ed_dom
     from domain import mail_shop as mail_dom
+    from domain import mission_tracker
     from domain import singleplayer_qol as qol_dom
     from domain import social_life as sl_dom
     from domain import world_quest as world_dom
@@ -237,6 +238,7 @@ def login_user(req: Request) -> Response:
     economy_dom.unpack_stale_wrapper_boxes(aid)
     mail_dom.sanitize_unsafe_mail_items(aid)
     world_dom.sync_unlocked_next_packs(aid)
+    mission_tracker.on_login(aid)
     user = store.user_for_account(acct)
     store.touch_login(user)
     account_repo.touch_login(aid)
@@ -247,14 +249,17 @@ def login_user(req: Request) -> Response:
 
 @route("JoinUser")
 def join_user(req: Request) -> Response:
+    from domain import mission_tracker
     acct = _resolve_login_account(req, "JoinUser")
     if acct is None:
         return Response(build_envelope("JoinUser", obj={}, error_type=2), dict(JSON_HDR))
+    aid = int(acct["id"])
     user = store.user_for_account(acct)
     store.touch_login(user)
-    account_repo.touch_login(int(acct["id"]))
+    account_repo.touch_login(aid)
+    mission_tracker.on_login(aid)
     token = store.new_session(user)
-    obj = projectors.project_join_user(int(acct["id"]))
+    obj = projectors.project_join_user(aid)
     return Response(build_envelope("JoinUser", obj=obj), _cookie_headers(token))
 
 

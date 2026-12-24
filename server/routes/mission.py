@@ -31,6 +31,7 @@ def mission_clear(req: Request) -> Response:
         int(r.get("GroupType") or 0),
         int(r.get("GroupId") or 0),
         int(r.get("Id") or 0),
+        int(r.get("EventId") or 0),
     )
     return reply(req, "MissionClear", {"RewardInfoBundle": bundle})
 

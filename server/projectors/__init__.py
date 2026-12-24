@@ -450,8 +450,13 @@ def project_mission_info(account_id: int) -> dict:
         m for m in mail_mission_repo.list_missions(account_id)
         if int(m.get("GroupType") or 0) != 2
     ]
+    sec_rows: list[dict] = []
+    for gt, pkey in ((0, clock_dom.daily_key(now)), (1, clock_dom.weekly_key(now))):
+        for sid in mail_mission_repo.list_claimed_section_rewards(account_id, gt, pkey):
+            sec_rows.append({"GroupType": gt, "Id": int(sid)})
     return {
         "MissionInfo": missions,
+        "MissionSectionRewardInfo": sec_rows,
         "DailyMissionResetTime": clock_dom.next_daily_ms(now),
         "WeeklyMissionResetTime": clock_dom.next_weekly_ms(now),
     }

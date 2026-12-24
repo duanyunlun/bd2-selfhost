@@ -330,6 +330,8 @@ def cafeteria_cumulative_reward(account_id: int) -> dict:
             st["reward_receipt_time"] = now
             repo.save_section(account_id, SEC_CAFETERIA, st)
             receipt = now
+            from . import mission_tracker
+            mission_tracker.safe_record(account_id, 33, 1)
         else:
             bundle = economy.empty_bundle()
             receipt = last
@@ -582,6 +584,8 @@ def dating_episode_clear(account_id: int, group_id: int, ep_id: int) -> dict:
             bundle = economy.empty_bundle()
         eps[str(gid)] = ep
         repo.save_section(account_id, SEC_DATING, st)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 40, 1)
 
         if eid == 1:
             dc_row = gamedata.dating_costume_by_episode_group(gid)
@@ -1143,6 +1147,8 @@ def myroom_save(account_id: int, rooms: list[dict]) -> None:
             by_id[rid] = merged
         st["rooms"] = [by_id[k] for k in sorted(by_id)]
         repo.save_section(account_id, SEC_MYROOM, st)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 306, 1)
 
 
 def myroom_expand(account_id: int, room_id: int, use_item: dict | None = None) -> dict:
@@ -1295,6 +1301,8 @@ def myroom_shop_buy(account_id: int, items: list[dict]) -> dict:
             doc[str(sid)] = cur
         bundle = economy.grant_rewards(account_id, entries, source="myroom_shop_buy") if entries else economy.empty_bundle()
         repo.save_section(account_id, SEC_MYROOM_SHOP, doc)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 310, 1)
         return {"RewardInfoBundle": bundle}
 
 

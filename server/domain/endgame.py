@@ -134,6 +134,13 @@ def evil_castle_stage_clear_reward(account_id: int, pack_id: int, stage_index: i
         cur["StageClearTime"] = int(cur.get("StageClearTime") or _now_ms())
         st["active_stage"] = 0
         repo.save_section(account_id, SEC_EVIL_CASTLE, st)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 228, 1, sub_type=idx)
+        mission_tracker.safe_record(account_id, 229, 1, sub_type=idx)
+        mission_tracker.safe_record(account_id, 232, 1, sub_type=idx)
+        mission_tracker.safe_record(account_id, 233, 1, sub_type=idx)
+        mission_tracker.safe_record(account_id, 47, 1, sub_type=idx)
+        mission_tracker.safe_record(account_id, 48, 1, sub_type=idx)
 
         if not already:
             rw_entries = [{"Type": 18, "Id": 0, "Count": 300}]
@@ -729,6 +736,10 @@ def mh_quick_battle(account_id: int) -> dict:
         repo.save_section(account_id, SEC_MONSTER_HUNT, st)
         b1 = economy.grant_rewards(account_id, main_rw, source=f"mh_quick lv={lv}")
         b2 = economy.grant_rewards(account_id, daily_rw, source=f"mh_daily lv={lv}") if daily_rw else economy.empty_bundle()
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 46, 1)
+        mission_tracker.safe_record(account_id, 230, 1)
+        mission_tracker.safe_record(account_id, 240, 1)
         return {
             "MonsterHuntUserInfo": dict(u),
             "MonsterHuntRewardBundle": b1,
@@ -848,6 +859,10 @@ def tw_battle_end(account_id: int, score_info: list[dict]) -> dict:
         st["score_info"] = sc
         st["top_score"] = max(int(st.get("top_score") or 0), total_dmg)
         repo.save_section(account_id, SEC_TOTAL_WAR, st)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 280, 1)
+        if int(st["top_score"]) > 0:
+            mission_tracker.safe_record(account_id, 281, sub_type=int(st["top_score"]), match_gte_sub=True, set_value=1)
         return {"ScoreInfo": sc, "TopPercent": 1.0}
 
 

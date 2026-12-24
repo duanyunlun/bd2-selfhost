@@ -390,6 +390,80 @@ def now_ms() -> int:
     return int(time.time() * 1000)
 
 
+def _encode_mission_update_info_map(id_vals: dict[int, int]) -> bytes:
+    """MissionUpdateInfoMap { map<int32, int32> MissionInfo = 1; }"""
+    out = bytearray()
+    for mid, val in sorted(id_vals.items()):
+        entry = bytearray()
+        write_varint(entry, 8)
+        write_varint(entry, int(mid))
+        write_varint(entry, 16)
+        write_varint(entry, int(val))
+        write_varint(out, 10)
+        write_varint(out, len(entry))
+        out += entry
+    return bytes(out)
+
+
+def _encode_event_mission_info_map(grp_map: dict[int, dict[int, int]]) -> bytes:
+    """EventMissionInfoMap { map<int32, MissionUpdateInfoMap> MissionGroupInfo = 1; }"""
+    out = bytearray()
+    for gid, id_vals in sorted(grp_map.items()):
+        inner = _encode_mission_update_info_map(id_vals)
+        entry = bytearray()
+        write_varint(entry, 8)
+        write_varint(entry, int(gid))
+        write_varint(entry, 18)
+        write_varint(entry, len(inner))
+        entry += inner
+        write_varint(out, 10)
+        write_varint(out, len(entry))
+        out += entry
+    return bytes(out)
+
+
+def encode_notify(
+    notice_seq: int = 0,
+    mission_updates: dict[int, dict[int, int]] | None = None,
+    event_mission_updates: dict[int, dict[int, dict[int, int]]] | None = None,
+) -> bytes:
+    """编码 Notify 信封载荷（字段 3/4 为 protobuf map，直接按 C# Proto 定义写入 wire tags）。"""
+    out = bytearray()
+    if mission_updates:
+        for gid, id_vals in sorted(mission_updates.items()):
+            if not id_vals:
+                continue
+            inner = _encode_mission_update_info_map(id_vals)
+            entry = bytearray()
+            write_varint(entry, 8)
+            write_varint(entry, int(gid))
+            write_varint(entry, 18)
+            write_varint(entry, len(inner))
+            entry += inner
+            write_varint(out, 26)  # field 3, wire type 2
+            write_varint(out, len(entry))
+            out += entry
+    if event_mission_updates:
+        for eid, grp_map in sorted(event_mission_updates.items()):
+            if not grp_map:
+                continue
+            inner = _encode_event_mission_info_map(grp_map)
+            entry = bytearray()
+            write_varint(entry, 8)
+            write_varint(entry, int(eid))
+            write_varint(entry, 18)
+            write_varint(entry, len(inner))
+            entry += inner
+            write_varint(out, 34)  # field 4, wire type 2
+            write_varint(out, len(entry))
+            out += entry
+    nseq = int(notice_seq or 0)
+    if nseq > 0:
+        write_varint(out, 64)  # field 8, wire type 0
+        write_varint(out, nseq)
+    return bytes(out)
+
+
 def build_envelope(endpoint: str, *, raw: bytes | None = None, obj: dict | None = None,
                    key: str | None = None, plain: bool | None = None,
                    packet_code: int | None = None, error_type: int = 0,
@@ -417,12 +491,29 @@ def build_envelope(endpoint: str, *, raw: bytes | None = None, obj: dict | None 
             data = aes.encrypt(inner, k)
 
     notify_b64 = ""
-    if not plain and error_type == 0 and endpoint not in FIXED_KEY_PACKETS:
+    if not plain and error_type == 0:
         try:
             import live_ops
-            nseq = int(live_ops.get_notice_seq() or 0)
-            if nseq > 0:
-                notify_raw = encode("Notify", {"NoticeLastSeq": nseq})
+            nseq = int(live_ops.get_notice_seq() or 0) if endpoint not in FIXED_KEY_PACKETS else 0
+            m_upd = None
+            ev_upd = None
+            try:
+                import context
+                ctx = context.current_context()
+                if ctx is not None:
+                    if getattr(ctx, "pending_mission_updates", None):
+                        m_upd = {k: dict(v) for k, v in ctx.pending_mission_updates.items()}
+                        ctx.pending_mission_updates.clear()
+                    if getattr(ctx, "pending_event_mission_updates", None):
+                        ev_upd = {
+                            ek: {gk: dict(gv) for gk, gv in ev.items()}
+                            for ek, ev in ctx.pending_event_mission_updates.items()
+                        }
+                        ctx.pending_event_mission_updates.clear()
+            except Exception:
+                pass
+            if nseq > 0 or m_upd or ev_upd:
+                notify_raw = encode_notify(nseq, m_upd, ev_upd)
                 if notify_raw:
                     notify_b64 = base64.b64encode(notify_raw).decode("ascii")
         except Exception:

@@ -308,6 +308,8 @@ def fishing_bite_settle(account_id: int, auto: bool = False) -> dict:
         }
         if auto:
             out["IsFishingSuccess"] = True
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 341, 1)
         return out
 
 

@@ -16,7 +16,7 @@ from .currencies import (
     consume_currency,
     empty_bundle,
 )
-from .rewards import _pictorial_entry_for_equip, grant_rewards
+from .rewards import _persist_pictorial_unlock, _pictorial_entry_for_equip, grant_rewards
 
 
 def _find_char(account_id: int, char_idx: int) -> dict | None:
@@ -47,6 +47,9 @@ def equip_use(account_id: int, equip_inven: int, char_inven: int) -> dict | None
         if equip_inven and char_inven:
             _unequip_same_slot(account_id, int(equip_inven), int(char_inven))
             economy_repo.update_equip_use_char(account_id, equip_inven, char_inven)
+            from domain import mission_tracker
+            mission_tracker.safe_record(account_id, 214, 1)
+            mission_tracker.safe_record(account_id, 215, 1)
         return _find_char(account_id, char_inven)
 
 
@@ -72,6 +75,10 @@ def equip_batch_use(account_id: int, batches: list[dict]) -> list[dict]:
                 ch = _find_char(account_id, char_idx)
                 if ch is not None:
                     affected.append(ch)
+        if affected:
+            from domain import mission_tracker
+            mission_tracker.safe_record(account_id, 214, 1)
+            mission_tracker.safe_record(account_id, 215, 1)
     return affected
 
 
@@ -109,6 +116,12 @@ def equip_making(account_id: int, char_inven: int, making_id: int, count: int = 
         if ch and add_exp > 0:
             ch["TalentExp"] = int(ch.get("TalentExp") or 0) + add_exp
             roster_repo.upsert_char(account_id, ch)
+        from domain import mission_tracker
+        mission_tracker.safe_record(account_id, 6, cnt, sub_type=9)
+        for eq_out in (bundle.get("EquipInfo") or []):
+            eq_id = int((eq_out.get("BaseInfo") or {}).get("Id") or 0)
+            eq_g = int((gamedata.equip_row(eq_id) or {}).get("Grade") or 1)
+            mission_tracker.safe_record(account_id, 20, 1, sub_type=eq_g, match_gte_sub=True)
         return (list(bundle.get("EquipInfo") or []), add_exp)
 
 
@@ -129,6 +142,7 @@ def equip_upgrade(account_id: int, equip_inven: int, *, target_level: int = 0,
         rgroup = int(erow.get("RankGroupId") or 10)
         cur_ranks = gamedata.normalize_equip_ranks(base.get("Rank") or [0, 0, 0], rgroup, sub_opt_count=len(sub_opts))
         cur_lv = int(base.get("Level") or 0)
+        before_lv = cur_lv
         tries_limit = int(max_tries or 1)
         if tries_limit <= 0:
             tries_limit = 99 if target_level > 0 else 1
@@ -199,6 +213,11 @@ def equip_upgrade(account_id: int, equip_inven: int, *, target_level: int = 0,
         eq["BaseInfo"] = base
         eq = economy_repo.upsert_equip(account_id, eq)
         owner = _find_char(account_id, int(eq.get("UseChar") or 0))
+        if tries > 0:
+            from domain import mission_tracker
+            mission_tracker.safe_record(account_id, 14, tries)
+            if cur_lv > before_lv:
+                mission_tracker.safe_record(account_id, 213, 1, sub_type=cur_lv, match_gte_sub=True)
         return {
             "EquipInfo": eq,
             "CharInfo": owner,
@@ -289,6 +308,10 @@ def equip_smelting(account_id: int, equip_inven: int, *, max_tries: int = 1, tar
             )
         sec["gage"] = gage
         legacy_repo.save_section(account_id, "equip:mileage", sec)
+        if tries > 0:
+            from domain import mission_tracker
+            mission_tracker.safe_record(account_id, 21, tries)
+            mission_tracker.safe_record(account_id, 217, tries)
 
         return {
             "EquipInfo": eq,
@@ -307,15 +330,21 @@ def equip_smelting(account_id: int, equip_inven: int, *, max_tries: int = 1, tar
 def equip_break(account_id: int, equip_invens: list[int]) -> dict:
     """装备分解：删除装备并按 EquipmentGrowthTable.BreakResult* 返还精炼粉尘/金币。"""
     entries: list[dict] = []
+    broken = 0
     with UnitOfWork(account_id):
         for inven in (equip_invens or []):
             eq = economy_repo.get_equip(account_id, int(inven))
             if not eq or int(eq.get("LockFlag") or 0) != 0:
                 continue
             base = eq.get("BaseInfo") or {}
-            erow = gamedata.equip_row(int(base.get("Id") or 0)) or {}
+            eq_id = int(base.get("Id") or 0)
+            pic_eq = _pictorial_entry_for_equip(eq_id)
+            if pic_eq:
+                _persist_pictorial_unlock(account_id, "equip", [int(pic_eq["GroupId"])])
+            erow = gamedata.equip_row(eq_id) or {}
             gr = gamedata.equip_growth_row(int(erow.get("GrowthGroupId") or 10), int(base.get("Level") or 0)) or {}
             if economy_repo.delete_equip(account_id, int(inven)):
+                broken += 1
                 for bt, bi, bc in zip(
                     gr.get("BreakResultItemType") or [],
                     gr.get("BreakResultItemId") or [],
@@ -323,6 +352,9 @@ def equip_break(account_id: int, equip_invens: list[int]) -> dict:
                 ):
                     if int(bt or 0) > 0 and int(bc or 0) > 0:
                         entries.append({"Type": int(bt), "Id": int(bi or 0), "Count": int(bc)})
+        if broken > 0:
+            from domain import mission_tracker
+            mission_tracker.safe_record(account_id, 216, broken)
         return grant_rewards(account_id, entries, source=f"equip_break x{len(equip_invens or [])}") if entries else empty_bundle()
 
 

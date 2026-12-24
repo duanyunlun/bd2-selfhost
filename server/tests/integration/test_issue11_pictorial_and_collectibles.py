@@ -82,11 +82,16 @@ class TestIssue11PictorialAndCollectibles(IsolatedTestCase):
         self.assertEqual(economy_repo.item_count(self.aid, 7, 101), 1)
         self.assertEqual(dup_starter["ItemInfo"][0].get("PictorialbookInfo"), {"Id": 4, "GroupId": 1})
 
-        # 初始仅清空食谱并给一份 Type=5 同 ID/普通料理，不应误激活 Id=4
+        # 初始仅清空食谱（含持久化图鉴解锁记录）并给一份 Type=5 同 ID/普通料理，不应误激活 Id=4
+        from store import repo as legacy_repo
         with UnitOfWork(self.aid):
             for r in economy_repo.list_items(self.aid):
                 if int(r.get("Type") or 0) == 7:
                     economy_repo.delete_item(self.aid, 7, int(r.get("Id") or 0))
+            unlocked = dict(legacy_repo.get_section(self.aid, qol.SEC_PICTORIAL_UNLOCKED) or {})
+            if "cooking" in unlocked:
+                unlocked.pop("cooking", None)
+                legacy_repo.save_section(self.aid, qol.SEC_PICTORIAL_UNLOCKED, unlocked)
             economy_repo.add_item(self.aid, 5, 101, 1, next_inven_fn=lambda: 990001)
 
         self.assertEqual({g for i, g in self._pictorial_pairs(4) if i == 4}, set())

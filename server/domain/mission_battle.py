@@ -23,11 +23,12 @@ def update_missions(account_id: int, updates: list[dict]) -> int:
             gid = int(u.get("GroupId") or 0)
             mid = int(u.get("Id") or 0)
             val = int(u.get("Value") or 0)
+            eid = int(u.get("EventId") or 0)
             if not gid and not mid:
                 continue
             row = gamedata.mission_row(gid, mid)
             gt = int((row or {}).get("GroupType") or 0)
-            mail_mission_repo.upsert_mission(account_id, gid, mid, val, group_type=gt)
+            mail_mission_repo.upsert_mission(account_id, gid, mid, val, group_type=gt, event_id=eid)
             changed += 1
     if changed:
         print(f"[MissionUpdate] account={account_id} 更新 {changed} 条任务进度")
@@ -250,6 +251,29 @@ def battle_end(account_id: int, req_data: dict) -> dict:
             "BattleDeck": deck_id,
         })
 
+    if result == BATTLE_RESULT_BLUE_WIN:
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 2, 3)
+        mission_tracker.safe_record(account_id, 10, 1, sub_type=pack_id)
+        if pack_id == 3002 or int(saved_payload.get("MonsterId") or 0) > 0:
+            mission_tracker.safe_record(account_id, 7, 1)
+        if pack_id == 3002:
+            mission_tracker.safe_record(account_id, 227, 1, sub_type=1)
+        bmode = int(saved_payload.get("BattleMode") or 0)
+        if bmode > 0:
+            mission_tracker.safe_record(account_id, 18, 1, sub_type=bmode)
+        init_blues = saved_payload.get("InitialBlueCharInfo") or []
+        if isinstance(init_blues, list) and init_blues:
+            seen_uids: set[int] = set()
+            for bc in init_blues:
+                if not isinstance(bc, dict):
+                    continue
+                cid = int(bc.get("Id") or 0)
+                uid = gamedata.unique_char_id(cid) if cid > 0 else 0
+                if uid > 0 and uid not in seen_uids:
+                    seen_uids.add(uid)
+                    mission_tracker.safe_record(account_id, 19, 1, sub_type=uid)
+
     out = {
         "BattleResult": result,
         "UserLevelExp": exp_gain,
@@ -283,6 +307,11 @@ def quick_battle(account_id: int, req_data: dict) -> dict:
             prof = account_repo.get_profile(account_id)
             prof["exp"] = int(prof.get("exp") or 0) + exp_gain
             account_repo.upsert_profile(account_id, prof)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 2, cnt * 3)
+        mission_tracker.safe_record(account_id, 7, cnt)
+        mission_tracker.safe_record(account_id, 23, cnt)
+        mission_tracker.safe_record(account_id, 10, cnt, sub_type=pack_id)
     return {"RewardBundle": bundle}
 
 
@@ -326,24 +355,37 @@ def _is_mission_ready(m: dict) -> bool:
     return int(m.get("Value") or 0) >= need
 
 
-def claim_mission(account_id: int, is_all: bool, group_type: int, group_id: int, mission_id: int) -> dict:
-    """领取每日/周常/活动任务奖励（MissionTable），按周期幂等并校验进度。"""
-    targets: list[tuple[int, int, int]] = []
+def claim_mission(account_id: int, is_all: bool, group_type: int, group_id: int, mission_id: int,
+                  event_id: int = 0) -> dict:
+    """领取每日/周常/活动/通行证任务奖励（MissionTable），按周期幂等、发 PassExp 并推进元任务。"""
+    from . import mission_tracker, pass_service
+
+    targets: list[tuple[int, int, int, int]] = []
+    req_eid = int(event_id or 0)
     with UnitOfWork(account_id):
         db_missions = mail_mission_repo.list_missions(account_id)
         by_key = {(int(m["GroupId"]), int(m["Id"])): m for m in db_missions}
+        ev_filter_groups: set[int] | None = None
+        if is_all and int(group_type) == 2 and req_eid > 0 and int(group_id) <= 0:
+            emg = gamedata.event_mission_group_row(req_eid) or {}
+            ev_filter_groups = {int(g) for g in (emg.get("MissionGroupId") or []) if int(g or 0) > 0}
         if is_all:
             for m in db_missions:
                 gid_m, mid_m = int(m["GroupId"]), int(m["Id"])
                 gt_m = _mission_row_group_type(gid_m, mid_m, int(m.get("GroupType") or group_type))
                 if not m.get("IsComplete") and _is_mission_ready(m):
                     if group_type < 0 or gt_m == int(group_type):
+                        if ev_filter_groups is not None and gid_m not in ev_filter_groups:
+                            continue
                         if group_id <= 0 or gid_m == int(group_id):
-                            targets.append((gid_m, mid_m, gt_m))
+                            eid_m = req_eid or int(m.get("EventId") or 0)
+                            if gt_m == 2 and eid_m <= 0:
+                                eid_m = mission_tracker.resolve_event_id_for_group(account_id, gid_m)
+                            targets.append((gid_m, mid_m, gt_m, eid_m))
             fr_gid = int(gamedata.friendship_default().get("EventMissionGroupId") or 41001)
-            if group_id == fr_gid or (group_id <= 0 and group_type in (0, 2)):
+            if group_id == fr_gid or (group_id <= 0 and group_type in (0, 2) and ev_filter_groups is None):
                 from . import social_life as sl_dom
-                seen = {(g, mid) for g, mid, _ in targets}
+                seen = {(g, mid) for g, mid, _, _ in targets}
                 for em in sl_dom.friendship_event_missions(account_id):
                     gid_e = int(em.get("GroupId") or 0)
                     mid_e = int(em.get("Id") or 0)
@@ -351,30 +393,67 @@ def claim_mission(account_id: int, is_all: bool, group_type: int, group_id: int,
                         continue
                     row_e = gamedata.mission_row(gid_e, mid_e)
                     if row_e and int(em.get("Value") or 0) >= int(row_e.get("ConditionValue") or 0):
-                        targets.append((gid_e, mid_e, 2))
+                        targets.append((gid_e, mid_e, 2, int(em.get("EventId") or 0)))
                         seen.add((gid_e, mid_e))
         elif group_id > 0 and mission_id > 0:
             gt_m = _mission_row_group_type(int(group_id), int(mission_id), int(group_type or 0))
             rec = by_key.get((int(group_id), int(mission_id)))
             if rec is not None and not _is_mission_ready(rec):
                 raise ValueError(f"Mission ({group_id},{mission_id}) not completed yet")
-            targets.append((int(group_id), int(mission_id), gt_m))
+            eid_m = req_eid or int((rec or {}).get("EventId") or 0)
+            if gt_m == 2 and eid_m <= 0:
+                eid_m = mission_tracker.resolve_event_id_for_group(account_id, int(group_id))
+            targets.append((int(group_id), int(mission_id), gt_m, eid_m))
 
         entries: list[dict] = []
-        for gid, mid, gt in targets:
+        for gid, mid, gt, resolved_eid in targets:
             pkey = _mission_period_tag(gt)
             once_kind = f"mission:{gid}:{pkey}" if gt in (0, 1) else f"mission:{gid}"
-            mail_mission_repo.mark_mission_complete(account_id, gid, mid, gt)
+            mail_mission_repo.mark_mission_complete(account_id, gid, mid, gt, event_id=resolved_eid)
             row = gamedata.mission_row(gid, mid)
             if not row:
                 continue
+            newly_claimed = economy_repo.grant_once(account_id, once_kind, mid)
+            if not newly_claimed:
+                continue
+
             rt = int(row.get("RewardType") or 0)
             ri = int(row.get("RewardId") or 0)
             rc = int(row.get("RewardCount") or 0)
             if rt in (economy.REWARD_TYPE_CHAR, economy.REWARD_TYPE_EQUIP, economy.REWARD_TYPE_COSTUME) and rc <= 0:
                 rc = 1
-            if rt > 0 and rc > 0 and economy_repo.grant_once(account_id, once_kind, mid):
+            if rt > 0 and rc > 0:
                 entries.append({"Type": rt, "Id": ri, "Count": rc})
+
+            # 发放通行证经验（PassTable.ExpEventMissionGroupId == resolved_eid or gid）
+            pass_exp = int(row.get("PassExp") or 0)
+            if pass_exp > 0:
+                match_exp_gids = {x for x in (resolved_eid if gt == 2 else gid, gid) if x > 0}
+                seen_pids: set[int] = set()
+                for eg in match_exp_gids:
+                    for prow in gamedata.pass_rows_by_exp_group(eg):
+                        pid = int(prow.get("Id") or 0)
+                        if pid > 0 and pid not in seen_pids:
+                            seen_pids.add(pid)
+                            pass_service.add_pass_exp(account_id, pid, pass_exp)
+
+            # 推进元任务（完成每日/活动任务数）
+            ct = int(row.get("ConditionType") or 0)
+            if ct not in (30, 31, 1001, 1002):
+                if gt == 0:
+                    mission_tracker.safe_record(account_id, 30, 1, only_group_id=gid)
+                    mission_tracker.safe_record(account_id, 31, 1, sub_type=gid)
+                elif gt == 2:
+                    mission_tracker.safe_record(account_id, 1002, 1, only_group_id=gid)
+                    if resolved_eid > 0:
+                        emg = gamedata.event_mission_group_row(resolved_eid) or {}
+                        mg_list = [int(x) for x in (emg.get("MissionGroupId") or []) if int(x or 0) > 0]
+                        if gid in mg_list:
+                            day_idx = mg_list.index(gid) + 1
+                            mission_tracker.safe_record(
+                                account_id, 1001, 1, sub_type=day_idx, only_event_id=resolved_eid
+                            )
+
         if entries:
             return economy.grant_rewards(account_id, _merge_entries(entries), source=f"mission x{len(entries)}")
     return economy.empty_bundle()
@@ -506,12 +585,15 @@ def claim_user_level_rewards(account_id: int, level_ids: list[int]) -> dict:
             prof = account_repo.get_profile(account_id)
             prof["level_reward"] = max(int(prof.get("level_reward") or 1), max_claimed)
             account_repo.upsert_profile(account_id, prof)
+            from . import mission_tracker
+            mission_tracker.safe_record(account_id, 221, sub_type=max_claimed, match_gte_sub=True, set_value=1)
         return economy.grant_rewards(account_id, _merge_entries(entries), source=f"user_level {level_ids}") if entries else economy.empty_bundle()
 
 
 def hunt_dispatch(account_id: int, dispatches: list[dict]) -> dict:
     """狩猎场派遣（HuntDispatch / HuntDispatchEnd / HuntDispatchMulti）：按狩猎场BattleDeck倍率发奖。"""
     entries: list[dict] = []
+    total_cnt = 0
     with UnitOfWork(account_id):
         for d in (dispatches or []):
             gid = int(d.get("HuntDispatchGroupId") or 0)
@@ -520,6 +602,7 @@ def hunt_dispatch(account_id: int, dispatches: list[dict]) -> dict:
             hd = gamedata.hunt_dispatch_row(gid, did)
             if not hd:
                 continue
+            total_cnt += cnt
             pid = int(hd.get("PackId") or 1)
             hg = gamedata.hunting_ground_for_dispatch(pid, int(hd.get("Difficulty") or 0))
             added_any = False
@@ -544,6 +627,11 @@ def hunt_dispatch(account_id: int, dispatches: list[dict]) -> dict:
                 for vt, vi in zip(hd.get("VisualItemType") or [], hd.get("VisualItemId") or []):
                     if int(vt or 0) > 0:
                         entries.append({"Type": int(vt), "Id": int(vi or 0), "Count": cnt})
+        if total_cnt > 0:
+            from . import mission_tracker
+            mission_tracker.safe_record(account_id, 2, total_cnt * 3)
+            mission_tracker.safe_record(account_id, 7, total_cnt)
+            mission_tracker.safe_record(account_id, 23, total_cnt)
         return economy.grant_rewards(account_id, _merge_entries(entries), source="hunt_dispatch") if entries else economy.empty_bundle()
 
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 import threading
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from store.uow import UnitOfWork
 
@@ -26,10 +26,35 @@ class RequestContext:
     now_ms: int = 0
     endpoint: str = ""
     is_batch: bool = False
+    pending_mission_updates: dict[int, dict[int, int]] = field(default_factory=dict)
+    pending_event_mission_updates: dict[int, dict[int, dict[int, int]]] = field(default_factory=dict)
 
     def __post_init__(self):
         if not self.now_ms:
             self.now_ms = int(time.time() * 1000)
+
+
+def push_mission_notify(group_id: int, mission_id: int, value: int) -> None:
+    ctx = current_context()
+    if ctx is None:
+        return
+    gid, mid, val = int(group_id or 0), int(mission_id or 0), int(value or 0)
+    if gid <= 0 or mid <= 0:
+        return
+    grp = ctx.pending_mission_updates.setdefault(gid, {})
+    grp[mid] = max(int(grp.get(mid, 0)), val)
+
+
+def push_event_mission_notify(event_id: int, group_id: int, mission_id: int, value: int) -> None:
+    ctx = current_context()
+    if ctx is None:
+        return
+    eid, gid, mid, val = int(event_id or 0), int(group_id or 0), int(mission_id or 0), int(value or 0)
+    if eid <= 0 or gid <= 0 or mid <= 0:
+        return
+    ev_map = ctx.pending_event_mission_updates.setdefault(eid, {})
+    grp = ev_map.setdefault(gid, {})
+    grp[mid] = max(int(grp.get(mid, 0)), val)
 
 
 _tls = threading.local()

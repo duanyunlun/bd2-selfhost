@@ -81,6 +81,9 @@ def square_reward_claim(account_id: int) -> dict:
         st["last_id"] = int(st.get("last_id") or 0) + 1
         repo.save_section(account_id, SEC_SQUARE, st)
         bundle = economy.grant_rewards(account_id, [{"Type": 3, "Id": 0, "Count": 50}], source=f"square_rw day={day}")
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 344, 1)
+        mission_tracker.safe_record(account_id, 349, 1)
         return {"Id": int(st["last_id"]), "RewardInfoBundle": bundle}
 
 

@@ -446,6 +446,8 @@ def enter_pack(account_id: int, pack_id: int | None) -> tuple[int, dict | None, 
         else:
             active_qid = int(active_main["Id"]) if active_main else 0
         active_temps, _, _ = roster.sync_temp_story_chars(account_id, entry_pack, active_qid)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 204, sub_type=entry_pack, set_value=1)
     return entry_pack, bundle, active_temps
 
 
@@ -722,6 +724,13 @@ def clear_quest(
             _, added_temps, deleted_temp_invens = roster.sync_temp_story_chars(
                 account_id, pid, int(nxt_raw["Id"]) if nxt_raw else 0
             )
+        from . import mission_tracker
+        if qid > 0:
+            mission_tracker.safe_record(account_id, 38, sub_type=pid, param=qid, set_value=1)
+            if not is_main:
+                mission_tracker.safe_record(account_id, 1, 1)
+        if is_terminal:
+            mission_tracker.safe_record(account_id, 201, sub_type=pid, set_value=1)
     print(f"[QuestClear] pack={pid} {qid} -> next={nxt_out.get('Id') if nxt_out else None} "
           f"rewards={ {k: len(v) for k, v in bundle.items()} }"
           f"{' +ending' if ending_bundle else ''} 已落库")
@@ -754,6 +763,9 @@ def record_field_object_reward(account_id: int, pack_id: int, obj_id: int, group
             entries = gamedata.field_object_rewards(pid, oid, gid)
             if entries:
                 bundle = economy.grant_rewards(account_id, entries, source=f"field_obj pack{pid}/{oid}")
+            from . import mission_tracker
+            mission_tracker.safe_record(account_id, 3, 1)
+            mission_tracker.safe_record(account_id, 219, 1, sub_type=pid)
     print(f"[FieldObjectReward] pack={pid} obj={oid} group={gid} new={is_new} "
           f"rewards={len(bundle.get('ItemInfo') or [])}")
     return bundle
@@ -776,6 +788,10 @@ def record_field_object_reward_list(account_id: int, pack_id: int, objects: list
                     res = economy.grant_rewards(account_id, entries, source=f"field_obj_list pack{pid}/{oid}")
                     merged = _merge_bundles(merged, res)
                     granted_objs += 1
+        if granted_objs > 0:
+            from . import mission_tracker
+            mission_tracker.safe_record(account_id, 3, granted_objs)
+            mission_tracker.safe_record(account_id, 219, granted_objs, sub_type=pid)
     print(f"[FieldObjectRewardList] pack={pid} count={len(objects or [])} granted={granted_objs}")
     return merged or economy.empty_bundle()
 
@@ -794,6 +810,8 @@ def field_monster_reward(account_id: int, pack_id: int, monster_id: int = 0) -> 
         return []
     with UnitOfWork(account_id):
         bundle = economy.grant_rewards(account_id, entries, source=f"field_monster pack{pid}/m{mid}")
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 5, 1)
     return list(bundle.get("ItemInfo") or [])
 
 
@@ -1054,6 +1072,9 @@ def enter_hunting_ground(account_id: int, pack_id: int, hg_id: int, is_auto: boo
             "IsAuto": bool(is_auto),
         }
         repo.save_section(account_id, "world:hunting_ground", sec)
+        if is_auto:
+            from . import mission_tracker
+            mission_tracker.safe_record(account_id, 224, 1)
     return _hg_monsters(target_row)
 
 
@@ -1121,6 +1142,8 @@ def waypoint_use(account_id: int, pack_id: int, start_wid: int, end_wid: int) ->
             waypoint_save(account_id, pid, start_wid)
         if end_wid:
             waypoint_save(account_id, pid, end_wid)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 4, 1)
 
 
 def list_reputation(account_id: int) -> list[dict]:
@@ -1154,6 +1177,8 @@ def inn_open(account_id: int, pack_id: int | None = None) -> int:
         if str(pid) not in sec:
             sec[str(pid)] = {"GroupId": pid, "State": 1, "ElapsedSeconds": 0}
             repo.save_section(account_id, "world:reputation", sec)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 210, 1)
         return int(sec[str(pid)].get("State") or 1)
 
 
@@ -1221,6 +1246,8 @@ def record_field_object_research(account_id: int, pack_id: int, obj_id: int) -> 
         _ensure_pack(account_id, pid)
         is_new = world_repo.add_field_object(account_id, pid, "research", oid)
         if is_new:
+            from . import mission_tracker
+            mission_tracker.safe_record(account_id, 218, 1)
             entries = gamedata.field_research_rewards(pid, oid)
             if entries:
                 bundle = economy.grant_rewards(account_id, entries, source=f"field_research pack{pid}/{oid}")

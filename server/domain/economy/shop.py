@@ -172,6 +172,8 @@ def shop_buy(account_id: int, buy_infos: list[dict]) -> tuple[dict, list[dict]]:
                 if int(rec["Id"]) == pid:
                     rec["BuyCount"] = new_cnt
         bundle = grant_rewards(account_id, reward_entries, source="shop_buy") if reward_entries else empty_bundle()
+        from domain import mission_tracker
+        mission_tracker.safe_record(account_id, 211, 1)
     return (bundle, shop_infos)
 
 
@@ -276,6 +278,8 @@ def shop_sell(account_id: int, shop_id: int, sell_items: list[dict]) -> dict:
                 ptype = 4
             if payout > 0:
                 payouts.append({"Type": ptype, "Id": 0, "Count": max(1, payout)})
+        from domain import mission_tracker
+        mission_tracker.safe_record(account_id, 212, 1)
         return grant_rewards(account_id, payouts, source=f"shop_sell shop={shop_id}") if payouts else empty_bundle()
 
 

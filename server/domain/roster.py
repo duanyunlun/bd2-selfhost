@@ -450,7 +450,12 @@ def char_level_up(account_id: int, char_inven: int, holy_waters: list[dict]) -> 
             if cnt > 0:
                 economy_repo.consume_item(account_id, itype, iid, cnt)
                 gain_exp += gamedata.resource_exp_value(iid) * cnt
-        return _apply_exp(account_id, ch, gain_exp)
+        res = _apply_exp(account_id, ch, gain_exp)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 13, 1)
+        if res:
+            mission_tracker.safe_record(account_id, 207, sub_type=int(res.get("Level") or 1), match_gte_sub=True, set_value=1)
+        return res
 
 
 def _sync_char_min_hp(ch: dict, char_id: int) -> None:
@@ -485,7 +490,10 @@ def char_class_up(account_id: int, char_inven: int, items: list[dict] | None = N
                     economy.consume_currency(account_id, int(ct), int(cc), int(ci or 0))
         ch["Id"] = nxt_id
         _sync_char_min_hp(ch, nxt_id)
-        return roster_repo.upsert_char(account_id, ch)
+        saved = roster_repo.upsert_char(account_id, ch)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 208, sub_type=gamedata.char_grade(nxt_id), match_gte_sub=True, set_value=1)
+        return saved
 
 
 def char_growth(account_id: int, char_inven: int, items: list[dict]) -> tuple[dict | None, dict]:
@@ -592,6 +600,8 @@ def char_awake_active(account_id: int, char_inven: int, items: list[dict] | None
         entry["IsAwake"] = True
         sec[str(uid)] = entry
         repo.save_section(account_id, "roster:awake", sec)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 43, 1)
         return saved
 
 
@@ -623,7 +633,12 @@ def costume_node_activation(account_id: int, costume_inven: int, node_ids: list[
                             economy.consume_currency(account_id, int(at), int(ac), int(ai or 0))
             owned_nodes.append(nid_i)
         cos["PotentialId"] = owned_nodes
-        return roster_repo.upsert_costume(account_id, cos)
+        saved_cos = roster_repo.upsert_costume(account_id, cos)
+        if new_nodes:
+            from . import mission_tracker
+            mission_tracker.safe_record(account_id, 26, len(new_nodes))
+            mission_tracker.safe_record(account_id, 314, len(new_nodes))
+        return saved_cos
 
 
 def eat_food(account_id: int, char_inven: int, items: list[dict]) -> list[dict]:
@@ -726,6 +741,8 @@ def mercenary_scout(account_id: int, npc_id: int, items: list[dict] | None = Non
         sec["complete_ids"] = complete
         sec["appear_ids"] = appear
         repo.save_section(account_id, "roster:scout", sec)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 209, 1)
         chars = bundle.get("CharInfo") or []
         first_inven = int(chars[0].get("InvenIndex") or 0) if chars else 0
     return bundle, first_inven
@@ -899,6 +916,8 @@ def char_imprint_level_up(account_id: int, char_inven: int, level_up_info: list[
                 entry[fk] = max(cur, target) if target > 0 else (cur + 1)
         sec[str(uid)] = entry
         repo.save_section(account_id, "roster:awake", sec)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 42, max(1, len(level_up_info or [])))
         return entry
 
 
@@ -917,6 +936,8 @@ def costume_upgrade(account_id: int, costume_inven: int, items: list[dict] | Non
         if cur_lv < max_lv:
             cos["Level"] = cur_lv + 1
             cos = roster_repo.upsert_costume(account_id, cos)
+            from . import mission_tracker
+            mission_tracker.safe_record(account_id, 104, sub_type=int(cos.get("Id") or 0), set_value=cur_lv + 1)
         return cos
 
 

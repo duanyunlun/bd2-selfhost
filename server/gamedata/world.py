@@ -273,6 +273,55 @@ def missions_by_group(group_id: int) -> list[dict]:
     return [dict(r) for r in mp.get(int(group_id or 0), [])]
 
 
+def all_missions() -> list[dict]:
+    rows: list = _cached_table(
+        "mission_all",
+        lambda: _load_jsonl(os.path.join(COMMON_TABLE_DIR, "MissionTable.jsonl")),
+    )
+    return [dict(r) for r in rows]
+
+
+def missions_by_condition(cond_type: int) -> list[dict]:
+    def _build():
+        by_ct: dict[int, list[dict]] = {}
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "MissionTable.jsonl")):
+            ct = int(r.get("ConditionType") or 0)
+            by_ct.setdefault(ct, []).append(r)
+        return by_ct
+    mp: dict = _cached_table("mission_by_cond", _build)
+    return [dict(r) for r in mp.get(int(cond_type or 0), [])]
+
+
+def all_event_mission_groups() -> list[dict]:
+    rows: list = _cached_table(
+        "event_mission_group_all",
+        lambda: _load_jsonl(os.path.join(COMMON_TABLE_DIR, "EventMissionGroupTable.jsonl")),
+    )
+    return [dict(r) for r in rows]
+
+
+def event_mission_group_row(event_id: int) -> dict | None:
+    tbl: dict = _cached_table(
+        "event_mission_group_by_id",
+        lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "EventMissionGroupTable.jsonl")),
+    )
+    r = tbl.get(int(event_id or 0))
+    return dict(r) if r else None
+
+
+def event_mission_groups_by_mission_group(mission_group_id: int) -> list[dict]:
+    def _build():
+        rev: dict[int, list[dict]] = {}
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "EventMissionGroupTable.jsonl")):
+            for mg in (r.get("MissionGroupId") or []):
+                mg_i = int(mg or 0)
+                if mg_i > 0:
+                    rev.setdefault(mg_i, []).append(r)
+        return rev
+    mp: dict = _cached_table("event_mission_group_rev", _build)
+    return [dict(r) for r in mp.get(int(mission_group_id or 0), [])]
+
+
 def mission_section_reward_row(section_id: int) -> dict | None:
     tbl: dict = _cached_table("mission_section", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "MissionSectionRewardTable.jsonl")))
     return tbl.get(int(section_id or 0))
@@ -399,6 +448,24 @@ def pass_catalog() -> list[dict]:
 def pass_buy_rows(group_id: int) -> list[dict]:
     tbl: dict = _cached_table("pass_buy", lambda: _load_group_list_map("PassBuyTable.jsonl"))
     return [dict(r) for r in tbl.get(int(group_id or 0), [])]
+
+
+def all_pass_rows() -> list[dict]:
+    tbl: dict = _cached_table("pass", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "PassTable.jsonl")))
+    return [dict(tbl[k]) for k in sorted(tbl)]
+
+
+def pass_rows_by_exp_group(exp_group_id: int) -> list[dict]:
+    def _build():
+        by_eg: dict[int, list[dict]] = {}
+        tbl: dict = _cached_table("pass", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "PassTable.jsonl")))
+        for r in tbl.values():
+            eg = int(r.get("ExpEventMissionGroupId") or 0)
+            if eg > 0:
+                by_eg.setdefault(eg, []).append(r)
+        return by_eg
+    mp: dict = _cached_table("pass_by_exp_group", _build)
+    return [dict(r) for r in mp.get(int(exp_group_id or 0), [])]
 
 
 EVENT_TYPE_META: list[dict] = [

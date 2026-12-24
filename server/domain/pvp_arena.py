@@ -251,6 +251,7 @@ def pvp_battle_end(account_id: int, battle_result: int) -> dict:
         e_owner = int(match.get("EnemyOwnerIndex") or 99000001)
         e_uid = str(match.get("EnemyUserId") or "AI_ArenaBot")
         multiplayer_repo.add_pvp_history(account_id, e_owner, e_uid, 1, 1 if win else 2, delta_vp, seed, blue_full, red_full)
+        _record_pvp_mission(account_id)
 
         # 若对手是真实存档账号，同步更新其防守方 VP 与防守历史记录
         enemy_acct = account_repo.get_account(e_owner)
@@ -295,6 +296,11 @@ def pvp_battle_end(account_id: int, battle_result: int) -> dict:
             "BattleStatisticsInfo": {"AttackDamageInfo": [], "ReceivedDamageInfo": [], "Level": 1},
             "OnceRewardInfo": once_rewards,
         }
+
+
+def _record_pvp_mission(account_id: int) -> None:
+    from . import mission_tracker
+    mission_tracker.safe_record(account_id, 10, 1, sub_type=3001)
 
 
 def _history_row_to_pb(row: dict) -> dict:
@@ -696,6 +702,9 @@ def colosseum_battle_end(account_id: int, battle_result: int) -> dict:
     )
     with UnitOfWork(account_id):
         bundle = economy.grant_rewards(account_id, [{"Type": 4, "Id": 0, "Count": 2500 if win else 1000}], source="colosseum_battle_end")
+        from . import mission_tracker
+        if win:
+            mission_tracker.safe_record(account_id, 346, 1)
     return {
         "BattleResult": 1 if win else 2,
         "ChangeVp": delta_vp,

@@ -75,6 +75,10 @@ def ensure_daily_reset(account_id: int) -> dict:
 
         if last_day != today:
             mail_mission_repo.reset_periodic_missions(account_id, (0,))
+            from . import gacha as gacha_dom
+            from . import mission_tracker
+            mission_tracker.reset_periodic_event_missions(account_id, daily=True, weekly=False)
+            gacha_dom.reset_daily_gacha_pick_counts(account_id)
             # 重置其余子系统的每日领奖/购买计数（仅在存在记录且跨日时修改）
             for sec_name, flag_key, reset_val in (
                 ("endgame:evil_castle", "daily_reward_claimed", False),
@@ -95,6 +99,8 @@ def ensure_daily_reset(account_id: int) -> dict:
 
         if last_week != this_week:
             mail_mission_repo.reset_periodic_missions(account_id, (1,))
+            from . import mission_tracker
+            mission_tracker.reset_periodic_event_missions(account_id, daily=False, weekly=True)
 
         st = {
             "last_reset_day": today,
@@ -308,39 +314,33 @@ def _default_exchange_state(account_id: int) -> dict:
 
 
 def event_mission_info(account_id: int) -> dict:
+    from . import mission_tracker
     from . import social_life as sl_dom
-    tpl = copy.deepcopy(templates.obj("EventMissionInfo") or {})
     fr_missions = sl_dom.friendship_event_missions(account_id)
     fr_gids = {int(m.get("GroupId") or 0) for m in fr_missions}
-    db_ev = {
-        (int(m["GroupId"]), int(m["Id"])): m
-        for m in mail_mission_repo.list_missions(account_id)
-        if int(m.get("GroupType") or 0) == 2
-    }
+    ev_map = mission_tracker.active_event_mission_group_map(account_id)
     base_list: list[dict] = []
-    seen: set[tuple[int, int]] = set()
-    for m in (tpl.get("MissionInfo") or []):
+    for m in mail_mission_repo.list_missions(account_id):
+        if int(m.get("GroupType") or 0) != 2:
+            continue
         gid = int(m.get("GroupId") or 0)
         mid = int(m.get("Id") or 0)
         if gid in fr_gids:
             continue
-        seen.add((gid, mid))
-        row = dict(m)
-        db_row = db_ev.get((gid, mid))
-        if db_row:
-            row["Value"] = max(int(row.get("Value") or 0), int(db_row.get("Value") or 0))
-            if db_row.get("IsComplete"):
-                row["IsComplete"] = True
-        base_list.append(row)
-    for (gid, mid), db_row in db_ev.items():
-        if gid not in fr_gids and (gid, mid) not in seen:
-            base_list.append({
-                "GroupId": gid,
-                "Id": mid,
-                "GroupType": 2,
-                "Value": int(db_row.get("Value") or 0),
-                "IsComplete": bool(db_row.get("IsComplete")),
-            })
+        eid = int(m.get("EventId") or 0)
+        if eid <= 0:
+            if gid in ev_map and ev_map[gid]:
+                eid = int(ev_map[gid][0])
+            else:
+                revs = gamedata.event_mission_groups_by_mission_group(gid)
+                eid = int(revs[0].get("Id") or 0) if revs else 0
+        base_list.append({
+            "EventId": eid,
+            "GroupId": gid,
+            "Id": mid,
+            "Value": int(m.get("Value") or 0),
+            "IsComplete": bool(m.get("IsComplete")),
+        })
     return {"MissionInfo": base_list + fr_missions}
 
 

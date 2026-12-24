@@ -105,6 +105,104 @@ def _pictorial_entry_for_equip(equip_id: int) -> dict | None:
     return None
 
 
+SEC_PICTORIAL_UNLOCKED = "pictorial:unlocked"
+
+
+def _persist_pictorial_unlock(
+    account_id: int,
+    group_key: str,
+    entry_ids: list[int] | None = None,
+    *,
+    costume_levels: dict[int, int] | None = None,
+) -> None:
+    """持久化图鉴解锁记录，防止装备分解或道具消耗后重登丢失点亮状态。"""
+    from store import repo
+
+    if group_key == "costume":
+        clean_lv = {int(k): int(v) for k, v in (costume_levels or {}).items() if int(k) > 0 and int(v) >= 0}
+        if not clean_lv:
+            return
+        books = dict(repo.get_section(account_id, SEC_PICTORIAL_UNLOCKED) or {})
+        levels = dict(books.get("costume") or {})
+        changed = False
+        for eid, lv in clean_lv.items():
+            sk = str(eid)
+            prev = int(levels.get(sk, -1))
+            if lv > prev:
+                levels[sk] = lv
+                changed = True
+        if changed:
+            books["costume"] = levels
+            repo.save_section(account_id, SEC_PICTORIAL_UNLOCKED, books)
+        return
+
+    clean_ids = {int(x) for x in (entry_ids or []) if int(x or 0) > 0}
+    if not clean_ids:
+        return
+    books = dict(repo.get_section(account_id, SEC_PICTORIAL_UNLOCKED) or {})
+    cur = {int(x) for x in (books.get(group_key) or []) if int(x or 0) > 0}
+    if clean_ids.issubset(cur):
+        return
+    books[group_key] = sorted(cur | clean_ids)
+    repo.save_section(account_id, SEC_PICTORIAL_UNLOCKED, books)
+
+
+def _persist_pictorial_entries(account_id: int, entries: list[dict], *, costume_level: int = 0) -> None:
+    by_key: dict[str, list[int]] = {}
+    cos_levels: dict[int, int] = {}
+    for e in entries:
+        mid = int(e.get("Id") or 0)
+        gid = int(e.get("GroupId") or 0)
+        if gid <= 0:
+            continue
+        if mid == 1:
+            by_key.setdefault("char", []).append(gid)
+        elif mid == 2:
+            by_key.setdefault("talent", []).append(gid)
+        elif mid == 3:
+            by_key.setdefault("equip", []).append(gid)
+        elif mid == 4:
+            by_key.setdefault("cooking", []).append(gid)
+        elif mid == 5:
+            by_key.setdefault("item", []).append(gid)
+        elif mid == 6:
+            by_key.setdefault("alchemy", []).append(gid)
+        elif mid == 7:
+            cos_levels[gid] = max(cos_levels.get(gid, -1), int(costume_level))
+        elif mid == 8:
+            by_key.setdefault("special_skin", []).append(gid)
+        elif mid == 9:
+            by_key.setdefault("id_card", []).append(gid)
+    for k, ids in by_key.items():
+        _persist_pictorial_unlock(account_id, k, ids)
+    if cos_levels:
+        _persist_pictorial_unlock(account_id, "costume", costume_levels=cos_levels)
+
+
+def _pictorial_entry_for_special_skin(skin_id: int) -> list[int]:
+    sid = int(skin_id or 0)
+    if sid <= 0:
+        return []
+    out: list[int] = []
+    for r in gamedata.pictorial_book_entries().get("special_skin", []):
+        if sid in _pictorial_ints(r.get("PrestigeSkin")):
+            eid = int(r.get("Id") or 0)
+            if eid > 0:
+                out.append(eid)
+    return out
+
+
+def _pictorial_entry_for_id_card(item_id: int) -> list[int]:
+    iid = int(item_id or 0)
+    if iid <= 0:
+        return []
+    out: list[int] = []
+    for r in gamedata.pictorial_book_entries().get("id_card", []):
+        if int(r.get("Type") or 0) == 4 and int(r.get("Id") or 0) == iid:
+            out.append(iid)
+    return out
+
+
 def _pictorial_entry_for_item(item_type: int, item_id: int) -> dict | None:
     it, iid = int(item_type or 0), int(item_id or 0)
     if iid <= 0:
@@ -176,6 +274,9 @@ def _upgrade_costume(account_id: int, existing: dict, costume_id: int,
         after = before + 1
         existing["Level"] = after
         roster_repo.update_costume_fields(account_id, int(existing["InvenIndex"]), level=after)
+        pic_cos = _pictorial_entries_for_costume(costume_id)
+        if pic_cos:
+            _persist_pictorial_entries(account_id, pic_cos, costume_level=after)
         bundle.setdefault("ItemAutoUpgradeInfo", []).append({
             "InvenIndex": int(existing["InvenIndex"]),
             "ItemType": REWARD_TYPE_COSTUME,
@@ -229,10 +330,12 @@ def _grant_costume(account_id: int, costume_id: int, count: int, bundle: dict) -
             pic_char = _pictorial_entries_for_char(account_id, target_char_id)
             if pic_char:
                 char_bundle["PictorialbookInfo"] = pic_char
+                _persist_pictorial_entries(account_id, pic_char)
             cos_bundle = dict(cos_obj)
             pic_cos = _pictorial_entries_for_costume(costume_id)
             if pic_cos:
                 cos_bundle["PictorialbookInfo"] = pic_cos
+                _persist_pictorial_entries(account_id, pic_cos, costume_level=0)
             bundle.setdefault("CharInfo", []).append(char_bundle)
             bundle.setdefault("CostumeInfo", []).append(cos_bundle)
             bundle.setdefault("ViewItemInfo", []).append({
@@ -248,6 +351,7 @@ def _grant_costume(account_id: int, costume_id: int, count: int, bundle: dict) -
             pic_char = _pictorial_entries_for_char(account_id, target_char_id)
             if pic_char:
                 char_bundle["PictorialbookInfo"] = pic_char
+                _persist_pictorial_entries(account_id, pic_char)
             bundle.setdefault("CharInfo", []).append(char_bundle)
     elif cos_obj is None:
         cos_inven = account_repo.next_inven_index(account_id)
@@ -262,6 +366,7 @@ def _grant_costume(account_id: int, costume_id: int, count: int, bundle: dict) -
         pic_cos = _pictorial_entries_for_costume(costume_id)
         if pic_cos:
             cos_bundle["PictorialbookInfo"] = pic_cos
+            _persist_pictorial_entries(account_id, pic_cos, costume_level=0)
         bundle.setdefault("CostumeInfo", []).append(cos_bundle)
         bundle.setdefault("ViewItemInfo", []).append({
             "Id": costume_id, "Type": REWARD_TYPE_COSTUME, "Count": 1,
@@ -309,10 +414,12 @@ def _grant_char(account_id: int, char_id: int, count: int, bundle: dict) -> None
             pic_char = _pictorial_entries_for_char(account_id, target_char_id)
             if pic_char:
                 char_bundle["PictorialbookInfo"] = pic_char
+                _persist_pictorial_entries(account_id, pic_char)
             cos_bundle = dict(cos_obj)
             pic_cos = _pictorial_entries_for_costume(default_costume_id)
             if pic_cos:
                 cos_bundle["PictorialbookInfo"] = pic_cos
+                _persist_pictorial_entries(account_id, pic_cos, costume_level=0)
             bundle.setdefault("CharInfo", []).append(char_bundle)
             bundle.setdefault("CostumeInfo", []).append(cos_bundle)
             bundle.setdefault("ViewItemInfo", []).append({
@@ -326,6 +433,7 @@ def _grant_char(account_id: int, char_id: int, count: int, bundle: dict) -> None
             pic_char = _pictorial_entries_for_char(account_id, target_char_id)
             if pic_char:
                 char_bundle["PictorialbookInfo"] = pic_char
+                _persist_pictorial_entries(account_id, pic_char)
             bundle.setdefault("CharInfo", []).append(char_bundle)
         if count > 1 and cos_obj is not None:
             _upgrade_costume(account_id, cos_obj, default_costume_id, max_lv, count - 1, bundle)
@@ -344,6 +452,7 @@ def _grant_char(account_id: int, char_id: int, count: int, bundle: dict) -> None
         pic_cos = _pictorial_entries_for_costume(default_costume_id)
         if pic_cos:
             cos_bundle["PictorialbookInfo"] = pic_cos
+            _persist_pictorial_entries(account_id, pic_cos, costume_level=0)
         bundle.setdefault("CostumeInfo", []).append(cos_bundle)
         bundle.setdefault("ViewItemInfo", []).append({
             "Id": default_costume_id, "Type": REWARD_TYPE_COSTUME, "Count": 1,
@@ -486,6 +595,9 @@ def _grant_item(account_id: int, rtype: int, rid: int, count: int, bundle: dict)
             "TimeValue": _now_ms(),
         }
         repo.save_section(account_id, "prestige:skins", sec)
+        skin_pic_ids = _pictorial_entry_for_special_skin(ri)
+        if skin_pic_ids:
+            _persist_pictorial_unlock(account_id, "special_skin", skin_pic_ids)
         res = economy_repo.add_item(
             account_id, rt, ri, max(1, cnt),
             next_inven_fn=lambda: account_repo.next_inven_index(account_id),
@@ -544,6 +656,7 @@ def _grant_item(account_id: int, rtype: int, rid: int, count: int, bundle: dict)
         pic_item = _pictorial_entry_for_item(rt, ri)
         if pic_item:
             entry["PictorialbookInfo"] = pic_item
+            _persist_pictorial_entries(account_id, [pic_item])
         bundle.setdefault("ItemInfo", []).append(entry)
         bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": rt, "Count": 1})
         return entry
@@ -561,6 +674,11 @@ def _grant_item(account_id: int, rtype: int, rid: int, count: int, bundle: dict)
     pic_item = _pictorial_entry_for_item(rt, ri)
     if pic_item:
         entry["PictorialbookInfo"] = pic_item
+        _persist_pictorial_entries(account_id, [pic_item])
+    elif rt == 47:
+        idc_ids = _pictorial_entry_for_id_card(ri)
+        if idc_ids:
+            _persist_pictorial_unlock(account_id, "id_card", idc_ids)
     bundle.setdefault("ItemInfo", []).append(entry)
     bundle.setdefault("ViewItemInfo", []).append({"Id": ri, "Type": rt, "Count": cnt})
     return entry
@@ -676,6 +794,7 @@ def _grant_equip(account_id: int, equip_id: int, count: int, bundle: dict) -> No
         pic_eq = _pictorial_entry_for_equip(int(equip_id))
         if pic_eq:
             eq_bundle["PictorialbookInfo"] = pic_eq
+            _persist_pictorial_unlock(account_id, "equip", [int(pic_eq["GroupId"])])
         bundle.setdefault("EquipInfo", []).append(eq_bundle)
         bundle.setdefault("ViewItemInfo", []).append({
             "Id": int(equip_id), "Type": REWARD_TYPE_EQUIP, "Count": 1,

@@ -63,6 +63,8 @@ def cook(account_id: int, char_inven: int, recipe_id: int, cooking_count: int = 
             "Count": res_cnt,
             "TimeValue": _now_ms(),
         }
+        from domain import mission_tracker
+        mission_tracker.safe_record(account_id, 6, cnt, sub_type=7)
     return ([produced], add_exp)
 
 
@@ -98,6 +100,8 @@ def cooking_research(account_id: int, char_inven: int, recipe_id: int) -> dict |
             pic = _pictorial_entry_for_item(REWARD_TYPE_COOKING_RECIPE, rid)
             if pic:
                 out["PictorialbookInfo"] = pic
+        from domain import mission_tracker
+        mission_tracker.safe_record(account_id, 6, 1, sub_type=7)
         return out
 
 
@@ -138,6 +142,8 @@ def alchemy(account_id: int, char_inven: int, alchemy_id: int, count: int = 1) -
             "Count": res_cnt,
             "TimeValue": _now_ms(),
         }
+        from domain import mission_tracker
+        mission_tracker.safe_record(account_id, 6, cnt, sub_type=8)
     return ([produced], add_exp)
 
 
@@ -183,6 +189,8 @@ def talent_skill_use(account_id: int, char_inven: int, object_ids: list[int] | N
         })
         sec[str(tgroup)] = rec
         repo.save_section(account_id, "talent:skills", sec)
+        from domain import mission_tracker
+        mission_tracker.safe_record(account_id, 6, 1)
 
         items: list[dict] = []
         if object_ids and pack_id > 0:
@@ -228,6 +236,9 @@ def talent_skill_upgrade(account_id: int, char_inven: int, items: list[dict] | N
                     consume_currency(account_id, int(gt), int(gc), int(gi or 0))
         ch["TalentLevel"] = cur_lv + 1
         roster_repo.upsert_char(account_id, ch)
+        from domain import mission_tracker
+        mission_tracker.safe_record(account_id, 29, 1, sub_type=tid, param=cur_lv + 1)
+        mission_tracker.safe_record(account_id, 220, 1)
     return []
 
 

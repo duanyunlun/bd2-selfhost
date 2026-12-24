@@ -149,6 +149,13 @@ def _add_extra_user_currency(account_id: int, field: str, delta: int, *, rtype: 
     return new_val
 
 
+def _record_currency_use(account_id: int, ctype: int, need: int, cid: int) -> None:
+    from domain import mission_tracker
+    mission_tracker.safe_record(account_id, 11, need, sub_type=ctype)
+    if ctype == REWARD_TYPE_RESOURCE and cid > 0:
+        mission_tracker.safe_record(account_id, 12, need, sub_type=cid)
+
+
 def consume_currency(account_id: int, currency_type: int, amount: int, item_id: int = 0) -> None:
     """原子扣减指定货币/兑换道具，不足时抛出 ValueError（需在 UoW 内或外调用均可）。"""
     need = int(amount or 0)
@@ -165,6 +172,7 @@ def consume_currency(account_id: int, currency_type: int, amount: int, item_id: 
                 raise ValueError(f"Not enough {col}: need={need}, have={have}")
             prof[col] = have - need
             account_repo.upsert_profile(account_id, prof)
+            _record_currency_use(account_id, ctype, need, cid)
             return
         if ctype in EXTRA_USER_CURRENCY_FIELD:
             field = EXTRA_USER_CURRENCY_FIELD[ctype]
@@ -176,6 +184,7 @@ def consume_currency(account_id: int, currency_type: int, amount: int, item_id: 
             extra[field] = have - need
             prof["extra_user"] = extra
             account_repo.upsert_profile(account_id, prof)
+            _record_currency_use(account_id, ctype, need, cid)
             return
         if ctype in (REWARD_TYPE_FREE_JEWELRY, REWARD_TYPE_GOLD):
             col = PROFILE_CURRENCY_COL[ctype]
@@ -193,6 +202,8 @@ def consume_currency(account_id: int, currency_type: int, amount: int, item_id: 
             res = economy_repo.consume_item(account_id, ctype, 0, need)
             prof[col] = int(res["Count"])
             account_repo.upsert_profile(account_id, prof)
+            _record_currency_use(account_id, ctype, need, cid)
             return
         economy_repo.consume_item(account_id, ctype, cid, need)
+        _record_currency_use(account_id, ctype, need, cid)
 
