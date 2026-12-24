@@ -1,7 +1,16 @@
+> [!CAUTION]
+> **End of Maintenance Notice**
+>
+> **Once the remaining open issue feedback has been addressed, this project will officially end maintenance:**
+> - **No future version updates**: Future official client updates, new content, and new features will no longer be maintained or supported (support stops at PC `2.41.13`).
+> - **No new issues accepted**: After the existing open issues are resolved, no new bug reports, feature requests, or issues will be accepted or handled.
+> - The source code and existing Releases will remain available as-is. You are welcome to fork and maintain it yourself under the [PolyForm Noncommercial 1.0.0](./LICENSE) license.
+
 # BD2SelfHost
 
 [简体中文](./README.md) | **English**
 
+[![Status](https://img.shields.io/badge/status-End%20of%20Maintenance-red)](./README_EN.md)
 [![Release](https://img.shields.io/github/v/release/duanyunlun/bd2-selfhost)](https://github.com/duanyunlun/bd2-selfhost/releases)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-orange.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-blue)](https://github.com/duanyunlun/bd2-selfhost)

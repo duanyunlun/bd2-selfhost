@@ -1,7 +1,16 @@
+> [!CAUTION]
+> **项目停止维护公告 / End of Maintenance Notice**
+>
+> **在当前已有的几个 Issue 反馈修复完成后，本项目将正式停止维护：**
+> - **不再维护未来任何新版本**：不会再适配后续官方客户端更新或新增任何功能（当前版本将作为最终支持基线，停留在 PC `2.41.13`）。
+> - **不再接收新 Issue**：现有 Issue 处理完毕后，不再接收、回复或处理任何新的 Bug 反馈或功能请求。
+> - 现有源码与历史 Release 将继续保留供参考，如需适配后续版本，欢迎按 [PolyForm Noncommercial 1.0.0](./LICENSE) 协议自行 Fork 维护。
+
 # BD2SelfHost
 
 **简体中文** | [English](./README_EN.md)
 
+[![Status](https://img.shields.io/badge/%E7%BB%B4%E6%8A%A4%E7%8A%B6%E6%80%81-%E5%8D%B3%E5%B0%86%E5%81%9C%E6%AD%A2%E7%BB%B4%E6%8A%A4-red)](./README.md)
 [![Release](https://img.shields.io/github/v/release/duanyunlun/bd2-selfhost)](https://github.com/duanyunlun/bd2-selfhost/releases)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-orange.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-blue)](https://github.com/duanyunlun/bd2-selfhost)
