@@ -24,13 +24,17 @@ SENTINEL = 18446744073677151616
 _QUEST_ROWS_CACHE: dict[int, list[dict]] = {}
 _NODE_GROUP_CACHE: set[int] | None = None
 _TEMPLATE_CACHE: dict[tuple[str, str], dict] = {}
+_TODAY_QUEST_ROWS_CACHE: list[dict] | None = None
+_TODAY_QUEST_BY_ID_CACHE: dict[int, dict] | None = None
 
 
 def clear_cache() -> None:
     _QUEST_ROWS_CACHE.clear()
     _TEMPLATE_CACHE.clear()
-    global _NODE_GROUP_CACHE
+    global _NODE_GROUP_CACHE, _TODAY_QUEST_ROWS_CACHE, _TODAY_QUEST_BY_ID_CACHE
     _NODE_GROUP_CACHE = None
+    _TODAY_QUEST_ROWS_CACHE = None
+    _TODAY_QUEST_BY_ID_CACHE = None
 
 # 用 ObjectId 记录进度（而不是 Value）的任务条件类型（见 Define_QuestConditionType）
 OBJECT_ID_CONDITION_TYPES = {2, 5, 6, 9, 10, 16, 17, 18}
@@ -219,6 +223,9 @@ def quest_condition_type(pack_id: int, quest_id: int) -> int:
     for d in _quest_rows(pack_id):
         if int(d.get("Id") or 0) == quest_id:
             return int(d.get("ConditionType") or 0)
+    tq = today_quest_row(quest_id)
+    if tq is not None:
+        return int(tq.get("ConditionType") or 0)
     return -1
 
 
@@ -308,7 +315,123 @@ def first_quest(pack_id: int = 1) -> dict | None:
     return {"Id": int(start["Id"]), "PackId": pack_id, "Value": 0}
 
 
+def _today_quest_rows() -> list[dict]:
+    global _TODAY_QUEST_ROWS_CACHE, _TODAY_QUEST_BY_ID_CACHE
+    if _TODAY_QUEST_ROWS_CACHE is not None:
+        return _TODAY_QUEST_ROWS_CACHE
+    path = os.path.join(QUEST_TABLE_DIR, "TodayQuestTable.jsonl")
+    rows: list[dict] = []
+    by_id: dict[int, dict] = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                d = json.loads(line)
+                qid = int(d.get("Id") or 0)
+                if qid:
+                    rows.append(d)
+                    by_id[qid] = d
+    except Exception as e:
+        print(f"[starter] TodayQuestTable 读取失败: {e}")
+    _TODAY_QUEST_ROWS_CACHE = rows
+    _TODAY_QUEST_BY_ID_CACHE = by_id
+    return rows
+
+
+def _today_quest_by_id() -> dict[int, dict]:
+    if _TODAY_QUEST_BY_ID_CACHE is None:
+        _today_quest_rows()
+    return _TODAY_QUEST_BY_ID_CACHE or {}
+
+
+def today_quest_row(quest_id: int) -> dict | None:
+    qid = int(quest_id or 0)
+    if not qid:
+        return None
+    return _today_quest_by_id().get(qid)
+
+
+def is_today_quest(quest_id: int) -> bool:
+    return today_quest_row(quest_id) is not None
+
+
+def today_quest_starters_by_pack() -> dict[int, list[int]]:
+    grouped: dict[int, list[int]] = {}
+    for d in _today_quest_rows():
+        if int(d.get("PriorQuestId") or 0):
+            continue
+        pid = int(d.get("PackId") or 0)
+        qid = int(d.get("Id") or 0)
+        if pid > 0 and qid > 0:
+            grouped.setdefault(pid, []).append(qid)
+    for pid in grouped:
+        grouped[pid].sort()
+    return grouped
+
+
+def today_quest_chain_ids(quest_id: int) -> list[int]:
+    by_id = _today_quest_by_id()
+    cur = int(quest_id or 0)
+    if cur not in by_id:
+        return []
+    seen: set[int] = set()
+    while cur and cur in by_id and cur not in seen:
+        seen.add(cur)
+        prior = int(by_id[cur].get("PriorQuestId") or 0)
+        if prior and prior in by_id:
+            cur = prior
+        else:
+            break
+    chain: list[int] = []
+    seen_fwd: set[int] = set()
+    while cur and cur in by_id and cur not in seen_fwd:
+        seen_fwd.add(cur)
+        chain.append(cur)
+        cur = int(by_id[cur].get("NextQuestId") or 0)
+    return chain
+
+
+def today_quest_next(quest_id: int) -> dict | None:
+    row = today_quest_row(quest_id)
+    if not row:
+        return None
+    nxt = int(row.get("NextQuestId") or 0)
+    if not nxt:
+        return None
+    return {"Id": nxt, "PackId": int(row.get("PackId") or 0), "Value": 0}
+
+
+def today_quest_rewards(quest_id: int) -> list[dict]:
+    d = today_quest_row(quest_id)
+    if not d:
+        return []
+    out: list[dict] = []
+    types = list(d.get("RewardType") or [])
+    ids = list(d.get("RewardId") or [])
+    counts = list(d.get("RewardCount") or [])
+    for idx, t in enumerate(types):
+        rt = int(t or 0)
+        if rt <= 0:
+            continue
+        ri = int(ids[idx] or 0) if idx < len(ids) else 0
+        rc = int(counts[idx] or 0) if idx < len(counts) else 0
+        if rt in (6, 10, 11) and rc <= 0:
+            rc = 1
+        if rc > 0:
+            out.append({"Type": rt, "Id": ri, "Count": rc})
+    existing_colls = {(int(e["Type"]), int(e["Id"])) for e in out}
+    for cid in _quest_int_list(d.get("CollectionId")):
+        if (17, cid) not in existing_colls:
+            existing_colls.add((17, cid))
+            out.append({"Type": 17, "Id": cid, "Count": 1})
+    return out
+
+
 def next_quest(pack_id: int, quest_id: int) -> dict | None:
+    if is_today_quest(quest_id):
+        return today_quest_next(quest_id)
     nxt = quest_chain(pack_id).get(int(quest_id))
     if not nxt:
         return None
@@ -316,13 +439,15 @@ def next_quest(pack_id: int, quest_id: int) -> dict | None:
 
 
 def quest_type(pack_id: int, quest_id: int) -> int:
-    """返回 QuestTable<pack_id> 指定任务的 Type（0=主线，1+=支线/其他）。"""
+    """返回 QuestTable<pack_id> 指定任务的 Type（0=主线，1=支线，2=告示板今日任务）。"""
     qid = int(quest_id or 0)
     if not qid:
         return 0
     for d in _quest_rows(pack_id):
         if int(d.get("Id") or 0) == qid:
             return int(d.get("Type") or 0)
+    if today_quest_row(qid) is not None:
+        return 2
     return 0
 
 
@@ -392,6 +517,9 @@ def quest_give_item_ids(pack_id: int, quest_id: int) -> list[int]:
     for d in _quest_rows(pack_id):
         if int(d.get("Id") or 0) == qid:
             return _quest_int_list(d.get("GiveQuestItemId"))
+    tq = today_quest_row(qid)
+    if tq is not None:
+        return _quest_int_list(tq.get("GiveQuestItemId"))
     return []
 
 
@@ -430,6 +558,8 @@ def quest_rewards(pack_id: int, quest_id: int, quest_level: int = 0) -> list[dic
                     existing_colls.add((17, cid))
                     out.append({"Type": 17, "Id": cid, "Count": 1})
         return out
+    if lv <= 0 and is_today_quest(quest_id):
+        return today_quest_rewards(quest_id)
     return []
 
 def _node_group_costumes() -> set[int]:

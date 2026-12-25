@@ -20,6 +20,10 @@ UNLOCK_COUNT = 9999
 SEC_QUEST_LEVELS = "world:quest_levels"
 SEC_ACTIVE_LEVEL_QUEST = "world:active_level_quest"
 SEC_QUEST_RETRY = "world:quest_retry"
+SEC_TODAY_QUEST = "world:today_quest"
+SEC_FIELD_MONSTERS = "world:field_monsters"
+TODAY_QUEST_PACK_POST_COUNT = 3
+TODAY_QUEST_LIMIT_COUNT = 3
 
 
 def unlock_all_enabled() -> bool:
@@ -472,6 +476,42 @@ def update_quest(account_id: int, pack_id: int, quest_id: int, quest_values: lis
         return economy.empty_bundle()
     bundle: dict | None = None
     with UnitOfWork(account_id):
+        if starter.is_today_quest(qid):
+            tq_row = starter.today_quest_row(qid) or {}
+            tq_pid = int(tq_row.get("PackId") or 0) or pid
+            ctype = int(tq_row.get("ConditionType") or 0)
+            st = _ensure_today_quest_state(account_id)
+            qlist = [dict(q) for q in (st.get("QuestInfo") or [])]
+            found = False
+            for idx, cur in enumerate(qlist):
+                if int(cur.get("Id") or 0) == qid:
+                    if ctype in starter.OBJECT_ID_CONDITION_TYPES:
+                        ids = [int(x) for x in (cur.get("ObjectId") or [])]
+                        for v in vals:
+                            if v not in ids:
+                                ids.append(v)
+                        cur["ObjectId"] = ids
+                    elif vals:
+                        cur["Value"] = vals[0]
+                    cur["PackId"] = tq_pid
+                    qlist[idx] = cur
+                    found = True
+                    break
+            if not found:
+                new_q: dict = {"Id": qid, "PackId": tq_pid, "Value": 0}
+                if ctype in starter.OBJECT_ID_CONDITION_TYPES:
+                    new_q["ObjectId"] = list(dict.fromkeys(vals))
+                elif vals:
+                    new_q["Value"] = vals[0]
+                qlist.append(new_q)
+            st["QuestInfo"] = qlist
+            repo.save_section(account_id, SEC_TODAY_QUEST, st)
+            for v in vals:
+                entries = gamedata.field_quest_object_rewards(tq_pid, v)
+                if entries and economy_repo.grant_once(account_id, f"quest_obj:{tq_pid}", v):
+                    res = economy.grant_rewards(account_id, entries, source=f"quest_obj pack{tq_pid}/{v}")
+                    bundle = _merge_bundles(bundle, res)
+            return bundle or economy.empty_bundle()
         _ensure_pack(account_id, pid)
         ctype = starter.quest_condition_type(pid, qid)
         retry_q = get_active_retry_quest(account_id, pid)
@@ -553,6 +593,44 @@ def clear_quest(
     give_items: list[dict] = []
 
     with UnitOfWork(account_id):
+        if qid and starter.is_today_quest(qid):
+            tq_row = starter.today_quest_row(qid) or {}
+            tq_pid = int(tq_row.get("PackId") or 0) or pid
+            st = _ensure_today_quest_state(account_id)
+            week_key = str(st.get("week_key") or "")
+            qlist = [dict(q) for q in (st.get("QuestInfo") or []) if int(q.get("Id") or 0) != qid]
+            cleared_ids = [int(x) for x in (st.get("ClearQuestIds") or [])]
+            if qid not in cleared_ids:
+                cleared_ids.append(qid)
+            nxt_tq = starter.today_quest_next(qid)
+            if nxt_tq is not None:
+                nxt_tq["PackId"] = tq_pid
+                if not any(int(q.get("Id") or 0) == int(nxt_tq["Id"]) for q in qlist):
+                    qlist.append(dict(nxt_tq))
+                give_items = _grant_quest_give_items(account_id, tq_pid, int(nxt_tq["Id"]))
+            st["QuestInfo"] = qlist
+            st["ClearQuestIds"] = cleared_ids
+            repo.save_section(account_id, SEC_TODAY_QUEST, st)
+
+            if economy_repo.grant_once(account_id, f"today_quest:{week_key}", qid):
+                entries = starter.today_quest_rewards(qid)
+                if entries:
+                    bundle = economy.grant_rewards(account_id, entries, source=f"today_quest {week_key}/{qid}")
+                    _promote_char_rewards(account_id, bundle)
+
+            if nxt_tq is None:
+                rep_id = int(tq_row.get("ReputationCompleteId") or 0)
+                if rep_id > 0:
+                    rep_sec = dict(repo.get_section(account_id, "world:reputation") or {})
+                    if str(tq_pid) not in rep_sec:
+                        rep_sec[str(tq_pid)] = {"GroupId": tq_pid, "State": 1, "ElapsedSeconds": 0}
+                        repo.save_section(account_id, "world:reputation", rep_sec)
+                from . import mission_tracker
+                mission_tracker.safe_record(account_id, 1, 1)
+            print(f"[TodayQuestClear] pack={tq_pid} {qid} -> next={nxt_tq.get('Id') if nxt_tq else None} "
+                  f"rewards={ {k: len(v) for k, v in bundle.items()} }")
+            return nxt_tq, bundle, None, [], [], None, [], None, give_items
+
         ps = _ensure_pack(account_id, pid)
         retry_q = get_active_retry_quest(account_id, pid) if is_main else None
         active_lv = get_active_level_quest(account_id, pid) if is_main else None
@@ -857,6 +935,33 @@ def accept_quest(
     give_items: list[dict] = []
 
     with UnitOfWork(account_id):
+        if qid and starter.is_today_quest(qid):
+            tq_row = starter.today_quest_row(qid) or {}
+            tq_pid = int(tq_row.get("PackId") or 0) or pid
+            st = _ensure_today_quest_state(account_id)
+            qlist = [dict(q) for q in (st.get("QuestInfo") or [])]
+            cleared_ids = [int(x) for x in (st.get("ClearQuestIds") or [])]
+            chain_set = set(starter.today_quest_chain_ids(qid))
+            for existing in qlist:
+                if int(existing.get("Id") or 0) in chain_set:
+                    deck_rows = roster_repo.list_deck(account_id, "battle")
+                    return existing, [], deck_rows, None, []
+            done_chains = sum(
+                1 for cid in cleared_ids
+                if int((starter.today_quest_row(cid) or {}).get("NextQuestId") or 0) == 0
+            )
+            if done_chains + len(qlist) >= TODAY_QUEST_LIMIT_COUNT:
+                deck_rows = roster_repo.list_deck(account_id, "battle")
+                return {}, [], deck_rows, None, []
+            quest_db = {"Id": qid, "PackId": tq_pid, "Value": 0}
+            qlist.append(dict(quest_db))
+            st["QuestInfo"] = qlist
+            repo.save_section(account_id, SEC_TODAY_QUEST, st)
+            give_items = _grant_quest_give_items(account_id, tq_pid, qid)
+            deck_rows = roster_repo.list_deck(account_id, "battle")
+            print(f"[TodayQuestAccept] pack={tq_pid} qid={qid} active={len(qlist)} done={done_chains}")
+            return quest_db, [], deck_rows, None, give_items
+
         ps = _ensure_pack(account_id, pid, grant_first_give_items=(is_retry or qlevel >= 1 or not qid))
         if is_retry and is_main:
             target_qid = qid or int((starter.first_quest(pid) or {}).get("Id") or 1)
@@ -957,6 +1062,21 @@ def give_up_quest(account_id: int, pack_id: int, quest_id: int) -> tuple[int, li
     retry_info: dict | None = None
 
     with UnitOfWork(account_id):
+        if qid and starter.is_today_quest(qid):
+            st = _ensure_today_quest_state(account_id)
+            chain_ids = starter.today_quest_chain_ids(qid)
+            chain_set = set(chain_ids)
+            terminal_id = chain_ids[-1] if chain_ids else 0
+            qlist = [dict(q) for q in (st.get("QuestInfo") or []) if int(q.get("Id") or 0) not in chain_set]
+            cleared_ids = [int(x) for x in (st.get("ClearQuestIds") or [])]
+            if terminal_id and terminal_id not in cleared_ids:
+                cleared_ids = [cid for cid in cleared_ids if cid not in chain_set]
+            st["QuestInfo"] = qlist
+            st["ClearQuestIds"] = cleared_ids
+            repo.save_section(account_id, SEC_TODAY_QUEST, st)
+            deck_rows = roster_repo.list_deck(account_id, "battle")
+            return qid, deck_rows, [], None
+
         retry_q = get_active_retry_quest(account_id, pid) if is_main else None
         active_lv = get_active_level_quest(account_id, pid) if is_main else None
 
@@ -1026,11 +1146,151 @@ def save_retry_battle_skip(account_id: int, pack_id: int, is_skip: bool) -> bool
     return bool(is_skip)
 
 
-def _hg_monsters(row: dict) -> list[dict]:
-    monsters = [{"MonsterId": int(m), "ActiveFlag": False} for m in (row.get("MonsterId") or []) if int(m)]
+def _field_monster_row(pack_id: int, monster_id: int) -> dict | None:
+    mid = int(monster_id or 0)
+    if mid <= 0:
+        return None
+    for r in packdata.table_rows(int(pack_id or 0), "FieldMonsterTable"):
+        if int(r.get("Id") or 0) == mid:
+            return r
+    return None
+
+
+def _field_monster_deck_id_from_row(pack_id: int, row: dict) -> int:
+    bd = row.get("BattleDeckId")
+    if isinstance(bd, list):
+        bd = bd[0] if bd else 0
+    bd_int = int(bd or 0)
+    if bd_int <= 0 and int(row.get("PhaseBattleGroupId") or 0) > 0:
+        bd_int = gamedata.field_monster_deck_id(int(pack_id or 0), int(row.get("Id") or 0))
+    return bd_int
+
+
+def _regen_row(pack_id: int, regen_id: int) -> dict | None:
+    rid = int(regen_id or 0)
+    if rid <= 0:
+        return None
+    for r in packdata.table_rows(int(pack_id or 0), "FieldMonsterRegenTable"):
+        if int(r.get("Id") or 0) == rid:
+            return r
+    return None
+
+
+def _hg_monster_id_set(pack_id: int) -> set[int]:
+    ids: set[int] = set()
+    for r in packdata.table_rows(int(pack_id or 0), "HuntingGroundTable"):
+        for m in (r.get("MonsterId") or []):
+            if int(m or 0) > 0:
+                ids.add(int(m))
+        boss = int(r.get("BossId") or 0)
+        if boss > 0:
+            ids.add(boss)
+    return ids
+
+
+def _compute_regen_respawn_ms(pack_id: int, regen_id: int, now_ms: int) -> int:
+    from . import clock
+    r = _regen_row(pack_id, regen_id)
+    if not r:
+        return clock.next_daily_ms(now_ms)
+    reset_type = int(r.get("ResetType") or 0)
+    if reset_type == 1:
+        return clock.next_daily_ms(now_ms)
+    if reset_type == 2:
+        return clock.next_weekly_ms(now_ms)
+    regen_sec = int(r.get("RegenSec") or 0)
+    if regen_sec > 0:
+        return now_ms + regen_sec * 1000
+    return clock.next_daily_ms(now_ms)
+
+
+def list_pack_field_monsters(
+    account_id: int,
+    pack_id: int,
+    *,
+    group_ids: list[int] | None = None,
+    for_pack_in_game: bool = False,
+    cleared_ids: set[int] | None = None,
+) -> list[dict]:
+    from . import clock
+    pid = int(pack_id or 0) or current_pack(account_id)
+    now_ms = clock.now_ms()
+    saved_pack = (repo.get_section(account_id, SEC_FIELD_MONSTERS) or {}).get(str(pid)) or {}
+    regen_map = {
+        int(r.get("Id") or 0): r
+        for r in packdata.table_rows(pid, "FieldMonsterRegenTable")
+        if int(r.get("Id") or 0) > 0
+    }
+    hg_ids = _hg_monster_id_set(pid)
+    gfilter = {int(g) for g in (group_ids or []) if int(g or 0) > 0} if group_ids else set()
+
+    ps: dict = {}
+    clear_cnt = 0
+    pack_done = False
+    unlock_all = False
+    cleared_set: set[int] = set()
+    if for_pack_in_game and not gfilter:
+        ps = world_repo.get_pack(account_id, pid) or {}
+        clear_cnt = int(ps.get("clear_quest_count") or 0)
+        pack_done = bool(ps.get("is_complete"))
+        unlock_all = unlock_all_enabled()
+        cleared_set = cleared_ids if cleared_ids is not None else set(world_repo.list_cleared_quest_ids(account_id, pid))
+
+    out: list[dict] = []
+    for r in packdata.table_rows(pid, "FieldMonsterTable"):
+        mid = int(r.get("Id") or 0)
+        if mid <= 0:
+            continue
+        regen_id = int(r.get("RegenId") or 0)
+        if gfilter:
+            if regen_id not in gfilter:
+                continue
+        elif for_pack_in_game:
+            if mid in hg_ids or regen_id <= 0:
+                continue
+            req_qid = int((regen_map.get(regen_id) or {}).get("QuestId") or 0)
+            if not (req_qid == 0 or req_qid in cleared_set or pack_done or unlock_all or (clear_cnt >= req_qid > 0)):
+                continue
+        bd_int = _field_monster_deck_id_from_row(pid, r)
+        sm = saved_pack.get(str(mid)) or {}
+        respawn_ms = int(sm.get("RespawnTime") or 0)
+        if respawn_ms <= now_ms:
+            respawn_ms = 0
+        life_sec = int((regen_map.get(regen_id) or {}).get("LifeSeconds") or 0)
+        life_end_ms = 0
+        if life_sec > 0 and respawn_ms == 0:
+            saved_life = int(sm.get("LifeEndTime") or 0)
+            life_end_ms = saved_life if saved_life > now_ms else (now_ms + life_sec * 1000)
+        out.append({
+            "MonsterId": mid,
+            "BattleDeck": bd_int,
+            "RespawnTime": respawn_ms,
+            "LifeEndTime": life_end_ms,
+            "GroupId": regen_id,
+            "ActiveFlag": True,
+        })
+    return out
+
+
+def _hg_monsters(pack_id: int, row: dict, defeated_ids: set[int] | None = None) -> list[dict]:
+    pid = int(pack_id or 0)
+    defeated = defeated_ids or set()
+    reg_ids = [int(m) for m in (row.get("MonsterId") or []) if int(m)]
+    monsters = [
+        {
+            "MonsterId": m,
+            "BattleDeck": gamedata.field_monster_deck_id(pid, m),
+            "ActiveFlag": (m not in defeated),
+        }
+        for m in reg_ids
+    ]
     boss = int(row.get("BossId") or 0)
-    if boss:
-        monsters.append({"MonsterId": boss, "ActiveFlag": False})
+    if boss > 0 and reg_ids and all(m in defeated for m in reg_ids):
+        monsters.append({
+            "MonsterId": boss,
+            "BattleDeck": gamedata.field_monster_deck_id(pid, boss),
+            "ActiveFlag": True,
+        })
     return monsters
 
 
@@ -1046,11 +1306,13 @@ def get_hunting_ground_state(account_id: int, pack_id: int) -> dict | None:
     cur_row = next((r for r in rows if int(r.get("Id") or 0) == saved_cur), rows[0])
     cur_id = int(cur_row.get("Id") or 0)
     highest_id = max(int(saved.get("HighestId") or 0), int(rows[-1].get("Id") or 0))
+    reg_set = {int(m) for m in (cur_row.get("MonsterId") or []) if int(m)}
+    defeated = {int(x) for x in (saved.get("DefeatedIds") or []) if int(x) in reg_set} if saved_cur == cur_id else set()
     return {
         "CurrentId": cur_id,
         "HighestId": highest_id,
         "PackId": pid,
-        "MonsterInfo": _hg_monsters(cur_row),
+        "MonsterInfo": _hg_monsters(pid, cur_row, defeated),
         "IsAuto": bool(saved.get("IsAuto", False)),
     }
 
@@ -1063,19 +1325,202 @@ def enter_hunting_ground(account_id: int, pack_id: int, hg_id: int, is_auto: boo
         return []
     target_row = next((r for r in rows if int(r.get("Id") or 0) == int(hg_id or 0)), rows[0])
     cur_id = int(target_row.get("Id") or 0)
+    reg_ids = [int(m) for m in (target_row.get("MonsterId") or []) if int(m)]
+    reg_set = set(reg_ids)
     with UnitOfWork(account_id):
         sec = dict(repo.get_section(account_id, "world:hunting_ground") or {})
         prev = sec.get(str(pid)) or {}
+        prev_cur_id = int(prev.get("CurrentId") or 0)
+        prev_defeated = {int(x) for x in (prev.get("DefeatedIds") or []) if int(x) in reg_set}
+        if cur_id != prev_cur_id or (reg_ids and len(prev_defeated) >= len(reg_ids)):
+            defeated: set[int] = set()
+        else:
+            defeated = prev_defeated
         sec[str(pid)] = {
             "CurrentId": cur_id,
             "HighestId": max(cur_id, int(prev.get("HighestId") or 0), int(rows[-1].get("Id") or 0)),
             "IsAuto": bool(is_auto),
+            "DefeatedIds": sorted(defeated),
         }
         repo.save_section(account_id, "world:hunting_ground", sec)
         if is_auto:
             from . import mission_tracker
             mission_tracker.safe_record(account_id, 224, 1)
-    return _hg_monsters(target_row)
+    return _hg_monsters(pid, target_row, defeated)
+
+
+def on_monster_defeated(account_id: int, pack_id: int, monster_id: int, battle_mode: int = 0) -> list[dict]:
+    from . import clock
+    pid = int(pack_id or 0) or current_pack(account_id)
+    mid = int(monster_id or 0)
+    if mid <= 0:
+        return []
+
+    # Branch 1: HuntingGround monster (5 mobs -> Boss -> respawn fresh wave)
+    hg_rows = sorted(packdata.table_rows(pid, "HuntingGroundTable"), key=lambda d: int(d.get("Id") or 0))
+    if hg_rows:
+        sec_hg = dict(repo.get_section(account_id, "world:hunting_ground") or {})
+        entry_hg = dict(sec_hg.get(str(pid)) or {})
+        cur_hg_id = int(entry_hg.get("CurrentId") or 0)
+        ordered_rows = sorted(hg_rows, key=lambda r: (0 if int(r.get("Id") or 0) == cur_hg_id else 1, int(r.get("Id") or 0)))
+        matched_row = None
+        for r in ordered_rows:
+            reg_ids_tmp = [int(m) for m in (r.get("MonsterId") or []) if int(m)]
+            boss_tmp = int(r.get("BossId") or 0)
+            if mid in reg_ids_tmp or (boss_tmp > 0 and mid == boss_tmp):
+                matched_row = r
+                break
+        if matched_row is not None:
+            reg_ids = [int(m) for m in (matched_row.get("MonsterId") or []) if int(m)]
+            boss_id = int(matched_row.get("BossId") or 0)
+            hg_id = int(matched_row.get("Id") or 1)
+            highest = max(hg_id, int(entry_hg.get("HighestId") or 0), int(hg_rows[-1].get("Id") or 0))
+            defeated = {int(x) for x in (entry_hg.get("DefeatedIds") or []) if int(x) in reg_ids} if cur_hg_id == hg_id else set()
+            if boss_id > 0 and mid == boss_id:
+                entry_hg["CurrentId"] = hg_id
+                entry_hg["HighestId"] = highest
+                entry_hg["DefeatedIds"] = []
+                sec_hg[str(pid)] = entry_hg
+                repo.save_section(account_id, "world:hunting_ground", sec_hg)
+                return [
+                    {
+                        "MonsterId": boss_id,
+                        "BattleDeck": gamedata.field_monster_deck_id(pid, boss_id),
+                        "ActiveFlag": False,
+                    }
+                ] + _hg_monsters(pid, matched_row, set())
+            defeated.add(mid)
+            entry_hg["CurrentId"] = hg_id
+            entry_hg["HighestId"] = highest
+            entry_hg["DefeatedIds"] = sorted(defeated)
+            sec_hg[str(pid)] = entry_hg
+            repo.save_section(account_id, "world:hunting_ground", sec_hg)
+            out = [
+                {
+                    "MonsterId": mid,
+                    "BattleDeck": gamedata.field_monster_deck_id(pid, mid),
+                    "ActiveFlag": False,
+                }
+            ]
+            if boss_id > 0 and reg_ids and all(m in defeated for m in reg_ids):
+                out.append({
+                    "MonsterId": boss_id,
+                    "BattleDeck": gamedata.field_monster_deck_id(pid, boss_id),
+                    "ActiveFlag": True,
+                })
+            return out
+
+    # Branch 2: SkyWay monster
+    if int(battle_mode or 0) in (9, 10, 11, 12, 13, 14, 15):
+        from . import singleplayer_qol
+        sw_out = singleplayer_qol.on_skyway_monster_defeated(account_id, pid, mid)
+        if sw_out:
+            return sw_out
+
+    # Branch 3: Field Regen Monster (RegenId > 0)
+    row = _field_monster_row(pid, mid)
+    if row is not None and int(row.get("RegenId") or 0) > 0:
+        regen_id = int(row["RegenId"])
+        bd_int = _field_monster_deck_id_from_row(pid, row)
+        now_ms = clock.now_ms()
+        respawn_ms = _compute_regen_respawn_ms(pid, regen_id, now_ms)
+        sec_fm = dict(repo.get_section(account_id, SEC_FIELD_MONSTERS) or {})
+        pack_fm = dict(sec_fm.get(str(pid)) or {})
+        pack_fm[str(mid)] = {"RespawnTime": respawn_ms, "LifeEndTime": 0}
+        sec_fm[str(pid)] = pack_fm
+        repo.save_section(account_id, SEC_FIELD_MONSTERS, sec_fm)
+        return [{
+            "MonsterId": mid,
+            "BattleDeck": bd_int,
+            "RespawnTime": respawn_ms,
+            "LifeEndTime": 0,
+            "GroupId": regen_id,
+            "ActiveFlag": True,
+        }]
+    return []
+
+
+def clear_field_monster_cooldown(account_id: int, pack_id: int, monster_id: int) -> dict:
+    from . import clock
+    pid = int(pack_id or 0) or current_pack(account_id)
+    mid = int(monster_id or 0)
+    row = _field_monster_row(pid, mid)
+    regen_id = int((row or {}).get("RegenId") or 0)
+    bd_int = _field_monster_deck_id_from_row(pid, row) if row else 0
+    regen = _regen_row(pid, regen_id) if regen_id > 0 else None
+    life_sec = int((regen or {}).get("LifeSeconds") or 0)
+    now_ms = clock.now_ms()
+    life_end_ms = (now_ms + life_sec * 1000) if life_sec > 0 else 0
+    with UnitOfWork(account_id):
+        sec_fm = dict(repo.get_section(account_id, SEC_FIELD_MONSTERS) or {})
+        pack_fm = dict(sec_fm.get(str(pid)) or {})
+        pack_fm[str(mid)] = {"RespawnTime": 0, "LifeEndTime": life_end_ms}
+        sec_fm[str(pid)] = pack_fm
+        repo.save_section(account_id, SEC_FIELD_MONSTERS, sec_fm)
+    return {
+        "MonsterId": mid,
+        "BattleDeck": bd_int,
+        "RespawnTime": 0,
+        "LifeEndTime": life_end_ms,
+        "GroupId": regen_id,
+        "ActiveFlag": True,
+    }
+
+
+def field_monster_event(account_id: int, pack_id: int, monster_id: int, is_dash: bool) -> dict:
+    from . import clock
+    pid = int(pack_id or 0) or current_pack(account_id)
+    mid = int(monster_id or 0)
+    if mid <= 0:
+        return {"ItemInfo": [], "EquipInfo": []}
+
+    row = _field_monster_row(pid, mid)
+    now_ms = clock.now_ms()
+    entries: list[dict] = []
+    if row is not None:
+        rt = int(row.get("RewardType") or 0)
+        ri = int(row.get("RewardId") or 0)
+        rc = int(row.get("RewardCount") or 0)
+        if rt > 0 and rc > 0:
+            entries = [{"Type": rt, "Id": ri, "Count": rc}]
+        elif is_dash:
+            deck_id = _field_monster_deck_id_from_row(pid, row)
+            if deck_id > 0:
+                entries, _ = gamedata.battle_deck_rewards(pid, deck_id)
+    elif is_dash:
+        deck_id = gamedata.field_monster_deck_id(pid, mid)
+        if deck_id > 0:
+            entries, _ = gamedata.battle_deck_rewards(pid, deck_id)
+
+    bundle = economy.empty_bundle()
+    m_info: dict | None = None
+    with UnitOfWork(account_id):
+        saved_pack = (repo.get_section(account_id, SEC_FIELD_MONSTERS) or {}).get(str(pid)) or {}
+        saved_respawn = int((saved_pack.get(str(mid)) or {}).get("RespawnTime") or 0)
+        if entries and saved_respawn <= now_ms:
+            bundle = economy.grant_rewards(account_id, entries, source=f"field_monster_event pack{pid}/m{mid}")
+            from . import mission_tracker
+            mission_tracker.safe_record(account_id, 5, 1)
+        updated = on_monster_defeated(account_id, pid, mid)
+        if updated:
+            m_info = updated[0]
+        elif row is not None:
+            m_info = {
+                "MonsterId": mid,
+                "BattleDeck": _field_monster_deck_id_from_row(pid, row),
+                "RespawnTime": saved_respawn if saved_respawn > now_ms else 0,
+                "LifeEndTime": 0,
+                "GroupId": int(row.get("RegenId") or 0),
+                "ActiveFlag": False,
+            }
+
+    out: dict = {
+        "ItemInfo": list(bundle.get("ItemInfo") or []),
+        "EquipInfo": list(bundle.get("EquipInfo") or []),
+    }
+    if m_info is not None:
+        out["MonsterInfo"] = m_info
+    return out
 
 
 def overwhelm(account_id: int, monsters: list[dict], quest_updates: list[dict]) -> dict:
@@ -1092,7 +1537,14 @@ def overwhelm(account_id: int, monsters: list[dict], quest_updates: list[dict]) 
                 entries, _ = gamedata.battle_deck_rewards(pid, deck_id)
                 all_entries.extend(entries)
             if mid:
-                out_monsters.append({"MonsterId": mid, "BattleDeck": deck_id, "ActiveFlag": True})
+                upd = on_monster_defeated(account_id, pid, mid, battle_mode=int(m.get("BattleMode") or 0))
+                if upd:
+                    out_monsters.extend(upd)
+                else:
+                    out_monsters.append({"MonsterId": mid, "BattleDeck": deck_id, "ActiveFlag": False})
+        if monsters:
+            from . import mission_tracker
+            mission_tracker.safe_record(account_id, 2, len(monsters))
         for qu in (quest_updates or []):
             qid = int(qu.get("QuestId") or qu.get("Id") or 0)
             q_pid = int(qu.get("PackId") or 0) or pid
@@ -1196,21 +1648,15 @@ def field_object_info(account_id: int, pack_id: int) -> dict:
 
 def pack_detail_info(account_id: int, pack_id: int) -> dict:
     pid = int(pack_id or 0) or current_pack(account_id)
-    rows = packdata.table_rows(pid, "FieldMonsterTable")
-    monsters = []
-    for r in rows:
-        mid = int(r.get("Id") or 0)
-        bd = r.get("BattleDeckId")
-        if isinstance(bd, list):
-            bd = bd[0] if bd else 0
-        bd_int = int(bd or 0)
-        if bd_int <= 0 and int(r.get("PhaseBattleGroupId") or 0) > 0:
-            bd_int = gamedata.field_monster_deck_id(pid, mid)
-        monsters.append({
-            "MonsterId": mid,
-            "BattleDeck": bd_int,
-            "ActiveFlag": False,
-        })
+    monsters = list_pack_field_monsters(account_id, pid, for_pack_in_game=True)
+    hg = get_hunting_ground_state(account_id, pid)
+    if hg and hg.get("MonsterInfo"):
+        seen = {int(m.get("MonsterId") or 0) for m in monsters}
+        for hm in hg["MonsterInfo"]:
+            hmid = int(hm.get("MonsterId") or 0)
+            if hmid and hmid not in seen:
+                monsters.append(hm)
+                seen.add(hmid)
     obtained = [
         {"GroupId": 0, "Id": int(oid)}
         for oid in world_repo.list_field_objects(account_id, pid, "reward")
@@ -1223,17 +1669,89 @@ def pack_detail_info(account_id: int, pack_id: int) -> dict:
     }
 
 
+def _generate_weekly_today_quest_ids(account_id: int, week_key: str) -> list[int]:
+    import random
+    rng = random.Random(f"tq:{int(account_id)}:{week_key}")
+    starters_by_pack = starter.today_quest_starters_by_pack()
+    out: list[int] = []
+    for pid in sorted(starters_by_pack):
+        ids = list(starters_by_pack[pid])
+        k = min(TODAY_QUEST_PACK_POST_COUNT, len(ids))
+        by_diff: dict[int, list[int]] = {}
+        for qid in ids:
+            row = starter.today_quest_row(qid) or {}
+            diff = int(row.get("DisplayDifficulty") or 0)
+            by_diff.setdefault(diff, []).append(qid)
+        picked: list[int] = []
+        if len(by_diff) >= k:
+            for diff in sorted(by_diff)[:k]:
+                picked.append(rng.choice(by_diff[diff]))
+        else:
+            picked = rng.sample(ids, k)
+        picked.sort()
+        out.extend(picked)
+    return out
+
+
+def _ensure_today_quest_state(account_id: int, now_ms: int | None = None) -> dict:
+    from . import clock
+    week_key = clock.weekly_key(now_ms)
+    saved = repo.get_section(account_id, SEC_TODAY_QUEST)
+    if (
+        isinstance(saved, dict)
+        and saved.get("week_key") == week_key
+        and isinstance(saved.get("TodayQuestId"), list)
+        and saved.get("TodayQuestId")
+    ):
+        return {
+            "week_key": week_key,
+            "TodayQuestId": [int(x) for x in saved["TodayQuestId"] if int(x or 0) > 0],
+            "QuestInfo": [dict(q) for q in (saved.get("QuestInfo") or []) if isinstance(q, dict)],
+            "ClearQuestIds": [int(x) for x in (saved.get("ClearQuestIds") or []) if int(x or 0) > 0],
+        }
+    st = {
+        "week_key": week_key,
+        "TodayQuestId": _generate_weekly_today_quest_ids(account_id, week_key),
+        "QuestInfo": [],
+        "ClearQuestIds": [],
+    }
+    with UnitOfWork(account_id):
+        repo.save_section(account_id, SEC_TODAY_QUEST, st)
+    return st
+
+
+def reset_weekly_today_quests(account_id: int) -> None:
+    _ensure_today_quest_state(account_id)
+
+
+def active_today_quests_for_pack(account_id: int, pack_id: int) -> tuple[list[dict], list[int]]:
+    pid = int(pack_id or 0)
+    st = _ensure_today_quest_state(account_id)
+    active: list[dict] = []
+    for q in (st.get("QuestInfo") or []):
+        qid = int(q.get("Id") or 0)
+        tq_row = starter.today_quest_row(qid) or {}
+        if int(tq_row.get("PackId") or q.get("PackId") or 0) == pid:
+            item = dict(q)
+            item["PackId"] = pid
+            active.append(item)
+    cleared: list[int] = []
+    for cid in (st.get("ClearQuestIds") or []):
+        tq_row = starter.today_quest_row(int(cid)) or {}
+        if int(tq_row.get("PackId") or 0) == pid:
+            cleared.append(int(cid))
+    return active, cleared
+
+
 def today_quest_info(account_id: int) -> dict:
-    import time
-    from store import repo
-    from .clock import next_daily_ms as next_daily
-    saved = repo.get_section(account_id, "world:today_quest") or {}
-    now_ms = int(time.time() * 1000)
+    from . import clock
+    now_ms = clock.now_ms()
+    st = _ensure_today_quest_state(account_id, now_ms)
     return {
-        "QuestInfo": list(saved.get("QuestInfo") or []),
-        "ClearQuestIds": [int(x) for x in (saved.get("ClearQuestIds") or [])],
-        "TodayEndTime": max(0, (next_daily(now_ms) - now_ms) // 1000),
-        "TodayQuestId": [int(x) for x in (saved.get("TodayQuestId") or [])],
+        "QuestInfo": list(st.get("QuestInfo") or []),
+        "ClearQuestIds": [int(x) for x in (st.get("ClearQuestIds") or [])],
+        "TodayEndTime": max(0, (clock.next_weekly_ms(now_ms) - now_ms) // 1000),
+        "TodayQuestId": [int(x) for x in (st.get("TodayQuestId") or [])],
     }
 
 

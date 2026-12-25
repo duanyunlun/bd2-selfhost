@@ -19,23 +19,13 @@ PACK_SCOPED = ("WaypointInfo", "HuntingGroundInfoList",
 
 @route("MonsterInfo")
 def monster_info(req: Request) -> Response:
+    r = parse_req_optional("MonsterInfo", req)
     pack = packdata.current_pack()
-    rows = packdata.table_rows(pack, "FieldMonsterTable")
-    out = []
-    for r in rows:
-        mid = int(r.get("Id") or 0)
-        battle_deck = r.get("BattleDeckId")
-        if isinstance(battle_deck, list):
-            battle_deck = battle_deck[0] if battle_deck else 0
-        bd_int = int(battle_deck or 0)
-        if bd_int <= 0 and int(r.get("PhaseBattleGroupId") or 0) > 0:
-            bd_int = gamedata.field_monster_deck_id(pack, mid)
-        out.append({
-            "MonsterId": mid,
-            "BattleDeck": bd_int,
-            "ActiveFlag": False,
-        })
-    print(f"[MonsterInfo] pack={pack} -> {len(out)} 只 {[m['MonsterId'] for m in out][:10]}")
+    group_ids = [int(x) for x in (r.get("GroupId") or []) if int(x)]
+    out = world_dom.list_pack_field_monsters(
+        account_id_of(req), pack, group_ids=(group_ids or None),
+    )
+    print(f"[MonsterInfo] pack={pack} groups={group_ids} -> {len(out)} 只 {[m['MonsterId'] for m in out][:10]}")
     return reply(req, "MonsterInfo", {"MonsterInfo": out})
 
 
@@ -230,8 +220,8 @@ def field_monster_event(req: Request) -> Response:
     r = parse_req_strict("FieldMonsterEvent", req)
     monster_id = int(r.get("MonsterId") or 0)
     is_dash = bool(r.get("IsDash"))
-    items = world_dom.field_monster_reward(account_id_of(req), packdata.current_pack(), monster_id) if (is_dash and monster_id) else []
-    return reply(req, "FieldMonsterEvent", {"ItemInfo": items, "EquipInfo": []})
+    res = world_dom.field_monster_event(account_id_of(req), packdata.current_pack(), monster_id, is_dash)
+    return reply(req, "FieldMonsterEvent", res)
 
 
 @route("NpcQuizClear")

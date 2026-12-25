@@ -619,16 +619,12 @@ def field_monster_damage(account_id: int) -> dict:
     return {"CharInfo": roster_repo.list_chars(account_id)}
 
 
-def field_monster_regen(monster_id: int) -> dict:
+def field_monster_regen(account_id: int, monster_id: int) -> dict:
+    from . import world_quest
     return {
-        "MonsterInfo": {
-            "MonsterId": int(monster_id or 1),
-            "BattleDeck": 0,
-            "RespawnTime": 0,
-            "LifeEndTime": 0,
-            "GroupId": 0,
-            "ActiveFlag": True,
-        }
+        "MonsterInfo": world_quest.clear_field_monster_cooldown(
+            account_id, world_quest.current_pack(account_id), int(monster_id or 1),
+        )
     }
 
 
@@ -1426,6 +1422,7 @@ def skyway_enter(account_id: int, pack_id: int, group_id: int, field_id: int, is
         cur["GroupId"] = gid
         cur["CurrentId"] = fid
         cur["MaxClearLevel"] = max(int(cur.get("MaxClearLevel") or 0), fid)
+        cur["DefeatedIds"] = []
         p_mp[str(gid)] = cur
         st[str(pid)] = p_mp
         repo.save_section(account_id, SEC_SKYWAY, st)
@@ -1437,13 +1434,76 @@ def skyway_enter(account_id: int, pack_id: int, group_id: int, field_id: int, is
         if int(mid or 0) > 0:
             monsters.append({
                 "MonsterId": int(mid),
-                "BattleDeck": 0,
+                "BattleDeck": gamedata.field_monster_deck_id(pid, int(mid)),
                 "RespawnTime": 0,
                 "LifeEndTime": 0,
                 "GroupId": gid,
                 "ActiveFlag": True,
             })
     return {"MonsterInfo": monsters}
+
+
+def on_skyway_monster_defeated(account_id: int, pack_id: int, monster_id: int) -> list[dict]:
+    pid = int(pack_id or 1)
+    mid = int(monster_id or 0)
+    if mid <= 0:
+        return []
+    st = _load_dict(account_id, SEC_SKYWAY)
+    p_mp = dict(st.get(str(pid)) or {})
+    for gid_str, cur_raw in list(p_mp.items()):
+        if not isinstance(cur_raw, dict):
+            continue
+        gid = int(cur_raw.get("GroupId") or (int(gid_str) if gid_str.isdigit() else 0))
+        fid = int(cur_raw.get("CurrentId") or 0)
+        rows = gamedata.skyway_field_rows(gid)
+        hit = next((r for r in rows if int(r.get("Id") or 0) == fid), None)
+        if not hit:
+            continue
+        reg_ids = [int(m) for m in (hit.get("MonsterId") or []) if int(m or 0) > 0]
+        boss_id = int(hit.get("BossId") or 0)
+        if mid not in reg_ids and mid != boss_id:
+            continue
+        cur = dict(cur_raw)
+        defeated = {int(x) for x in (cur.get("DefeatedIds") or []) if int(x) in reg_ids}
+        if boss_id > 0 and mid == boss_id:
+            cur["DefeatedIds"] = []
+            p_mp[gid_str] = cur
+            st[str(pid)] = p_mp
+            repo.save_section(account_id, SEC_SKYWAY, st)
+            out = [{
+                "MonsterId": boss_id,
+                "BattleDeck": gamedata.field_monster_deck_id(pid, boss_id),
+                "GroupId": gid,
+                "ActiveFlag": False,
+            }]
+            for rm in reg_ids:
+                out.append({
+                    "MonsterId": rm,
+                    "BattleDeck": gamedata.field_monster_deck_id(pid, rm),
+                    "GroupId": gid,
+                    "ActiveFlag": True,
+                })
+            return out
+        defeated.add(mid)
+        cur["DefeatedIds"] = sorted(defeated)
+        p_mp[gid_str] = cur
+        st[str(pid)] = p_mp
+        repo.save_section(account_id, SEC_SKYWAY, st)
+        out = [{
+            "MonsterId": mid,
+            "BattleDeck": gamedata.field_monster_deck_id(pid, mid),
+            "GroupId": gid,
+            "ActiveFlag": False,
+        }]
+        if boss_id > 0 and reg_ids and all(rm in defeated for rm in reg_ids):
+            out.append({
+                "MonsterId": boss_id,
+                "BattleDeck": gamedata.field_monster_deck_id(pid, boss_id),
+                "GroupId": gid,
+                "ActiveFlag": True,
+            })
+        return out
+    return []
 
 
 def spine_record_info(account_id: int) -> dict:

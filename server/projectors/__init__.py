@@ -375,6 +375,21 @@ def project_pack_in_game_info(
     elif cleared:
         obj["QuestInfo"] = []
     obj["ClearQuestIds"] = cleared
+    tq_active, tq_cleared = world_dom.active_today_quests_for_pack(account_id, entry_pack)
+    if tq_active:
+        q_out = list(obj.get("QuestInfo") or [])
+        seen_qids = {int(q.get("Id") or 0) for q in q_out}
+        for tq in tq_active:
+            if int(tq.get("Id") or 0) not in seen_qids:
+                q_out.append(tq)
+                seen_qids.add(int(tq.get("Id") or 0))
+        obj["QuestInfo"] = q_out
+    if tq_cleared:
+        seen_cids = {int(x) for x in (obj.get("ClearQuestIds") or [])}
+        obj["ClearQuestIds"] = list(obj.get("ClearQuestIds") or []) + [x for x in tq_cleared if x not in seen_cids]
+    obj["MonsterInfo"] = world_dom.list_pack_field_monsters(
+        account_id, entry_pack, for_pack_in_game=True, cleared_ids=set(cleared),
+    )
     if rewards_got:
         obj["FieldRewardObtainIds"] = rewards_got
     if researches:

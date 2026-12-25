@@ -257,7 +257,7 @@ def field_monster_damage(req: Request) -> Response:
 @route("FieldMonsterRegen")
 def field_monster_regen(req: Request) -> Response:
     r = _req("FieldMonsterRegen", req)
-    res = qol_dom.field_monster_regen(int(r.get("MonsterId") or 1))
+    res = qol_dom.field_monster_regen(account_id_of(req), int(r.get("MonsterId") or 1))
     res.setdefault("MonsterInfo", {})
     return reply(req, "FieldMonsterRegen", res)
 

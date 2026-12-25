@@ -234,6 +234,8 @@ def battle_end(account_id: int, req_data: dict) -> dict:
 
     reward_bundle = economy.empty_bundle()
     exp_gain = 0
+    updated_monsters: list[dict] = []
+    bmode = int(saved_payload.get("BattleMode") or 0)
     with UnitOfWork(account_id):
         if isinstance(chars, list) and chars:
             roster.update_chars_hp(account_id, chars)
@@ -245,6 +247,21 @@ def battle_end(account_id: int, req_data: dict) -> dict:
                 prof = account_repo.get_profile(account_id)
                 prof["exp"] = int(prof.get("exp") or 0) + exp_gain
                 account_repo.upsert_profile(account_id, prof)
+        if result == BATTLE_RESULT_BLUE_WIN and monster_id > 0:
+            updated_monsters = world_quest.on_monster_defeated(
+                account_id, pack_id, monster_id, battle_mode=bmode,
+            )
+        if result == BATTLE_RESULT_BLUE_WIN and bmode == 5:
+            prof_ap = account_repo.get_profile(account_id)
+            extra_ap = dict(prof_ap.get("extra_user") or {})
+            if int(extra_ap.get("FreeHuntingAp") or 0) > 0:
+                extra_ap["FreeHuntingAp"] = int(extra_ap["FreeHuntingAp"]) - 1
+                prof_ap["extra_user"] = extra_ap
+                account_repo.upsert_profile(account_id, prof_ap)
+            elif int(extra_ap.get("BonusHuntingAp") or 0) > 0:
+                extra_ap["BonusHuntingAp"] = int(extra_ap["BonusHuntingAp"]) - 1
+                prof_ap["extra_user"] = extra_ap
+                account_repo.upsert_profile(account_id, prof_ap)
         mail_mission_repo.save_battle(account_id, ACTIVE_BATTLE_SLOT, 2, {
             "BattleResult": result,
             "PackId": pack_id,
@@ -259,7 +276,6 @@ def battle_end(account_id: int, req_data: dict) -> dict:
             mission_tracker.safe_record(account_id, 7, 1)
         if pack_id == 3002:
             mission_tracker.safe_record(account_id, 227, 1, sub_type=1)
-        bmode = int(saved_payload.get("BattleMode") or 0)
         if bmode > 0:
             mission_tracker.safe_record(account_id, 18, 1, sub_type=bmode)
         init_blues = saved_payload.get("InitialBlueCharInfo") or []
@@ -282,6 +298,8 @@ def battle_end(account_id: int, req_data: dict) -> dict:
         "MonsterHuntRewardBundle": economy.empty_bundle(),
         "MonsterHuntDailyRewardBundle": economy.empty_bundle(),
     }
+    if updated_monsters:
+        out["MonsterInfo"] = updated_monsters
     if isinstance(chars, list) and chars:
         out["CharInfo"] = chars
     print(f"[BattleEnd] pack={pack_id} deck={deck_id} result={result} exp=+{exp_gain} "

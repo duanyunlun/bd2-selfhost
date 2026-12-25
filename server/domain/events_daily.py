@@ -99,8 +99,9 @@ def ensure_daily_reset(account_id: int) -> dict:
 
         if last_week != this_week:
             mail_mission_repo.reset_periodic_missions(account_id, (1,))
-            from . import mission_tracker
+            from . import mission_tracker, world_quest
             mission_tracker.reset_periodic_event_missions(account_id, daily=False, weekly=True)
+            world_quest.reset_weekly_today_quests(account_id)
 
         st = {
             "last_reset_day": today,
