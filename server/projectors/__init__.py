@@ -298,6 +298,8 @@ def project_guild_raid_preset_info(account_id: int) -> dict:
 
 
 def project_pack_info(account_id: int) -> dict:
+    import live_ops
+
     rows = world_repo.list_packs(account_id)
     by_pid = {int(p["pack_id"]): p for p in rows}
     for need in world_dom.REQUIRED_PACKS:
@@ -307,6 +309,18 @@ def project_pack_info(account_id: int) -> dict:
             p_upd = dict(by_pid[need])
             p_upd["is_buy"] = True
             by_pid[need] = p_upd
+    co = live_ops.get_content_open_config()
+    open_set = {int(x) for x in (co.get("force_open_tickets") or []) if int(x) > 0}
+    if co.get("unlock_all_features"):
+        open_set.update(gamedata.content_open_preset_tickets("all_permanent"))
+    if open_set:
+        for pid in gamedata.content_open_packs_for_tickets(open_set):
+            if pid not in by_pid:
+                by_pid[pid] = {"pack_id": pid, "is_buy": True, "clear_quest_count": 0}
+            elif not by_pid[pid].get("is_buy"):
+                p_upd = dict(by_pid[pid])
+                p_upd["is_buy"] = True
+                by_pid[pid] = p_upd
     unlock_all = world_dom.unlock_all_enabled()
     retry_infos = world_dom.list_quest_retry_infos(account_id)
     retry_pack_ids = {int(x["PackId"]) for x in retry_infos if int(x.get("QuestId") or 0) > 0}

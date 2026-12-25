@@ -623,6 +623,12 @@ def hunt_dispatch(account_id: int, dispatches: list[dict]) -> dict:
             total_cnt += cnt
             pid = int(hd.get("PackId") or 1)
             hg = gamedata.hunting_ground_for_dispatch(pid, int(hd.get("Difficulty") or 0))
+            if hg is None and (int(hd.get("GroupId") or 0) == 2 or pid == 3004 or int(hd.get("TypeGroupId") or 0) > 0):
+                hg = gamedata.skyway_field_row(
+                    int(hd.get("TypeGroupId") or 0),
+                    field_id=int(hd.get("TypeId") or 0),
+                    difficulty=int(hd.get("Difficulty") or 0),
+                )
             added_any = False
             if hg:
                 m_cnt = max(0, int(hd.get("BattleCountMonster") or 0)) * cnt

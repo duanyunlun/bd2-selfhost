@@ -1391,6 +1391,26 @@ def skyway_schedule_info(account_id: int) -> dict:
     return {"ScheduleInfo": [{"GroupId": g, "Day": [0, 1, 2, 3, 4, 5, 6], "BonusRate": 100} for g in gids]}
 
 
+def _sanitize_skyway_max_clear_level(group_id: int, raw_val) -> int:
+    if raw_val is None:
+        return -1
+    try:
+        v = int(raw_val)
+    except (TypeError, ValueError):
+        return -1
+    if v < 0:
+        return -1
+    if v <= 2:
+        return v
+    if v >= 10:
+        rows = gamedata.skyway_field_rows(group_id)
+        hit = next((r for r in rows if int(r.get("Id") or 0) == v), None)
+        if hit is not None:
+            return max(0, min(2, int(hit.get("Difficulty") or 0)))
+        return max(0, min(2, v % 10))
+    return 2
+
+
 def skyway_info(account_id: int, pack_id: int = 1) -> dict:
     pid = int(pack_id or 1)
     st = _load_dict(account_id, SEC_SKYWAY)
@@ -1405,7 +1425,7 @@ def skyway_info(account_id: int, pack_id: int = 1) -> dict:
             "IsAuto": bool(cur.get("IsAuto", False)),
             "GroupId": int(gid),
             "CurrentId": int(cur.get("CurrentId") or first_id),
-            "MaxClearLevel": int(cur.get("MaxClearLevel") or 0),
+            "MaxClearLevel": _sanitize_skyway_max_clear_level(int(gid), cur.get("MaxClearLevel")),
         })
     return {"SkyWayInfo": out}
 
@@ -1421,7 +1441,7 @@ def skyway_enter(account_id: int, pack_id: int, group_id: int, field_id: int, is
         cur["IsAuto"] = bool(is_auto)
         cur["GroupId"] = gid
         cur["CurrentId"] = fid
-        cur["MaxClearLevel"] = max(int(cur.get("MaxClearLevel") or 0), fid)
+        cur["MaxClearLevel"] = _sanitize_skyway_max_clear_level(gid, cur.get("MaxClearLevel"))
         cur["DefeatedIds"] = []
         p_mp[str(gid)] = cur
         st[str(pid)] = p_mp
@@ -1466,6 +1486,9 @@ def on_skyway_monster_defeated(account_id: int, pack_id: int, monster_id: int) -
         cur = dict(cur_raw)
         defeated = {int(x) for x in (cur.get("DefeatedIds") or []) if int(x) in reg_ids}
         if boss_id > 0 and mid == boss_id:
+            diff = max(0, min(2, int(hit.get("Difficulty") or 0)))
+            prev = _sanitize_skyway_max_clear_level(gid, cur.get("MaxClearLevel"))
+            cur["MaxClearLevel"] = max(prev, diff)
             cur["DefeatedIds"] = []
             p_mp[gid_str] = cur
             st[str(pid)] = p_mp

@@ -270,6 +270,42 @@ def get_active_level_quest(account_id: int, pack_id: int) -> dict | None:
     return q
 
 
+def _extract_ticket_ids_from_bundle(bundle: dict | None) -> list[int]:
+    if not bundle:
+        return []
+    return [
+        int(it.get("Id") or 0)
+        for it in (bundle.get("ItemInfo") or [])
+        if int(it.get("Type") or 0) == 19 and int(it.get("Id") or 0) > 0
+    ]
+
+
+def unlock_packs_for_tickets(account_id: int, ticket_ids) -> list[dict]:
+    """按持有的 Type=19 票券解锁对应 ContentOpenTable (GroupId=1) 可见卡带。"""
+    target_pids = gamedata.content_open_packs_for_tickets(ticket_ids)
+    if not target_pids:
+        return []
+    unlocked_rows: list[dict] = []
+    for pid in target_pids:
+        existing = world_repo.get_pack(account_id, pid)
+        if existing is None:
+            row = world_repo.upsert_pack(account_id, pid, {
+                "is_buy": True,
+                "clear_quest_count": 0,
+                "position_json": starter.blank_position(0),
+                "position_saved": False,
+            })
+            unlocked_rows.append(row)
+        elif not existing.get("is_buy"):
+            upd = dict(existing)
+            upd["is_buy"] = True
+            row = world_repo.upsert_pack(account_id, pid, upd)
+            unlocked_rows.append(row)
+    if unlocked_rows:
+        print(f"[PackUnlock] account={account_id} tickets -> unlock {[int(r.get('pack_id') or 0) for r in unlocked_rows]}")
+    return unlocked_rows
+
+
 def _unlock_next_pack_state(account_id: int, pack_id: int) -> dict | None:
     """当 pack_id 通关后，按 PackTable.NextPackId 解锁下一张卡带并返回其 pack_state 行。"""
     next_pid = gamedata.next_pack_id(pack_id)
@@ -364,6 +400,24 @@ def sync_unlocked_next_packs(account_id: int) -> list[int]:
                     if existed is None or not existed.get("is_buy"):
                         _unlock_next_pack_state(account_id, pid)
                         unlocked.append(next_pid)
+            if cur.get("is_complete"):
+                missing_buy_tickets = [
+                    e for e in gamedata.pack_buy_rewards(pid)
+                    if int(e.get("Type") or 0) == 19
+                    and economy_repo.item_count(account_id, 19, int(e.get("Id") or 0)) <= 0
+                ]
+                if missing_buy_tickets:
+                    economy.grant_rewards(account_id, missing_buy_tickets, source=f"backfill_pack_buy_ticket pack={pid}")
+        owned_tids = [
+            int(it.get("Id") or 0)
+            for it in economy_repo.list_items(account_id)
+            if int(it.get("Type") or 0) == 19 and int(it.get("Count") or 0) > 0 and int(it.get("Id") or 0) > 0
+        ]
+        if owned_tids:
+            for row in unlock_packs_for_tickets(account_id, owned_tids):
+                rpid = int(row.get("pack_id") or 0)
+                if rpid > 0 and rpid not in unlocked:
+                    unlocked.append(rpid)
     return unlocked
 
 
@@ -383,6 +437,9 @@ def buy_pack(account_id: int, pack_id: int) -> tuple[dict, dict]:
                 entries = gamedata.pack_buy_rewards(pid)
                 if entries:
                     bundle = economy.grant_rewards(account_id, entries, source=f"pack_buy pack={pid}")
+                    tids = _extract_ticket_ids_from_bundle(bundle)
+                    if tids:
+                        unlock_packs_for_tickets(account_id, tids)
     pack_dto = {
         "Id": pid,
         "ClearQuestCount": UNLOCK_COUNT if unlock_all_enabled() else int((row or {}).get("clear_quest_count") or 0),
@@ -434,6 +491,9 @@ def enter_pack(account_id: int, pack_id: int | None) -> tuple[int, dict | None, 
                     account_id, buy_entries,
                     source=f"pack_buy(enter) pack={entry_pack}",
                 )
+                tids = _extract_ticket_ids_from_bundle(buy_res)
+                if tids:
+                    unlock_packs_for_tickets(account_id, tids)
                 bundle = _merge_bundles(bundle, buy_res)
                 print(f"[PackInGameInfo] 补发卡带购买奖励: pack={entry_pack} -> {buy_res.get('ItemInfo')}")
         retry_q = get_active_retry_quest(account_id, entry_pack)
@@ -797,6 +857,15 @@ def clear_quest(
             next_row = _unlock_next_pack_state(account_id, pid)
             if next_row is not None:
                 pack_infos.append(pack_db_info_dto(next_row, is_retry=False))
+
+        granted_tids = _extract_ticket_ids_from_bundle(bundle) + _extract_ticket_ids_from_bundle(ending_bundle)
+        if granted_tids:
+            seen_pids = {int(p.get("Id") or 0) for p in pack_infos}
+            for row in unlock_packs_for_tickets(account_id, granted_tids):
+                rpid = int(row.get("pack_id") or 0)
+                if rpid > 0 and rpid not in seen_pids:
+                    pack_infos.append(pack_db_info_dto(row, is_retry=False))
+                    seen_pids.add(rpid)
 
         if is_main:
             _, added_temps, deleted_temp_invens = roster.sync_temp_story_chars(
@@ -1411,7 +1480,7 @@ def on_monster_defeated(account_id: int, pack_id: int, monster_id: int, battle_m
             return out
 
     # Branch 2: SkyWay monster
-    if int(battle_mode or 0) in (9, 10, 11, 12, 13, 14, 15):
+    if pid == 3004 or int(battle_mode or 0) in (9, 10, 11, 12, 13, 14, 15):
         from . import singleplayer_qol
         sw_out = singleplayer_qol.on_skyway_monster_defeated(account_id, pid, mid)
         if sw_out:

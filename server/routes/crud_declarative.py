@@ -252,6 +252,17 @@ def _make_kv_handlers(spec: dict):
                     changed = True
             if changed:
                 repo.save_section(aid, sec, cur)
+            if save_ep == "AvatarSave" and int((cur.get("AvatarUseInfo") or {}).get("UseCharId") or 0) > 0:
+                missing_tickets = [
+                    {"Type": 19, "Id": tid, "Count": 1}
+                    for tid in (3010, 3011)
+                    if economy_repo.item_count(aid, 19, tid) <= 0
+                ]
+                if missing_tickets:
+                    from domain import economy
+                    economy.grant_rewards(aid, missing_tickets, source="avatar_save_unlock")
+                from domain import world_quest
+                world_quest.unlock_packs_for_tickets(aid, (3010, 3011))
         return reply(req, save_ep, {})
 
     return _info, _save

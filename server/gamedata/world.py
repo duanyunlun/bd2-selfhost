@@ -87,6 +87,35 @@ def next_pack_id(pack_id: int) -> int:
     return int(row.get("NextPackId") or 0) if row else 0
 
 
+def content_open_packs_for_tickets(ticket_ids) -> list[int]:
+    """按 ContentOpenTable (GroupId=1) 查询票券对应的可见可玩卡带 ID 列表。"""
+    def _build() -> dict[int, list[int]]:
+        packs = _pack_table()
+        by_tid: dict[int, list[int]] = {}
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "ContentOpenTable.jsonl")):
+            if int(r.get("GroupId") or 0) != 1:
+                continue
+            pid = int(r.get("Id") or 0)
+            tid = int(r.get("TicketId") or 0)
+            if pid <= 0 or pid >= 10000 or tid <= 0:
+                continue
+            pr = packs.get(pid) or {}
+            if bool(pr.get("PackHide")) or int(pr.get("PackType") or 0) == 100:
+                continue
+            by_tid.setdefault(tid, []).append(pid)
+        for tid in by_tid:
+            by_tid[tid] = sorted(set(by_tid[tid]))
+        return by_tid
+
+    mp: dict[int, list[int]] = _cached_table("content_open_pack_by_ticket", _build)
+    out: set[int] = set()
+    for tid in (ticket_ids or ()):
+        ti = int(tid or 0)
+        if ti > 0:
+            out.update(mp.get(ti, ()))
+    return sorted(out)
+
+
 def field_quest_object_rewards(pack_id: int, obj_id: int) -> list[dict]:
     """查询指定卡带 FieldQuestObjectTable 的交互物件奖励。"""
     row = _pack_field_tables(pack_id)["quest_obj"].get(int(obj_id or 0))
@@ -808,6 +837,23 @@ def skyway_field_rows(group_id: int = 0) -> list[dict]:
 def skyway_group_ids() -> list[int]:
     rows: list = _cached_table("skyway_field", lambda: _load_jsonl(os.path.join(COMMON_TABLE_DIR, "SkyWayFieldTable.jsonl")))
     return sorted({int(r.get("GroupId") or 0) for r in rows if int(r.get("GroupId") or 0) > 0})
+
+
+def skyway_field_row(group_id: int, field_id: int = 0, difficulty: int | None = None) -> dict | None:
+    rows = skyway_field_rows(group_id)
+    if not rows:
+        return None
+    fid = int(field_id or 0)
+    if fid > 0:
+        hit = next((r for r in rows if int(r.get("Id") or 0) == fid), None)
+        if hit is not None:
+            return hit
+    if difficulty is not None:
+        diff = int(difficulty)
+        hit = next((r for r in rows if int(r.get("Difficulty") or 0) == diff), None)
+        if hit is not None:
+            return hit
+    return rows[0]
 
 
 def statue_reward_row(statue_id: int) -> dict | None:
