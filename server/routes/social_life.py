@@ -246,12 +246,16 @@ def friendship_special_episode_clear(req: Request) -> Response:
 def myroom_user_info(req: Request) -> Response:
     r = _req("MyRoomUserInfo", req)
     target_owner = int(r.get("TargetOwnerIndex") or 0)
-    target_aid = account_id_of(req)
+    self_aid = account_id_of(req)
+    target_aid = self_aid
     if target_owner > 0:
         from store.repos import account_repo
         target_acct = account_repo.get_account(target_owner)
         if target_acct is not None:
             target_aid = int(target_acct["id"])
+    if target_aid == self_aid:
+        from domain import mission_tracker
+        mission_tracker.safe_record(self_aid, 34, 1)
     res = sl_dom.myroom_user_info(target_aid)
     res.setdefault("RoomInfo", {})
     return reply(req, "MyRoomUserInfo", res)

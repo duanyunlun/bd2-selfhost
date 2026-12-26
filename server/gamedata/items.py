@@ -300,6 +300,24 @@ def alchemy_row(alchemy_id: int) -> dict | None:
     return tbl.get(int(alchemy_id or 0))
 
 
+def alchemy_upgrade_by_result(result_item_type: int, result_item_id: int) -> dict | None:
+    """按产出 (ResultItemType, ResultItemId) 反查炼金升阶配方（AlchemyCategory == 1）。"""
+    def _build() -> dict[tuple[int, int], dict]:
+        mp: dict[tuple[int, int], dict] = {}
+        for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "AlchemyTable.jsonl")):
+            if int(r.get("AlchemyCategory") or 0) != 1:
+                continue
+            rt = int(r.get("ResultItemType") or 8)
+            ri = int(r.get("ResultItemId") or 0)
+            if rt > 0 and ri > 0 and (rt, ri) not in mp:
+                mp[(rt, ri)] = r
+        return mp
+
+    mp: dict[tuple[int, int], dict] = _cached_table("alchemy_upgrade_by_res", _build)
+    row = mp.get((int(result_item_type or 0), int(result_item_id or 0)))
+    return dict(row) if row is not None else None
+
+
 def talent_row(talent_id: int) -> dict | None:
     tbl: dict = _cached_table("talent", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "TalentTable.jsonl")))
     return tbl.get(int(talent_id or 0))

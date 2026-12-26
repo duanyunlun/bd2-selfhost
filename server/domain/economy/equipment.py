@@ -118,6 +118,7 @@ def equip_making(account_id: int, char_inven: int, making_id: int, count: int = 
             roster_repo.upsert_char(account_id, ch)
         from domain import mission_tracker
         mission_tracker.safe_record(account_id, 6, cnt, sub_type=9)
+        mission_tracker.safe_record(account_id, 44, 1)
         for eq_out in (bundle.get("EquipInfo") or []):
             eq_id = int((eq_out.get("BaseInfo") or {}).get("Id") or 0)
             eq_g = int((gamedata.equip_row(eq_id) or {}).get("Grade") or 1)
@@ -216,6 +217,7 @@ def equip_upgrade(account_id: int, equip_inven: int, *, target_level: int = 0,
         if tries > 0:
             from domain import mission_tracker
             mission_tracker.safe_record(account_id, 14, tries)
+            mission_tracker.safe_record(account_id, 45, 1)
             if cur_lv > before_lv:
                 mission_tracker.safe_record(account_id, 213, 1, sub_type=cur_lv, match_gte_sub=True)
         return {

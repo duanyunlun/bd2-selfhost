@@ -16,8 +16,26 @@ ACTIVE_BATTLE_SLOT = 1
 BATTLE_RESULT_BLUE_WIN = 1
 
 
+def _resolve_story_battle_deck(pack_id: int, deck_id: int, quest_level: int, battle_mode: int = 0) -> int:
+    did = int(deck_id or 0)
+    qlv = int(quest_level or 0)
+    bm = int(battle_mode or 0)
+    if bm in (0, 1) and qlv in (1, 2) and 0 < did < 100000:
+        scaled = did + 100000 * qlv
+        if gamedata.battle_deck_row(pack_id, scaled) is not None:
+            return scaled
+    return did
+
+
 def update_missions(account_id: int, updates: list[dict]) -> int:
+    import context
+    from . import mission_tracker
+
     changed = 0
+    existing = {
+        (int(m["GroupId"]), int(m["Id"])): m
+        for m in mail_mission_repo.list_missions(account_id)
+    }
     with UnitOfWork(account_id):
         for u in (updates or []):
             gid = int(u.get("GroupId") or 0)
@@ -28,7 +46,21 @@ def update_missions(account_id: int, updates: list[dict]) -> int:
                 continue
             row = gamedata.mission_row(gid, mid)
             gt = int((row or {}).get("GroupType") or 0)
-            mail_mission_repo.upsert_mission(account_id, gid, mid, val, group_type=gt, event_id=eid)
+            if gt == 2 and eid <= 0:
+                eid = mission_tracker.resolve_event_id_for_group(account_id, gid)
+            cur = existing.get((gid, mid))
+            if cur and bool(cur.get("IsComplete")):
+                continue
+            new_val = max(int((cur or {}).get("Value") or 0), val)
+            mail_mission_repo.upsert_mission(account_id, gid, mid, new_val, group_type=gt, event_id=eid)
+            existing[(gid, mid)] = {
+                "GroupId": gid, "Id": mid, "GroupType": gt, "EventId": eid,
+                "Value": new_val, "IsComplete": False,
+            }
+            if gt == 2:
+                context.push_event_mission_notify(eid, gid, mid, new_val)
+            else:
+                context.push_mission_notify(gid, mid, new_val)
             changed += 1
     if changed:
         print(f"[MissionUpdate] account={account_id} 更新 {changed} 条任务进度")
@@ -41,6 +73,8 @@ def battle_enter(account_id: int, req_data: dict) -> dict:
     pack_id = world_quest.current_pack(account_id)
     deck_id = int(req_data.get("BattleDeck") or 0)
     monster_id = int(req_data.get("MonsterId") or 0)
+    bmode = int(req_data.get("BattleMode") or 0)
+    story_lv = world_quest.active_story_quest_level(account_id, pack_id) if bmode in (0, 1) else 0
     phase_group_id = gamedata.field_monster_phase_group_id(pack_id, monster_id) if monster_id else 0
     phase_index = 0
     phase_id = 0
@@ -50,15 +84,20 @@ def battle_enter(account_id: int, req_data: dict) -> dict:
             if not deck_id:
                 deck_id = int(phases[0].get("BattleDeckTableId") or 0)
             phase_id = int(phases[0].get("Id") or 1)
+            base_deck = (deck_id % 100000) if deck_id >= 100000 else deck_id
             for idx, pr in enumerate(phases):
-                if int(pr.get("BattleDeckTableId") or 0) == deck_id:
+                p_did = int(pr.get("BattleDeckTableId") or 0)
+                if p_did == deck_id or p_did == base_deck:
                     phase_index = idx
                     phase_id = int(pr.get("Id") or 1)
                     break
     if not deck_id and monster_id:
         deck_id = gamedata.field_monster_deck_id(pack_id, monster_id)
     if phase_group_id <= 0 and deck_id > 0:
+        base_deck = (deck_id % 100000) if deck_id >= 100000 else deck_id
         pg, pid = gamedata.phase_group_for_deck(pack_id, deck_id)
+        if pg <= 0 and base_deck != deck_id:
+            pg, pid = gamedata.phase_group_for_deck(pack_id, base_deck)
         if pg > 0:
             phase_group_id = pg
             phases = gamedata.phase_battle_rows(pack_id, phase_group_id)
@@ -67,6 +106,7 @@ def battle_enter(account_id: int, req_data: dict) -> dict:
                 if int(pr.get("Id") or 0) == pid:
                     phase_index = idx
                     break
+    deck_id = _resolve_story_battle_deck(pack_id, deck_id, story_lv, bmode)
     if deck_id:
         obj["BattleDeck"] = deck_id
     obj.setdefault("EngineType", 1)
@@ -80,7 +120,8 @@ def battle_enter(account_id: int, req_data: dict) -> dict:
             "InitialBattleDeck": saved_deck,
             "MonsterId": monster_id,
             "GroupId": int(req_data.get("GroupId") or 0),
-            "BattleMode": int(req_data.get("BattleMode") or 0),
+            "BattleMode": bmode,
+            "QuestLevel": story_lv,
             "PackId": pack_id,
             "PhaseGroupId": phase_group_id,
             "PhaseIndex": phase_index,
@@ -96,7 +137,13 @@ def battle_start(account_id: int, req_data: dict | None = None) -> dict:
         saved = mail_mission_repo.get_battle(account_id) or {}
         payload = dict(saved.get("payload") or {})
         if req_data.get("BattleIndex"):
-            payload["BattleDeck"] = int(req_data["BattleIndex"])
+            p_pack = int(payload.get("PackId") or 0) or world_quest.current_pack(account_id)
+            payload["BattleDeck"] = _resolve_story_battle_deck(
+                p_pack,
+                int(req_data["BattleIndex"]),
+                int(payload.get("QuestLevel") or 0),
+                int(payload.get("BattleMode") or 0),
+            )
         blue_chars = req_data.get("BlueCharInfo")
         if isinstance(blue_chars, list) and blue_chars and not payload.get("InitialBlueCharInfo"):
             payload["InitialBlueCharInfo"] = copy.deepcopy(blue_chars)
@@ -111,16 +158,22 @@ def battle_phase_change(account_id: int) -> dict:
     payload = dict(saved.get("payload") or {})
     pack_id = int(payload.get("PackId") or 0) or world_quest.current_pack(account_id)
     cur_deck = int(payload.get("BattleDeck") or 0)
+    story_lv = int(payload.get("QuestLevel") or 0)
+    bmode = int(payload.get("BattleMode") or 0)
     phase_group_id = int(payload.get("PhaseGroupId") or 0)
     cur_idx = int(payload.get("PhaseIndex") or 0)
     turn_count = int(payload.get("TurnCount") or 0)
 
     if phase_group_id <= 0 and cur_deck > 0:
+        base_cur = (cur_deck % 100000) if cur_deck >= 100000 else cur_deck
         phase_group_id, _ = gamedata.phase_group_for_deck(pack_id, cur_deck)
+        if phase_group_id <= 0 and base_cur != cur_deck:
+            phase_group_id, _ = gamedata.phase_group_for_deck(pack_id, base_cur)
         if phase_group_id > 0:
             phases_tmp = gamedata.phase_battle_rows(pack_id, phase_group_id)
             for idx, pr in enumerate(phases_tmp):
-                if int(pr.get("BattleDeckTableId") or 0) == cur_deck:
+                p_did = int(pr.get("BattleDeckTableId") or 0)
+                if p_did == cur_deck or p_did == base_cur:
                     cur_idx = idx
                     break
 
@@ -134,6 +187,7 @@ def battle_phase_change(account_id: int) -> dict:
         next_idx = cur_idx
         next_phase_id = int(payload.get("PhaseId") or 1)
         next_deck = cur_deck
+    next_deck = _resolve_story_battle_deck(pack_id, next_deck, story_lv, bmode)
 
     payload.update({
         "PackId": pack_id,
@@ -174,6 +228,12 @@ def battle_retry(account_id: int, req_data: dict | None = None) -> dict:
         payload["PhaseId"] = int(phases[0].get("Id") or 1)
     else:
         target_deck = init_deck
+    target_deck = _resolve_story_battle_deck(
+        pack_id,
+        target_deck,
+        int(payload.get("QuestLevel") or 0),
+        int(payload.get("BattleMode") or 0),
+    )
     payload["BattleDeck"] = target_deck
     payload["TurnCount"] = 0
     with UnitOfWork(account_id):

@@ -1493,6 +1493,10 @@ def on_skyway_monster_defeated(account_id: int, pack_id: int, monster_id: int) -
             p_mp[gid_str] = cur
             st[str(pid)] = p_mp
             repo.save_section(account_id, SEC_SKYWAY, st)
+            from . import mission_tracker
+            sub = 3 if gid >= 3 else gid
+            for d in range(diff + 1):
+                mission_tracker.safe_record(account_id, 24, sub_type=sub, param=d, set_value=1)
             out = [{
                 "MonsterId": boss_id,
                 "BattleDeck": gamedata.field_monster_deck_id(pid, boss_id),

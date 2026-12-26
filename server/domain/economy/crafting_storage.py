@@ -147,6 +147,95 @@ def alchemy(account_id: int, char_inven: int, alchemy_id: int, count: int = 1) -
     return ([produced], add_exp)
 
 
+def alchemy_batch(
+    account_id: int,
+    char_inven: int,
+    alchemy_id: int,
+    count: int = 1,
+    use_items: list[dict] | None = None,
+) -> tuple[list[dict], int]:
+    """多阶炼金合成（AlchemyBatch）：递归补齐可由下阶材料升阶合成的中间材料并原子扣费。"""
+    _ = use_items
+    root_row = gamedata.alchemy_row(alchemy_id)
+    if not root_row:
+        return ([], 0)
+    cnt = max(1, int(count or 1))
+    with UnitOfWork(account_id):
+        ch = _find_char(account_id, char_inven)
+        talent_group = gamedata.cooking_talent_group_for_char(int(ch["Id"])) if ch else 805
+        avail: dict[tuple[int, int], int] = {}
+        for it in economy_repo.list_items(account_id):
+            c = int(it.get("Count") or 0)
+            if c > 0:
+                key = (int(it.get("Type") or 0), int(it.get("Id") or 0))
+                avail[key] = avail.get(key, 0) + c
+
+        consume_map: dict[tuple[int, int], int] = {}
+        total_cat = 0
+        total_exp = 0
+
+        def _plan_step(step_row: dict, step_crafts: int, depth: int = 0) -> None:
+            nonlocal total_cat, total_exp
+            if depth > 10 or step_crafts <= 0:
+                return
+            step_lv = max(1, int(step_row.get("TalentLevel") or 1))
+            cat_per, exp_per = gamedata.talent_skill_catalyst(talent_group, step_lv)
+            total_cat += cat_per * step_crafts
+            total_exp += exp_per * step_crafts
+            m_types = step_row.get("MaterialItemType") or []
+            m_ids = step_row.get("MaterialItemId") or []
+            m_cnts = step_row.get("MaterialItemCount") or []
+            for mt, mi, mc in zip(m_types, m_ids, m_cnts):
+                mt_i, mi_i = int(mt or 0), int(mi or 0)
+                need = int(mc or 0) * step_crafts
+                if mt_i <= 0 or need <= 0:
+                    continue
+                parent = gamedata.alchemy_upgrade_by_result(mt_i, mi_i)
+                if parent is not None:
+                    have = avail.get((mt_i, mi_i), 0)
+                    take = min(have, need)
+                    if take > 0:
+                        avail[(mt_i, mi_i)] = have - take
+                        consume_map[(mt_i, mi_i)] = consume_map.get((mt_i, mi_i), 0) + take
+                    rem = need - take
+                    if rem > 0:
+                        out_per = max(1, int(parent.get("ResultItemCount") or 1))
+                        parent_crafts = (rem + out_per - 1) // out_per
+                        _plan_step(parent, parent_crafts, depth + 1)
+                else:
+                    consume_map[(mt_i, mi_i)] = consume_map.get((mt_i, mi_i), 0) + need
+                    avail[(mt_i, mi_i)] = avail.get((mt_i, mi_i), 0) - need
+
+        _plan_step(root_row, cnt, 0)
+
+        if total_cat > 0:
+            consume_currency(account_id, REWARD_TYPE_CATALYST, total_cat)
+        for (mt_i, mi_i), qty in consume_map.items():
+            if qty > 0:
+                consume_currency(account_id, mt_i, qty, mi_i)
+
+        res_type = int(root_row.get("ResultItemType") or 8)
+        res_id = int(root_row.get("ResultItemId") or 0)
+        res_cnt = max(1, int(root_row.get("ResultItemCount") or 1)) * cnt
+        added = economy_repo.add_item(
+            account_id, res_type, res_id, res_cnt,
+            next_inven_fn=lambda: account_repo.next_inven_index(account_id),
+        )
+        if ch and total_exp > 0:
+            ch["TalentExp"] = int(ch.get("TalentExp") or 0) + total_exp
+            roster_repo.upsert_char(account_id, ch)
+        produced = {
+            "InvenIndex": int(added["InvenIndex"]),
+            "Id": res_id,
+            "Type": res_type,
+            "Count": res_cnt,
+            "TimeValue": _now_ms(),
+        }
+        from domain import mission_tracker
+        mission_tracker.safe_record(account_id, 6, cnt, sub_type=8)
+    return ([produced], total_exp)
+
+
 _TIMED_FIELD_TALENT_TYPES = frozenset({2, 6, 12, 13, 17})
 
 

@@ -390,6 +390,19 @@ def pass_row(pass_id: int) -> dict | None:
     return tbl.get(int(pass_id or 0))
 
 
+def newbie_pass_rows() -> list[dict]:
+    """返回全部新手/指南通行证（NewbiePassStep > 0），按 Step 升序。"""
+    def _build() -> list[dict]:
+        rows = [
+            dict(r)
+            for r in _load_jsonl(os.path.join(COMMON_TABLE_DIR, "PassTable.jsonl"))
+            if int(r.get("NewbiePassStep") or 0) > 0
+        ]
+        rows.sort(key=lambda r: (int(r.get("NewbiePassStep") or 0), int(r.get("Id") or 0)))
+        return rows
+    return [dict(r) for r in _cached_table("newbie_pass_rows", _build)]
+
+
 def pass_level_row(level_group_id: int, level_id: int) -> dict | None:
     tbl: dict = _cached_table("pass_level", lambda: _load_group_id_map("PassLevelTable.jsonl"))
     return tbl.get((int(level_group_id or 0), int(level_id or 0)))

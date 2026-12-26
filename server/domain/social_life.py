@@ -489,6 +489,9 @@ def cafeteria_spawn_reset(account_id: int, *, connection_only: bool = False) -> 
             force_connection=True,
         )
         repo.save_section(account_id, SEC_CAFETERIA, st)
+        if connection_only:
+            from . import mission_tracker
+            mission_tracker.safe_record(account_id, 40, 1)
         return {
             "DailyConnectionCostumeId": int(st.get("daily_connection_costume_id") or 0),
             "CanGetPhoneNumber": bool(st.get("can_get_phone", False)),
@@ -526,6 +529,8 @@ def _dating_state(account_id: int) -> dict:
 
 
 def dating_info(account_id: int) -> dict:
+    from . import mission_tracker
+    mission_tracker.safe_record(account_id, 40, 1)
     st = _dating_state(account_id)
     eps = st.get("episodes") or {}
     ch = st.get("choices") or {}
@@ -616,6 +621,8 @@ def dating_message_update(account_id: int, group_id: int, msg_id: int, select_te
         choice = {"GroupId": msg_gid, "Id": mid, "SelectTextId": tid}
         st.setdefault("choices", {})[f"{msg_gid}:{mid}"] = choice
         repo.save_section(account_id, SEC_DATING, st)
+        from . import mission_tracker
+        mission_tracker.safe_record(account_id, 40, 1)
         return {"EpisodeInfo": ep, "MessageChoiceInfo": choice}
 
 

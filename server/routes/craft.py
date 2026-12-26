@@ -54,7 +54,12 @@ def alchemy(req: Request) -> Response:
     alchemy_id = int(r.get("AlchemyId") or 0)
     count = int(r.get("AlchemyCount") or 1)
     try:
-        items, add_exp = economy_dom.alchemy(account_id_of(req), inven, alchemy_id, count)
+        if ep == "AlchemyBatch":
+            items, add_exp = economy_dom.alchemy_batch(
+                account_id_of(req), inven, alchemy_id, count, use_items=list(r.get("ItemInfo") or []),
+            )
+        else:
+            items, add_exp = economy_dom.alchemy(account_id_of(req), inven, alchemy_id, count)
     except ValueError as e:
         print(f"[{ep}] 失败 id={alchemy_id}: {e}")
         return reply(req, ep, {"ItemInfo": [], "AddTalentExp": 0}, error_type=1)

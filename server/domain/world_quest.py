@@ -270,6 +270,17 @@ def get_active_level_quest(account_id: int, pack_id: int) -> dict | None:
     return q
 
 
+def active_story_quest_level(account_id: int, pack_id: int) -> int:
+    """返回指定卡带当前进行中的剧情难度（0=普通, 1=困难, 2=超困难）。"""
+    retry_q = get_active_retry_quest(account_id, pack_id)
+    if retry_q and int(retry_q.get("QuestLevel") or 0) in (1, 2):
+        return int(retry_q["QuestLevel"])
+    active_lv = get_active_level_quest(account_id, pack_id)
+    if active_lv and int(active_lv.get("QuestLevel") or 0) in (1, 2):
+        return int(active_lv["QuestLevel"])
+    return 0
+
+
 def _extract_ticket_ids_from_bundle(bundle: dict | None) -> list[int]:
     if not bundle:
         return []
@@ -1599,14 +1610,20 @@ def overwhelm(account_id: int, monsters: list[dict], quest_updates: list[dict]) 
     out_monsters: list[dict] = []
     updated_qids: list[int] = []
     with UnitOfWork(account_id):
+        story_lv = active_story_quest_level(account_id, pid)
         for m in (monsters or []):
             mid = int(m.get("MonsterId") or m.get("Id") or 0)
+            bm = int(m.get("BattleMode") or 0)
             deck_id = int(m.get("BattleDeck") or 0) or (gamedata.field_monster_deck_id(pid, mid) if mid else 0)
+            if bm in (0, 1) and story_lv in (1, 2) and 0 < deck_id < 100000:
+                scaled = deck_id + 100000 * story_lv
+                if gamedata.battle_deck_row(pid, scaled) is not None:
+                    deck_id = scaled
             if deck_id > 0:
                 entries, _ = gamedata.battle_deck_rewards(pid, deck_id)
                 all_entries.extend(entries)
             if mid:
-                upd = on_monster_defeated(account_id, pid, mid, battle_mode=int(m.get("BattleMode") or 0))
+                upd = on_monster_defeated(account_id, pid, mid, battle_mode=bm)
                 if upd:
                     out_monsters.extend(upd)
                 else:

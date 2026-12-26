@@ -44,7 +44,10 @@ def guild_create(req: Request) -> Response:
 @route("GuildInfo")
 def guild_info(req: Request) -> Response:
     r = _req("GuildInfo", req)
-    res = guild_dom.guild_info(account_id_of(req), int(r.get("Id") or 0))
+    aid = account_id_of(req)
+    from domain import mission_tracker
+    mission_tracker.safe_record(aid, 41, 1)
+    res = guild_dom.guild_info(aid, int(r.get("Id") or 0))
     res.setdefault("RaidPlayInfo", {})
     return reply(req, "GuildInfo", res)
 

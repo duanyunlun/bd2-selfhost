@@ -25,7 +25,7 @@ def _merge_entries(entries: list[dict]) -> list[dict]:
 
 
 def get_pass_info(account_id: int) -> dict:
-    """只读投影通行证当前状态（叠加 live_ops.active_ids，不写库也不读全局 player.data）。"""
+    """只读投影通行证当前状态（叠加 live_ops.active_ids 与指南通行证，不写库也不读全局 player.data）。"""
     obj = dict(legacy_repo.get_section(account_id, "PassInfo") or {"PassInfo": [], "PassRewardInfo": []})
     rows = [dict(r) for r in (obj.get("PassInfo") or []) if isinstance(r, dict)]
     by_id = {int(r.get("Id") or 0): r for r in rows if int(r.get("Id") or 0)}
@@ -35,9 +35,45 @@ def get_pass_info(account_id: int) -> dict:
             entry = {"Id": pid_i, "Exp": 0, "ActivePremium1": False}
             rows.append(entry)
             by_id[pid_i] = entry
+    cur_step = max(1, int(account_repo.get_profile(account_id).get("newbie_pass_step") or 1))
+    for np_row in gamedata.newbie_pass_rows():
+        pid_i = int(np_row.get("Id") or 0)
+        if pid_i > 0 and int(np_row.get("NewbiePassStep") or 0) <= cur_step and pid_i not in by_id:
+            entry = {"Id": pid_i, "Exp": 0, "ActivePremium1": False}
+            rows.append(entry)
+            by_id[pid_i] = entry
     obj["PassInfo"] = rows
     obj["PassRewardInfo"] = [dict(r) for r in (obj.get("PassRewardInfo") or []) if isinstance(r, dict)]
     return obj
+
+
+def _sync_newbie_pass_step(account_id: int, sec: dict | None = None) -> int:
+    newbie_rows = gamedata.newbie_pass_rows()
+    prof = account_repo.get_profile(account_id)
+    orig_step = max(1, int(prof.get("newbie_pass_step") or 1))
+    cur_step = orig_step
+    if not newbie_rows:
+        return cur_step
+    by_step = {int(r.get("NewbiePassStep") or 0): r for r in newbie_rows}
+    pass_sec = sec if isinstance(sec, dict) else get_pass_info(account_id)
+    claimed_basic = {
+        (int(r.get("PassId") or 0), int(r.get("Id") or 0))
+        for r in (pass_sec.get("PassRewardInfo") or [])
+        if isinstance(r, dict) and r.get("Basic")
+    }
+    while cur_step in by_step and (cur_step + 1) in by_step:
+        row = by_step[cur_step]
+        pid = int(row.get("Id") or 0)
+        lgroup = int(row.get("PassLevelGroupId") or pid)
+        lv_ids = [int(lv.get("Id") or 0) for lv in gamedata.pass_levels(lgroup) if int(lv.get("Id") or 0) > 0]
+        if lv_ids and all((pid, lid) in claimed_basic for lid in lv_ids):
+            cur_step += 1
+        else:
+            break
+    if cur_step != orig_step:
+        prof["newbie_pass_step"] = cur_step
+        account_repo.upsert_profile(account_id, prof)
+    return cur_step
 
 
 def _unlocked_level(lgroup: int, exp: int) -> int:
@@ -219,5 +255,5 @@ def claim_pass_reward(account_id: int, is_all: bool, pass_id: int, level_id: int
             except ImportError:
                 pass
         bundle = economy.grant_rewards(account_id, _merge_entries(entries), source=f"pass {pid} x{len(entries)}") if entries else economy.empty_bundle()
-        step = int(account_repo.get_profile(account_id).get("newbie_pass_step") or 1)
+        step = _sync_newbie_pass_step(account_id, sec)
         return (bundle, step)

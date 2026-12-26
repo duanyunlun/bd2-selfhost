@@ -69,6 +69,20 @@ def _permanent_event_schedules(now: int) -> list[dict]:
             "EndDate": PERM_END_MS,
             "IsActive": True,
         })
+        seen.add((4, fr_gid, 0))
+    for np_row in gamedata.newbie_pass_rows():
+        egid = int(np_row.get("ExpEventMissionGroupId") or 0)
+        if egid > 0 and (4, egid, 0) not in seen:
+            out.append({
+                "Id": 0,
+                "EventType": 4,
+                "EventId": egid,
+                "EventSubId": 0,
+                "StartDate": PERM_START_MS,
+                "EndDate": PERM_END_MS,
+                "IsActive": True,
+            })
+            seen.add((4, egid, 0))
     return out
 
 
@@ -97,10 +111,18 @@ def event_schedule_info(req: Request) -> Response:
     obj = copy.deepcopy(templates.obj(ep) or {"EventScheduleInfo": []})
     now = now_ms()
     changed = False
+    seen_tpl: set[tuple[int, int, int]] = set()
     for ev in obj.get("EventScheduleInfo") or []:
         end = _signed(ev.get("EndDate"))
         if ev.get("IsActive") and end and end < now:
             ev["IsActive"] = False
+            changed = True
+        seen_tpl.add((int(ev.get("EventType") or 0), int(ev.get("EventId") or 0), int(ev.get("EventSubId") or 0)))
+    for perm in _permanent_event_schedules(now):
+        key = (perm["EventType"], perm["EventId"], perm["EventSubId"])
+        if key not in seen_tpl:
+            obj.setdefault("EventScheduleInfo", []).append(perm)
+            seen_tpl.add(key)
             changed = True
     if raw is not None and not changed:
         return reply_raw(req, ep, raw)

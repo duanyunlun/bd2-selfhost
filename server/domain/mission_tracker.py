@@ -32,6 +32,11 @@ def _active_event_ids(account_id: int) -> set[int]:
     for pid in (live_ops.get_pass_config().get("active_ids") or []):
         if int(pid or 0) > 0:
             pass_ids.add(int(pid))
+    cur_step = max(1, int(account_repo.get_profile(account_id).get("newbie_pass_step") or 1))
+    for np_row in gamedata.newbie_pass_rows():
+        np_pid = int(np_row.get("Id") or 0)
+        if np_pid > 0 and int(np_row.get("NewbiePassStep") or 0) <= cur_step:
+            pass_ids.add(np_pid)
     tpl_pass = templates.obj("PassInfo") or {}
     for row in (tpl_pass.get("PassInfo") or []):
         if isinstance(row, dict) and int(row.get("Id") or 0) > 0:
@@ -339,10 +344,32 @@ def sync_snapshot_missions(account_id: int) -> None:
         if int(p.get("clear_quest_count") or 0) > 0:
             record_event(account_id, 201, sub_type=pid, set_value=1)
 
+    # CT=40: 格鲁菲餐厅缘分客人（仅对已进入过餐厅或有约会记录的存档自动补齐）
+    if repo.get_section(account_id, "life:cafeteria") is not None or repo.get_section(account_id, "life:dating") is not None:
+        record_event(account_id, 40, set_value=1)
+
+    # CT=24: 冒险航线（SkyWay）各组已通关难度同步
+    sw_sec = repo.get_section(account_id, "qol:skyway") or {}
+    if isinstance(sw_sec, dict):
+        for p_mp in sw_sec.values():
+            if not isinstance(p_mp, dict):
+                continue
+            for gid_str, cur in p_mp.items():
+                if not isinstance(cur, dict):
+                    continue
+                gid = int(cur.get("GroupId") or (int(gid_str) if str(gid_str).isdigit() else 0))
+                if gid <= 0:
+                    continue
+                max_lv = singleplayer_qol._sanitize_skyway_max_clear_level(gid, cur.get("MaxClearLevel"))
+                if max_lv >= 0:
+                    sub = 3 if gid >= 3 else gid
+                    for d in range(max_lv + 1):
+                        record_event(account_id, 24, sub_type=sub, param=d, set_value=1)
+
 
 def on_login(account_id: int) -> None:
     """登录时触发每日/周期重置、登录任务计数与快照类任务同步。"""
-    from . import events_daily
+    from . import events_daily, pass_service
 
     events_daily.ensure_daily_reset(account_id)
     today = clock.daily_int()
@@ -353,6 +380,10 @@ def on_login(account_id: int) -> None:
             st["last_login_mission_day"] = today
             repo.save_section(account_id, events_daily.SEC_DAILY, st)
         record_event(account_id, 231, set_value=1)
+    try:
+        pass_service._sync_newbie_pass_step(account_id)
+    except Exception as e:
+        print(f"[mission_tracker] sync_newbie_pass_step error: {e}")
     try:
         sync_snapshot_missions(account_id)
     except Exception as e:
