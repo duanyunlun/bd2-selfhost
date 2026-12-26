@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import projectors
 from domain import economy as economy_dom
+from domain import world_quest as world_dom
 from protocol import now_ms, parse_request
 from routes import Request, Response, route
 
@@ -22,7 +23,10 @@ def shop_info(req: Request) -> Response:
 
 @route("ShopOpen")
 def shop_open(req: Request) -> Response:
-    return reply(req, "ShopOpen", {"PackReputationInfo": [], "IsTalentSkillDiscount": False})
+    return reply(req, "ShopOpen", {
+        "PackReputationInfo": world_dom.list_pack_reputation_states(account_id_of(req)),
+        "IsTalentSkillDiscount": False,
+    })
 
 
 @route("ShopBuy")

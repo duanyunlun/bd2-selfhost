@@ -429,6 +429,7 @@ def sync_unlocked_next_packs(account_id: int) -> list[int]:
                 rpid = int(row.get("pack_id") or 0)
                 if rpid > 0 and rpid not in unlocked:
                     unlocked.append(rpid)
+        backfill_reputation_from_today_quests(account_id)
     return unlocked
 
 
@@ -646,7 +647,7 @@ def clear_quest(
     pack_id: int,
     quest_id: int,
     quest_opt: int = 0,
-) -> tuple[dict | None, dict, dict | None, list[dict], list[int], dict | None, list[dict], dict | None, list[dict]]:
+) -> tuple[dict | None, dict, dict | None, list[dict], list[int], dict | None, list[dict], dict | None, list[dict], list[dict]]:
     pid = int(pack_id or 0) or current_pack(account_id)
     qid = int(quest_id or 0)
     qopt_req = int(quest_opt or 0)
@@ -662,6 +663,7 @@ def clear_quest(
     pack_infos: list[dict] = []
     retry_info: dict | None = None
     give_items: list[dict] = []
+    reputation_infos: list[dict] = []
 
     with UnitOfWork(account_id):
         if qid and starter.is_today_quest(qid):
@@ -692,15 +694,13 @@ def clear_quest(
             if nxt_tq is None:
                 rep_id = int(tq_row.get("ReputationCompleteId") or 0)
                 if rep_id > 0:
-                    rep_sec = dict(repo.get_section(account_id, "world:reputation") or {})
-                    if str(tq_pid) not in rep_sec:
-                        rep_sec[str(tq_pid)] = {"GroupId": tq_pid, "State": 1, "ElapsedSeconds": 0}
-                        repo.save_section(account_id, "world:reputation", rep_sec)
+                    rep_dto = _set_reputation_good(account_id, tq_pid, rep_id, backfilled_week=week_key)
+                    reputation_infos.append(rep_dto)
                 from . import mission_tracker
                 mission_tracker.safe_record(account_id, 1, 1)
             print(f"[TodayQuestClear] pack={tq_pid} {qid} -> next={nxt_tq.get('Id') if nxt_tq else None} "
                   f"rewards={ {k: len(v) for k, v in bundle.items()} }")
-            return nxt_tq, bundle, None, [], [], None, [], None, give_items
+            return nxt_tq, bundle, None, [], [], None, [], None, give_items, reputation_infos
 
         ps = _ensure_pack(account_id, pid)
         retry_q = get_active_retry_quest(account_id, pid) if is_main else None
@@ -716,7 +716,7 @@ def clear_quest(
                 retry_info = dict(retry_q)
                 nxt_out = {"Id": cur_retry_qid, "PackId": pid, "Value": int(retry_q.get("Value") or 0), "QuestLevel": rlv}
                 _, added_temps, deleted_temp_invens = roster.sync_temp_story_chars(account_id, pid, cur_retry_qid)
-                return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items
+                return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items, reputation_infos
             retry_sec = dict(repo.get_section(account_id, SEC_QUEST_RETRY) or {})
             if nxt_raw and not is_terminal:
                 nqid = int(nxt_raw["Id"])
@@ -749,7 +749,7 @@ def clear_quest(
             _, added_temps, deleted_temp_invens = roster.sync_temp_story_chars(
                 account_id, pid, int(nxt_out["Id"]) if nxt_out else 0
             )
-            return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items
+            return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items, reputation_infos
 
         # Branch 2: 困难 / 超困难模式 (QuestLevel >= 1)
         is_hard_run = bool(
@@ -773,7 +773,7 @@ def clear_quest(
                 }
                 nxt_out = dict(active_lv)
                 _, added_temps, deleted_temp_invens = roster.sync_temp_story_chars(account_id, pid, cur_alv_qid)
-                return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items
+                return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items, reputation_infos
             alv_sec = dict(repo.get_section(account_id, SEC_ACTIVE_LEVEL_QUEST) or {})
             if nxt_raw and not is_terminal:
                 nqid = int(nxt_raw["Id"])
@@ -825,7 +825,7 @@ def clear_quest(
             print(f"[QuestClear] pack={pid} L{lv} {qid} -> next={nxt_out.get('Id') if nxt_out else None} "
                   f"rewards={ {k: len(v) for k, v in bundle.items()} }"
                   f"{' +ending' if ending_bundle else ''} 已落库")
-            return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items
+            return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items, reputation_infos
 
         # Branch 3: 普通模式 (QuestLevel == 0) 或 支线任务
         if qid:
@@ -837,7 +837,7 @@ def clear_quest(
             else:
                 ps_sub = world_repo.get_pack(account_id, pid) or ps
                 ps_sub_upd = dict(ps_sub)
-                ps_sub_upd["sub_quest_count"] = int(ps_sub.get("sub_quest_count") or 0) + 1
+                ps_sub_upd["sub_quest_count"] = count_cleared_sub_quests(account_id, pid)
                 world_repo.upsert_pack(account_id, pid, ps_sub_upd)
 
         if qid and economy_repo.grant_once(account_id, f"quest:{pid}", qid):
@@ -892,7 +892,7 @@ def clear_quest(
     print(f"[QuestClear] pack={pid} {qid} -> next={nxt_out.get('Id') if nxt_out else None} "
           f"rewards={ {k: len(v) for k, v in bundle.items()} }"
           f"{' +ending' if ending_bundle else ''} 已落库")
-    return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items
+    return nxt_out, bundle, ending_bundle, added_temps, deleted_temp_invens, quest_level_info, pack_infos, retry_info, give_items, reputation_infos
 
 
 def update_active_map(account_id: int, pack_id: int, map_id: int, active_info: list[str]) -> None:
@@ -1202,13 +1202,17 @@ def give_up_quest(account_id: int, pack_id: int, quest_id: int) -> tuple[int, li
     return qid, deck_rows, deleted_invens, None
 
 
+def count_cleared_sub_quests(account_id: int, pack_id: int) -> int:
+    pid = int(pack_id or 0) or current_pack(account_id)
+    return sum(
+        1 for qid in world_repo.list_cleared_quest_ids(account_id, pid)
+        if starter.quest_type(pid, int(qid)) == 1
+    )
+
+
 def list_sub_quest_clears(account_id: int, pack_id: int) -> list[dict]:
     pid = int(pack_id or 0) or current_pack(account_id)
-    out: list[dict] = []
-    for qid in world_repo.list_cleared_quest_ids(account_id, pid):
-        if starter.quest_type(pid, int(qid)) != 0:
-            out.append({"PackId": pid, "QuestId": int(qid)})
-    return out
+    return [{"PackId": pid, "SubQuestClearCount": count_cleared_sub_quests(account_id, pid)}]
 
 
 def save_retry_battle_skip(account_id: int, pack_id: int, is_skip: bool) -> bool:
@@ -1629,8 +1633,9 @@ def overwhelm(account_id: int, monsters: list[dict], quest_updates: list[dict]) 
                 else:
                     out_monsters.append({"MonsterId": mid, "BattleDeck": deck_id, "ActiveFlag": False})
         if monsters:
-            from . import mission_tracker
+            from . import mission_battle, mission_tracker
             mission_tracker.safe_record(account_id, 2, len(monsters))
+            mission_battle._record_battle_unique_chars(account_id, None, delta=len(monsters))
         for qu in (quest_updates or []):
             qid = int(qu.get("QuestId") or qu.get("Id") or 0)
             q_pid = int(qu.get("PackId") or 0) or pid
@@ -1684,24 +1689,183 @@ def waypoint_use(account_id: int, pack_id: int, start_wid: int, end_wid: int) ->
         mission_tracker.safe_record(account_id, 4, 1)
 
 
-def list_reputation(account_id: int) -> list[dict]:
-    from store import repo
-    sec = repo.get_section(account_id, "world:reputation") or {}
-    if isinstance(sec, dict) and sec:
-        return [sec[k] for k in sorted(sec, key=lambda x: int(x) if str(x).isdigit() else 0)]
-    return []
+SEC_REPUTATION = "world:reputation"
+_DEFAULT_REPUTATION_DOWN_HOURS = 720
 
 
-def pack_reputation_state(account_id: int, pack_id: int) -> int:
-    from store import repo
+def _reputation_down_time_sec(pack_id: int, group_id: int) -> int:
+    pid = int(pack_id or 0)
+    gid = int(group_id or 0)
+    if pid > 0 and gid > 0:
+        for r in packdata.table_rows(pid, "ReputationGroupTable"):
+            if int(r.get("Id") or 0) == gid:
+                hours = int(r.get("DownTime") or 0)
+                if hours > 0:
+                    return hours * 3600
+    return _DEFAULT_REPUTATION_DOWN_HOURS * 3600
+
+
+def _parse_reputation_key(key: str, val: dict) -> tuple[int, int]:
+    s = str(key)
+    if ":" in s:
+        p_str, g_str = s.split(":", 1)
+        if p_str.isdigit() and g_str.isdigit():
+            return int(p_str), int(g_str)
+    if s.isdigit():
+        return int(s), 1
+    return int(val.get("PackId") or 0), int(val.get("GroupId") or 1)
+
+
+def _compute_reputation_dto(pack_id: int, group_id: int, entry: dict, now_ms: int) -> dict:
+    gid = int(group_id or 1)
+    state = int(entry.get("State") if entry.get("State") is not None else 1)
+    if state == 2:
+        started_ms = int(entry.get("StartedMs") or 0)
+        if started_ms > 0:
+            elapsed = max(0, (int(now_ms) - started_ms) // 1000)
+        else:
+            elapsed = max(0, int(entry.get("ElapsedSeconds") or 0))
+        if elapsed >= _reputation_down_time_sec(pack_id, gid):
+            return {"GroupId": gid, "State": 1, "ElapsedSeconds": 0}
+        return {"GroupId": gid, "State": 2, "ElapsedSeconds": elapsed}
+    return {"GroupId": gid, "State": state, "ElapsedSeconds": 0}
+
+
+def _set_reputation_good(
+    account_id: int,
+    pack_id: int,
+    group_id: int,
+    *,
+    backfilled_week: str = "",
+) -> dict:
+    from . import clock
+    pid = int(pack_id or 0)
+    gid = int(group_id or 1)
+    now_ms = clock.now_ms()
+    rep_sec = dict(repo.get_section(account_id, SEC_REPUTATION) or {})
+    rep_sec[f"{pid}:{gid}"] = {
+        "PackId": pid,
+        "GroupId": gid,
+        "State": 2,
+        "StartedMs": now_ms,
+        "BackfilledWeek": str(backfilled_week or ""),
+    }
+    if gid == 1 and str(pid) in rep_sec:
+        rep_sec.pop(str(pid), None)
+    repo.save_section(account_id, SEC_REPUTATION, rep_sec)
+    return {"GroupId": gid, "State": 2, "ElapsedSeconds": 0}
+
+
+def backfill_reputation_from_today_quests(account_id: int) -> int:
+    """登录/读取时自检：为已完成本周探索终点任务但仍停留在旧版 State=1 的存档补发 Good 声望。"""
+    tq_sec = repo.get_section(account_id, SEC_TODAY_QUEST)
+    if not isinstance(tq_sec, dict):
+        return 0
+    week_key = str(tq_sec.get("week_key") or "")
+    cleared_ids = [int(x) for x in (tq_sec.get("ClearQuestIds") or []) if int(x or 0) > 0]
+    if not week_key or not cleared_ids:
+        return 0
+    targets: list[tuple[int, int]] = []
+    seen_targets: set[tuple[int, int]] = set()
+    for cid in cleared_ids:
+        tq_row = starter.today_quest_row(cid) or {}
+        if int(tq_row.get("NextQuestId") or 0) != 0:
+            continue
+        rep_id = int(tq_row.get("ReputationCompleteId") or 0)
+        tq_pid = int(tq_row.get("PackId") or 0)
+        if rep_id > 0 and tq_pid > 0 and (tq_pid, rep_id) not in seen_targets:
+            seen_targets.add((tq_pid, rep_id))
+            targets.append((tq_pid, rep_id))
+    if not targets:
+        return 0
+    rep_sec = repo.get_section(account_id, SEC_REPUTATION) or {}
+    updated = 0
+    with UnitOfWork(account_id):
+        for tq_pid, rep_id in targets:
+            new_key = f"{tq_pid}:{rep_id}"
+            cur = rep_sec.get(new_key)
+            if cur is None and rep_id == 1:
+                cur = rep_sec.get(str(tq_pid))
+            needs_backfill = (
+                cur is None
+                or (
+                    int(cur.get("State") if cur.get("State") is not None else 1) == 1
+                    and int(cur.get("StartedMs") or 0) == 0
+                    and str(cur.get("BackfilledWeek") or "") != week_key
+                )
+            )
+            if needs_backfill:
+                _set_reputation_good(account_id, tq_pid, rep_id, backfilled_week=week_key)
+                rep_sec = repo.get_section(account_id, SEC_REPUTATION) or {}
+                updated += 1
+    return updated
+
+
+def _read_reputation_map(account_id: int) -> dict[tuple[int, int], dict]:
+    raw = repo.get_section(account_id, SEC_REPUTATION) or {}
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[tuple[int, int], dict] = {}
+    # 先加载旧键，再让新键 "pid:gid" 覆盖
+    legacy: list[tuple[str, dict]] = []
+    modern: list[tuple[str, dict]] = []
+    for k, v in raw.items():
+        if not isinstance(v, dict):
+            continue
+        if ":" in str(k):
+            modern.append((str(k), v))
+        else:
+            legacy.append((str(k), v))
+    for k, v in legacy:
+        pid, gid = _parse_reputation_key(k, v)
+        if pid > 0 and gid > 0:
+            out[(pid, gid)] = v
+    for k, v in modern:
+        pid, gid = _parse_reputation_key(k, v)
+        if pid > 0 and gid > 0:
+            out[(pid, gid)] = v
+    return out
+
+
+def list_reputation(account_id: int, pack_id: int | None = None) -> list[dict]:
+    from . import clock
+    backfill_reputation_from_today_quests(account_id)
     pid = int(pack_id or 0) or current_pack(account_id)
-    sec = repo.get_section(account_id, "world:reputation") or {}
-    row = sec.get(str(pid)) or {}
-    return int(row.get("State") or 1)
+    now_ms = clock.now_ms()
+    rep_map = _read_reputation_map(account_id)
+    groups = sorted(gid for (p, gid) in rep_map if p == pid)
+    return [_compute_reputation_dto(pid, gid, rep_map[(pid, gid)], now_ms) for gid in groups]
+
+
+def pack_reputation_state(account_id: int, pack_id: int, group_id: int = 1) -> int:
+    from . import clock
+    backfill_reputation_from_today_quests(account_id)
+    pid = int(pack_id or 0) or current_pack(account_id)
+    gid = int(group_id or 1)
+    rep_map = _read_reputation_map(account_id)
+    entry = rep_map.get((pid, gid))
+    if not entry:
+        return 1
+    return int(_compute_reputation_dto(pid, gid, entry, clock.now_ms()).get("State") or 1)
+
+
+def list_pack_reputation_states(account_id: int) -> list[dict]:
+    from . import clock
+    backfill_reputation_from_today_quests(account_id)
+    now_ms = clock.now_ms()
+    rep_map = _read_reputation_map(account_id)
+    pids = sorted({p for (p, _) in rep_map if p > 0} | {current_pack(account_id)})
+    out: list[dict] = []
+    for pid in pids:
+        if pid <= 0:
+            continue
+        entry = rep_map.get((pid, 1))
+        state = int(_compute_reputation_dto(pid, 1, entry, now_ms).get("State") or 1) if entry else 1
+        out.append({"PackId": pid, "ReputationState": state})
+    return out
 
 
 def inn_open(account_id: int, pack_id: int | None = None) -> int:
-    from store import repo
     from store.repos import roster_repo
     from . import roster as roster_dom
     pid = int(pack_id or 0) or current_pack(account_id)
@@ -1711,13 +1875,14 @@ def inn_open(account_id: int, pack_id: int | None = None) -> int:
             max_hp = roster_dom.calc_char_max_hp(account_id, ch, ctx=ctx)
             if int(ch.get("Hp") or 0) < max_hp:
                 roster_repo.update_char_fields(account_id, int(ch["InvenIndex"]), hp=max_hp)
-        sec = dict(repo.get_section(account_id, "world:reputation") or {})
-        if str(pid) not in sec:
-            sec[str(pid)] = {"GroupId": pid, "State": 1, "ElapsedSeconds": 0}
-            repo.save_section(account_id, "world:reputation", sec)
+        sec = dict(repo.get_section(account_id, SEC_REPUTATION) or {})
+        new_key = f"{pid}:1"
+        if new_key not in sec and str(pid) not in sec:
+            sec[new_key] = {"PackId": pid, "GroupId": 1, "State": 1, "StartedMs": 0, "BackfilledWeek": ""}
+            repo.save_section(account_id, SEC_REPUTATION, sec)
         from . import mission_tracker
         mission_tracker.safe_record(account_id, 210, 1)
-        return int(sec[str(pid)].get("State") or 1)
+        return pack_reputation_state(account_id, pid, 1)
 
 
 def field_object_info(account_id: int, pack_id: int) -> dict:

@@ -326,18 +326,27 @@ def project_pack_info(account_id: int) -> dict:
     retry_pack_ids = {int(x["PackId"]) for x in retry_infos if int(x.get("QuestId") or 0) > 0}
     level_infos = world_dom.list_quest_level_infos(account_id)
     out: list[dict] = []
+    sub_quests: list[dict] = []
     for pid in sorted(by_pid):
+        p_row = dict(by_pid[pid])
+        actual_sub_cnt = world_dom.count_cleared_sub_quests(account_id, pid)
+        if actual_sub_cnt > int(p_row.get("sub_quest_count") or 0):
+            p_row["sub_quest_count"] = actual_sub_cnt
         out.append(
             world_dom.pack_db_info_dto(
-                by_pid[pid],
+                p_row,
                 is_retry=(pid in retry_pack_ids),
                 unlock_all=unlock_all,
             )
         )
+        for q in world_repo.list_active_quests(account_id, pid):
+            if starter.quest_type(pid, int(q.get("Id") or 0)) == 1:
+                sub_quests.append(dict(q))
     return {
         "PackInfo": out,
         "QuestLevelInfo": level_infos,
         "QuestRetryInfo": retry_infos,
+        "SubQuestInfo": sub_quests,
         "SquareSceneId": 1,
     }
 
@@ -353,9 +362,43 @@ def project_quest_max_clear_info(account_id: int) -> dict:
 
 def project_pack_preview_info(account_id: int, pack_id: int) -> dict:
     pid = int(pack_id or 0) or 1
-    quests = starter.pack_quests(pid)
+    ps = world_repo.get_pack(account_id, pid) or {}
+    cleared_ids = world_repo.list_cleared_quest_ids(account_id, pid)
+    cleared_set = set(cleared_ids)
+    active_raw = world_repo.list_active_quests(account_id, pid)
+    active_out = [dict(q) for q in active_raw if int(q.get("Id") or 0) not in cleared_set]
+    active_lv = world_dom.get_active_level_quest(account_id, pid)
+    if active_lv:
+        lv_qid = int(active_lv.get("Id") or 0)
+        if lv_qid > 0 and all(int(q.get("Id") or 0) != lv_qid for q in active_out):
+            active_out.insert(0, dict(active_lv))
+    if not active_out and not cleared_set:
+        first = starter.first_quest(pid)
+        if first:
+            active_out = [dict(first)]
+
+    title_infos: list[dict] = []
+    for row in packdata.table_rows(pid, "QuestTitleTable"):
+        tid = int(row.get("Id") or 0)
+        sq = int(row.get("StartquestId") or 0)
+        eq = int(row.get("EndquestId") or 0)
+        if tid <= 0 or sq <= 0 or eq < sq:
+            continue
+        matched = [qid for qid in cleared_ids if sq <= qid <= eq]
+        max_clear = max(matched) if matched else 0
+        if starter.quest_type(pid, sq) == 0 and (
+            ps.get("is_complete") or int(ps.get("clear_quest_count") or 0) >= eq
+        ):
+            max_clear = max(max_clear, eq)
+        if max_clear > 0:
+            title_infos.append({"TitleId": tid, "MaxClearId": max_clear})
+
     already = bool(economy_repo.granted(account_id, "pack_entry", pid))
-    return {"QuestInfo": quests, "IsPackEventReward": already}
+    return {
+        "QuestInfo": active_out,
+        "QuestTitleInfo": title_infos,
+        "IsPackEventReward": already,
+    }
 
 
 def project_pack_in_game_info(
@@ -404,6 +447,7 @@ def project_pack_in_game_info(
     obj["MonsterInfo"] = world_dom.list_pack_field_monsters(
         account_id, entry_pack, for_pack_in_game=True, cleared_ids=set(cleared),
     )
+    obj["ReputationInfo"] = world_dom.list_reputation(account_id, entry_pack)
     if rewards_got:
         obj["FieldRewardObtainIds"] = rewards_got
     if researches:

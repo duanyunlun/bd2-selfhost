@@ -15,14 +15,36 @@ from . import clock
 _EXCLUDED_EVENT_MISSION_GROUPS = frozenset({41001})  # 亲密度任务由 social_life 动态计算
 
 
+_SENTINEL_U64 = 1 << 63
+
+
+def _signed_ms(v) -> int:
+    iv = int(v or 0)
+    return iv - (1 << 64) if iv > _SENTINEL_U64 else iv
+
+
 def _active_event_ids(account_id: int) -> set[int]:
-    """收集当前活跃的 EventMissionGroupTable.Id（活动排期 + 通行证经验任务组）。"""
+    """收集当前活跃的 EventMissionGroupTable.Id（活动排期 + 常驻模板活动 + 通行证经验任务组）。"""
+    now = clock.now_ms()
     eids: set[int] = set()
     for ev in (live_ops.list_event_schedules() or []):
         if ev.get("IsActive") and int(ev.get("EventType") or 0) == 4:
             eid = int(ev.get("EventId") or 0)
             if eid > 0:
                 eids.add(eid)
+
+    tpl_events = (templates.obj("EventScheduleInfo") or {}).get("EventScheduleInfo") or []
+    for ev in tpl_events:
+        if not isinstance(ev, dict) or int(ev.get("Id") or 0) > 0:
+            continue
+        if int(ev.get("EventType") or 0) != 4 or not bool(ev.get("IsActive", True)):
+            continue
+        end = _signed_ms(ev.get("EndDate"))
+        if end and end < now:
+            continue
+        eid = int(ev.get("EventId") or 0)
+        if eid > 0:
+            eids.add(eid)
 
     pass_ids: set[int] = set()
     sec_pass = repo.get_section(account_id, "PassInfo") or {}
@@ -258,13 +280,77 @@ def safe_sync_costume_grade(account_id: int) -> None:
         print(f"[mission_tracker] sync_costume_grade error: {e}")
 
 
+def sync_char_growth_missions(account_id: int) -> None:
+    """按当前非临时角色等级与养成星级（Growthgrade）同步 CT=207 与 CT=208 任务。"""
+    active_ev_map = active_event_mission_group_map(account_id)
+    chars = [
+        ch for ch in roster_repo.list_chars(account_id)
+        if not gamedata.is_temp_char(int(ch.get("Id") or 0))
+    ]
+    char_stats: list[tuple[int, int, int]] = []
+    for ch in chars:
+        cid = int(ch.get("Id") or 0)
+        if cid <= 0:
+            continue
+        char_stats.append((
+            gamedata.unique_char_id(cid),
+            max(1, int(ch.get("Level") or 1)),
+            gamedata.char_growth_grade(cid),
+        ))
+
+    # CT=207: 角色达成等级数量（支持 ConditionSubTypeParams=[UniqueCharId]）
+    for row in gamedata.missions_by_condition(207):
+        gid = int(row.get("GroupId") or 0)
+        if int(row.get("GroupType") or 0) == 2 and gid not in active_ev_map:
+            continue
+        req_lv = int(row.get("ConditionSubType") or 0)
+        if req_lv <= 0:
+            continue
+        req_params = [int(x) for x in (row.get("ConditionSubTypeParams") or []) if int(x or 0) > 0]
+        if req_params:
+            cnt = sum(1 for uid, lv, _ in char_stats if uid in req_params and lv >= req_lv)
+            if cnt > 0:
+                record_event(account_id, 207, sub_type=req_lv, param=req_params[0], set_value=cnt, only_group_id=gid)
+        else:
+            cnt = sum(1 for _, lv, _ in char_stats if lv >= req_lv)
+            if cnt > 0:
+                record_event(account_id, 207, sub_type=req_lv, set_value=cnt, only_group_id=gid)
+
+    # CT=208: 角色达成养成星级数量（CharTable.Growthgrade，支持 ConditionSubTypeParams=[UniqueCharId]）
+    for row in gamedata.missions_by_condition(208):
+        gid = int(row.get("GroupId") or 0)
+        if int(row.get("GroupType") or 0) == 2 and gid not in active_ev_map:
+            continue
+        req_g = int(row.get("ConditionSubType") or 0)
+        if req_g <= 0:
+            continue
+        req_params = [int(x) for x in (row.get("ConditionSubTypeParams") or []) if int(x or 0) > 0]
+        if req_params:
+            cnt = sum(1 for uid, _, gg in char_stats if uid in req_params and gg >= req_g)
+            if cnt > 0:
+                record_event(account_id, 208, sub_type=req_g, param=req_params[0], set_value=cnt, only_group_id=gid)
+        else:
+            cnt = sum(1 for _, _, gg in char_stats if gg >= req_g)
+            if cnt > 0:
+                record_event(account_id, 208, sub_type=req_g, set_value=cnt, only_group_id=gid)
+
+
+def safe_sync_char_growth(account_id: int) -> None:
+    try:
+        sync_char_growth_missions(account_id)
+    except Exception as e:
+        print(f"[mission_tracker] sync_char_growth error: {e}")
+
+
 def sync_snapshot_missions(account_id: int) -> None:
     """按当前账号存档快照同步累计/持有/等级类任务。"""
     active_ev_map = active_event_mission_group_map(account_id)
-    chars = roster_repo.list_chars(account_id)
-    costumes = roster_repo.list_costumes(account_id)
     equips = economy_repo.list_equips(account_id)
     prof = account_repo.get_profile(account_id)
+    costumes = roster_repo.list_costumes(account_id)
+
+    # CT=0: 登录/连接一次（确保同日升级后新增常驻活动 80011..80071 也能立即达成，不降低多日累计）
+    record_event(account_id, 0, set_value=1)
 
     # CT=28: 持有服装星级数量
     sync_costume_grade_missions(account_id)
@@ -278,28 +364,8 @@ def sync_snapshot_missions(account_id: int) -> None:
             if lv > 0:
                 record_event(account_id, 104, sub_type=cid, set_value=lv)
 
-    # CT=207: 角色达成等级数量
-    for row in gamedata.missions_by_condition(207):
-        gid = int(row.get("GroupId") or 0)
-        if int(row.get("GroupType") or 0) == 2 and gid not in active_ev_map:
-            continue
-        req_lv = int(row.get("ConditionSubType") or 0)
-        if req_lv > 0:
-            cnt = sum(1 for ch in chars if int(ch.get("Level") or 0) >= req_lv)
-            if cnt > 0:
-                record_event(account_id, 207, sub_type=req_lv, set_value=cnt, only_group_id=gid)
-
-    # CT=208: 角色达成星级数量
-    char_grades = [gamedata.char_grade(int(ch.get("Id") or 0)) for ch in chars]
-    for row in gamedata.missions_by_condition(208):
-        gid = int(row.get("GroupId") or 0)
-        if int(row.get("GroupType") or 0) == 2 and gid not in active_ev_map:
-            continue
-        req_g = int(row.get("ConditionSubType") or 0)
-        if req_g > 0:
-            cnt = sum(1 for g in char_grades if g >= req_g)
-            if cnt > 0:
-                record_event(account_id, 208, sub_type=req_g, set_value=cnt, only_group_id=gid)
+    # CT=207 / CT=208: 角色达成等级 / 养成星级数量
+    sync_char_growth_missions(account_id)
 
     # CT=213: 装备强化至指定等级
     for row in gamedata.missions_by_condition(213):

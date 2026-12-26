@@ -454,7 +454,7 @@ def char_level_up(account_id: int, char_inven: int, holy_waters: list[dict]) -> 
         from . import mission_tracker
         mission_tracker.safe_record(account_id, 13, 1)
         if res:
-            mission_tracker.safe_record(account_id, 207, sub_type=int(res.get("Level") or 1), match_gte_sub=True, set_value=1)
+            mission_tracker.safe_sync_char_growth(account_id)
         return res
 
 
@@ -492,7 +492,7 @@ def char_class_up(account_id: int, char_inven: int, items: list[dict] | None = N
         _sync_char_min_hp(ch, nxt_id)
         saved = roster_repo.upsert_char(account_id, ch)
         from . import mission_tracker
-        mission_tracker.safe_record(account_id, 208, sub_type=gamedata.char_grade(nxt_id), match_gte_sub=True, set_value=1)
+        mission_tracker.safe_sync_char_growth(account_id)
         return saved
 
 
@@ -572,6 +572,10 @@ def char_growth(account_id: int, char_inven: int, items: list[dict]) -> tuple[di
         ch["Level"] = lv
         ch["Exp"] = exp
         ch = roster_repo.upsert_char(account_id, ch)
+        from . import mission_tracker
+        if any(int(it.get("Type") or 8) == 8 and int(it.get("Count") or 0) > 0 for it in (items or [])):
+            mission_tracker.safe_record(account_id, 13, 1)
+        mission_tracker.safe_sync_char_growth(account_id)
         return (ch, economy.empty_bundle())
 
 

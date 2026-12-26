@@ -6,7 +6,7 @@ import copy
 
 import gamedata
 from config import config
-from store.repos import account_repo, economy_repo, mail_mission_repo
+from store.repos import account_repo, economy_repo, mail_mission_repo, roster_repo
 from store.uow import UnitOfWork
 from templates import templates
 
@@ -281,6 +281,45 @@ def battle_give_up(account_id: int) -> dict:
     }
 
 
+def _record_battle_unique_chars(
+    account_id: int,
+    char_entries: list[dict] | None,
+    *,
+    delta: int = 1,
+) -> None:
+    """推进 CT=19（携带指定角色参与战斗），优先取请求/开战快照角色，缺省回退至当前战斗编队。"""
+    from . import mission_tracker
+
+    seen_uids: set[int] = set()
+    entries = list(char_entries) if isinstance(char_entries, list) and char_entries else []
+    if entries:
+        for bc in entries:
+            if not isinstance(bc, dict):
+                continue
+            cid = int(bc.get("Id") or 0)
+            if cid <= 0:
+                inven = int(bc.get("UniqueIndex") or bc.get("InvenIndex") or bc.get("CharInvenIndex") or 0)
+                if inven > 0:
+                    ch = roster_repo.get_char(account_id, inven)
+                    cid = int((ch or {}).get("Id") or 0)
+            uid = gamedata.unique_char_id(cid) if cid > 0 else 0
+            if uid > 0:
+                seen_uids.add(uid)
+    if not seen_uids:
+        for slot in roster_repo.list_deck(account_id, "battle"):
+            inven = int(slot.get("CharInvenIndex") or 0)
+            if inven <= 0:
+                continue
+            ch = roster_repo.get_char(account_id, inven)
+            cid = int((ch or {}).get("Id") or 0)
+            uid = gamedata.unique_char_id(cid) if cid > 0 else 0
+            if uid > 0:
+                seen_uids.add(uid)
+    step = max(1, int(delta or 1))
+    for uid in sorted(seen_uids):
+        mission_tracker.safe_record(account_id, 19, step, sub_type=uid)
+
+
 def battle_end(account_id: int, req_data: dict) -> dict:
     saved = mail_mission_repo.get_battle(account_id)
     saved_payload = (saved or {}).get("payload") or {}
@@ -328,8 +367,8 @@ def battle_end(account_id: int, req_data: dict) -> dict:
             "BattleDeck": deck_id,
         })
 
+    from . import mission_tracker
     if result == BATTLE_RESULT_BLUE_WIN:
-        from . import mission_tracker
         mission_tracker.safe_record(account_id, 2, 3)
         mission_tracker.safe_record(account_id, 10, 1, sub_type=pack_id)
         if pack_id == 3002 or int(saved_payload.get("MonsterId") or 0) > 0:
@@ -338,17 +377,11 @@ def battle_end(account_id: int, req_data: dict) -> dict:
             mission_tracker.safe_record(account_id, 227, 1, sub_type=1)
         if bmode > 0:
             mission_tracker.safe_record(account_id, 18, 1, sub_type=bmode)
-        init_blues = saved_payload.get("InitialBlueCharInfo") or []
-        if isinstance(init_blues, list) and init_blues:
-            seen_uids: set[int] = set()
-            for bc in init_blues:
-                if not isinstance(bc, dict):
-                    continue
-                cid = int(bc.get("Id") or 0)
-                uid = gamedata.unique_char_id(cid) if cid > 0 else 0
-                if uid > 0 and uid not in seen_uids:
-                    seen_uids.add(uid)
-                    mission_tracker.safe_record(account_id, 19, 1, sub_type=uid)
+    _record_battle_unique_chars(
+        account_id,
+        saved_payload.get("InitialBlueCharInfo") or (chars if isinstance(chars, list) else None),
+        delta=1,
+    )
 
     out = {
         "BattleResult": result,
@@ -390,6 +423,7 @@ def quick_battle(account_id: int, req_data: dict) -> dict:
         mission_tracker.safe_record(account_id, 7, cnt)
         mission_tracker.safe_record(account_id, 23, cnt)
         mission_tracker.safe_record(account_id, 10, cnt, sub_type=pack_id)
+        _record_battle_unique_chars(account_id, None, delta=cnt)
     return {"RewardBundle": bundle}
 
 

@@ -59,6 +59,12 @@ def char_grade(char_id: int) -> int:
     return int((row or {}).get("Grade") or 0)
 
 
+def char_growth_grade(char_id: int) -> int:
+    """角色当前养成星级（CharTable.Growthgrade，1..5），对应升星/ClassUp 进度。"""
+    row = char_row(char_id)
+    return int((row or {}).get("Growthgrade") or 1)
+
+
 def base_char_for_unique(uid: int) -> dict | None:
     return _ensure_tables()["base_by_uid"].get(int(uid))
 

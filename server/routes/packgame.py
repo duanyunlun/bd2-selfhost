@@ -60,6 +60,7 @@ def quest_clear(req: Request) -> Response:
         pack_infos,
         retry_info,
         give_items,
+        reputation_infos,
     ) = world_dom.clear_quest(aid, pack_id, quest_id, quest_opt=quest_opt)
     body: dict = {
         "ClearQuestId": quest_id,
@@ -71,6 +72,8 @@ def quest_clear(req: Request) -> Response:
     }
     if give_items:
         body["GiveQuestItem"] = give_items
+    if reputation_infos:
+        body["ReputationInfo"] = reputation_infos
     if quest_level_info is not None:
         body["QuestLevelInfo"] = quest_level_info
     if pack_infos:
