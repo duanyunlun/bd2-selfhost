@@ -7,6 +7,7 @@ import time
 
 import projectors
 from domain import economy as economy_dom
+from domain import side_fishing_ib
 from protocol import parse_request
 from routes import Request, Response, route
 from store import repo
@@ -125,41 +126,7 @@ def my_room_item_info(req: Request) -> Response:
 @route("FishingItemInfo")
 def fishing_item_info(req: Request) -> Response:
     aid = account_id_of(req)
-    rods: list[dict] = []
-    rod_ids: set[int] = set()
-    items: list[dict] = []
-    item_by_id: dict[int, dict] = {}
-    now_t = int(time.time() * 1000)
-    for it in economy_repo.list_items(aid):
-        t = int(it.get("Type") or 0)
-        iid = int(it.get("Id") or 0)
-        if t == 57 and iid > 0 and iid not in rod_ids:
-            rod_ids.add(iid)
-            rods.append({
-                "InvenIndex": int(it.get("InvenIndex") or 0),
-                "Id": iid,
-                "TimeValue": int(it.get("TimeValue") or now_t),
-            })
-        elif t == 58 and iid > 0:
-            if iid in item_by_id:
-                item_by_id[iid]["Count"] = int(item_by_id[iid].get("Count") or 0) + int(it.get("Count") or 0)
-            else:
-                row = {
-                    "InvenIndex": int(it.get("InvenIndex") or 0),
-                    "Id": iid,
-                    "Type": 58,
-                    "Count": int(it.get("Count") or 1),
-                    "TimeValue": int(it.get("TimeValue") or now_t),
-                }
-                item_by_id[iid] = row
-                items.append(row)
-    if not rods:
-        rods.append({"InvenIndex": 2514379, "Id": 1, "TimeValue": now_t})
-    return reply(req, "FishingItemInfo", {
-        "RodInfo": rods,
-        "ItemInfo": items,
-        "FishInfo": [],
-    })
+    return reply(req, "FishingItemInfo", side_fishing_ib.fishing_item_info(aid))
 
 
 @route("ContentOpen")

@@ -35,7 +35,66 @@ def _default_rod_inven() -> int:
         val = int(rods[0].get("InvenIndex") or 0)
         if val > 0:
             return val
-    return 2514379
+    return 2496008
+
+
+def effective_fishing_rods(account_id: int) -> list[dict]:
+    rods: list[dict] = []
+    rod_ids: set[int] = set()
+    now_t = _now_ms()
+    for it in economy_repo.list_items(account_id):
+        t = int(it.get("Type") or 0)
+        iid = int(it.get("Id") or 0)
+        if t == 57 and iid > 0 and iid not in rod_ids:
+            rod_ids.add(iid)
+            rods.append({
+                "InvenIndex": int(it.get("InvenIndex") or 0),
+                "Id": iid,
+                "TimeValue": int(it.get("TimeValue") or now_t),
+            })
+    if not rods:
+        rods.append({"InvenIndex": _default_rod_inven(), "Id": 1, "TimeValue": now_t})
+    return rods
+
+
+def _reconcile_rod_inven(account_id: int, st: dict) -> bool:
+    rods = effective_fishing_rods(account_id)
+    valid_invens = {int(r["InvenIndex"]) for r in rods}
+    cur = int(st.get("rod_inven") or 0)
+    if cur in valid_invens:
+        return False
+    preferred = next((int(r["InvenIndex"]) for r in rods if int(r.get("Id") or 0) == 1), None)
+    new_rod = preferred if preferred is not None else int(rods[0]["InvenIndex"])
+    st["rod_inven"] = new_rod
+    return True
+
+
+def fishing_item_info(account_id: int) -> dict:
+    rods = effective_fishing_rods(account_id)
+    items: list[dict] = []
+    item_by_id: dict[int, dict] = {}
+    now_t = _now_ms()
+    for it in economy_repo.list_items(account_id):
+        t = int(it.get("Type") or 0)
+        iid = int(it.get("Id") or 0)
+        if t == 58 and iid > 0:
+            if iid in item_by_id:
+                item_by_id[iid]["Count"] = int(item_by_id[iid].get("Count") or 0) + int(it.get("Count") or 0)
+            else:
+                row = {
+                    "InvenIndex": int(it.get("InvenIndex") or 0),
+                    "Id": iid,
+                    "Type": 58,
+                    "Count": int(it.get("Count") or 1),
+                    "TimeValue": int(it.get("TimeValue") or now_t),
+                }
+                item_by_id[iid] = row
+                items.append(row)
+    return {
+        "RodInfo": rods,
+        "ItemInfo": items,
+        "FishInfo": [],
+    }
 
 
 def _clamp_fishing_state(st: dict) -> bool:
@@ -56,16 +115,19 @@ def _clamp_fishing_state(st: dict) -> bool:
 
 
 def sanitize_fishing_state(account_id: int) -> bool:
-    """自动修复旧存档中超出配表上限的钓鱼等级与船只等级。"""
+    """自动修复旧存档中超出配表上限的钓鱼等级/船只等级及失配鱼竿索引。"""
     raw = repo.get_section(account_id, SEC_FISHING)
     if not isinstance(raw, dict) or not raw:
         return False
     st = copy.deepcopy(raw)
-    if not _clamp_fishing_state(st):
+    clamped = _clamp_fishing_state(st)
+    reconciled = _reconcile_rod_inven(account_id, st)
+    if not (clamped or reconciled):
         return False
     with UnitOfWork(account_id):
         repo.save_section(account_id, SEC_FISHING, st)
-    print(f"[Fishing] account={account_id} 自动修复越界钓鱼等级: lv {raw.get('level')}->{st['level']}, boat {raw.get('boat_level')}->{st['boat_level']}")
+    print(f"[Fishing] account={account_id} 自动修复钓鱼状态: lv {raw.get('level')}->{st['level']}, "
+          f"boat {raw.get('boat_level')}->{st['boat_level']}, rod {raw.get('rod_inven')}->{st.get('rod_inven')}")
     return True
 
 
@@ -89,6 +151,7 @@ def _fish_state(account_id: int) -> dict:
     st.setdefault("active_bite", None)
     st.setdefault("voyage_map", 1)
     _clamp_fishing_state(st)
+    _reconcile_rod_inven(account_id, st)
     return st
 
 
@@ -153,11 +216,14 @@ def fishing_user_info(account_id: int, target_owner: int = 0) -> dict:
     target_aid = int(target_acct["id"]) if target_acct is not None else int(account_id)
     acct = target_acct or account_repo.get_account_by_id(target_aid) or {}
     st = _fish_state(target_aid)
+    rod_inven = int(st["rod_inven"])
+    rods = effective_fishing_rods(target_aid)
+    rod_id = next((int(r.get("Id") or 1) for r in rods if int(r.get("InvenIndex") or 0) == rod_inven), 1)
     return {
         "UserId": str(acct.get("user_id") or f"User_{target_aid}"),
         "Exp": int(st["exp"]),
         "Level": int(st["level"]),
-        "RodId": int(st["rod_inven"]),
+        "RodId": rod_id,
         "CollectionFishCount": len(st.get("collections") or {}),
     }
 

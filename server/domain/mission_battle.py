@@ -109,7 +109,7 @@ def battle_enter(account_id: int, req_data: dict) -> dict:
     deck_id = _resolve_story_battle_deck(pack_id, deck_id, story_lv, bmode)
     if deck_id:
         obj["BattleDeck"] = deck_id
-    obj.setdefault("EngineType", 1)
+    obj["EngineType"] = 0
     obj.setdefault("EventScheduleInfo", {})
     from . import singleplayer_qol
     obj["BuffStatInfo"] = singleplayer_qol.pictorial_buff_stats(account_id)
