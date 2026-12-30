@@ -117,6 +117,20 @@ def _cash_limit_period_key(limit_type: int) -> str:
     return "PERM"
 
 
+def cash_purchase_counts(account_id: int) -> list[dict]:
+    """当前周期内各现金商店商品的已购次数（客户端据此显示已售罄/已领取）。"""
+    out: list[dict] = []
+    for r in economy_repo.list_shop_buy_rows(account_id, "cash"):
+        gid, pid = int(r["shop_id"]), int(r["product_id"])
+        # 同一商品的不同档位（SaleGroup>1，如各档首充钻石）用 "#sgN" 后缀分开计数
+        pkey, _, sg = str(r["period_key"]).partition("#sg")
+        prod = gamedata.cash_product_row(gid, pid, int(sg or 0))
+        if not prod or pkey != _cash_limit_period_key(int(prod.get("PurchaseLimitType") or 0)):
+            continue
+        out.append({"GroupId": gid, "Id": pid, "SaleGroup": int(prod.get("SaleGroup") or 0), "Count": int(r["buy_count"])})
+    return out
+
+
 def shop_buy(account_id: int, buy_infos: list[dict]) -> tuple[dict, list[dict]]:
     """村镇商店购买：按 ProductTable 校验限购与价格并发放商品（支持 Live-Ops shop_free 覆盖）。"""
     import live_ops
@@ -202,6 +216,8 @@ def cash_shop_buy(account_id: int, group_id: int, buy_infos: list[dict]) -> dict
             lim_cnt = int(prod.get("PurchaseLimitCount") or 0)
             if lim_cnt > 0:
                 pkey = _cash_limit_period_key(int(prod.get("PurchaseLimitType") or 0))
+                if sg > 1:
+                    pkey += f"#sg{sg}"
                 already = economy_repo.get_shop_product_buy_count(account_id, "cash", gid, pid, pkey)
                 pending = sum(d for (g_i, p_i, pk_i, d) in limit_updates if g_i == gid and p_i == pid and pk_i == pkey)
                 if already + pending + qty > lim_cnt:

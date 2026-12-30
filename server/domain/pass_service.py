@@ -24,6 +24,14 @@ def _merge_entries(entries: list[dict]) -> list[dict]:
     return [{"Type": t, "Id": i, "Count": c} for (t, i), c in merged.items()]
 
 
+def _premium_is_cash_only(pass_id: int) -> bool:
+    prow = gamedata.pass_row(pass_id)
+    if not prow:
+        return False
+    premium = [b for b in gamedata.pass_buy_rows(int(prow.get("PassLevelGroupId") or pass_id)) if int(b.get("Type") or 0) >= 1]
+    return bool(premium) and all(int(b.get("CashProductId") or 0) > 0 for b in premium)
+
+
 def get_pass_info(account_id: int) -> dict:
     """只读投影通行证当前状态（叠加 live_ops.active_ids 与指南通行证，不写库也不读全局 player.data）。"""
     obj = dict(legacy_repo.get_section(account_id, "PassInfo") or {"PassInfo": [], "PassRewardInfo": []})
@@ -42,6 +50,11 @@ def get_pass_info(account_id: int) -> dict:
             entry = {"Id": pid_i, "Exp": 0, "ActivePremium1": False}
             rows.append(entry)
             by_id[pid_i] = entry
+    # 高级版只卖现金商品的通行证在自建服无法走 Neowiz 支付；「免扣费」开启时直接视为已激活
+    if live_ops.get_pass_config().get("free_premium", False):
+        for pid_i, entry in by_id.items():
+            if not entry.get("ActivePremium1") and _premium_is_cash_only(pid_i):
+                entry["ActivePremium1"] = True
     obj["PassInfo"] = rows
     obj["PassRewardInfo"] = [dict(r) for r in (obj.get("PassRewardInfo") or []) if isinstance(r, dict)]
     return obj

@@ -520,7 +520,11 @@ def claim_mission(account_id: int, is_all: bool, group_type: int, group_id: int,
         entries: list[dict] = []
         for gid, mid, gt, resolved_eid in targets:
             pkey = _mission_period_tag(gt)
-            once_kind = f"mission:{gid}:{pkey}" if gt in (0, 1) else f"mission:{gid}"
+            # 活动/通行证任务按 EventMissionType 周期重置（1=每日, 2=每周），领奖幂等键须带同一周期
+            emt = int((gamedata.event_mission_group_row(resolved_eid) or {}).get("EventMissionType") or 0) if gt == 2 else 0
+            if emt in (1, 2):
+                pkey = clock.daily_key() if emt == 1 else clock.weekly_key()
+            once_kind = f"mission:{gid}:{pkey}" if (gt in (0, 1) or emt in (1, 2)) else f"mission:{gid}"
             mail_mission_repo.mark_mission_complete(account_id, gid, mid, gt, event_id=resolved_eid)
             row = gamedata.mission_row(gid, mid)
             if not row:

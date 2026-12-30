@@ -144,6 +144,66 @@ def charge_cost_info(account_id: int, element_types: list[int] | None = None) ->
 
 
 # ------------------------------------------------------------------ 签到（常驻/限时/登录通行证）
+def _attendance_group(st: dict, row: dict) -> int:
+    """当前签到奖励组（登录加成每满一轮会切到 NextId）。"""
+    sid = int(row.get("EventScheduleId") or 0)
+    return int((st.get("always_group") or {}).get(str(sid)) or row.get("AttendanceGroupId") or 0)
+
+
+def _always_rows() -> list[dict]:
+    rows = list((templates.obj("Attendance") or {}).get("AttendanceAlwaysInfo") or [])
+    return copy.deepcopy(rows) or [{"EventScheduleId": 1, "AttendanceGroupId": 1, "AttendanceCount": 0}]
+
+
+def _attendance_claimed(st: dict, gid: int, count: int) -> tuple[set[int], set[int]]:
+    """返回 (已标记领取的天数, 已发放奖励的天数)。旧存档没有记录时，只把实际签到发过的天数算作已发放。"""
+    paid = (st.get("always_paid") or {}).get(str(gid))
+    if paid is None:
+        n = len(st.get("days_claimed") or [])
+        paid = range(max(1, count - n + 1), count + 1)
+    marked = (st.get("always_marked") or {}).get(str(gid)) or []
+    return {int(x) for x in marked}, {int(x) for x in paid}
+
+
+def attendance_history(account_id: int) -> list[dict]:
+    """客户端用 EventRewardHistory 判断签到哪些天已领取；每个常驻签到都必须有一条，否则活动页会出错。"""
+    # 客户端登录时先取历史、后签到，且活动页不会自己补领；先完成当日签到，历史才包含今天
+    claim_attendance(account_id)
+    st = _load_dict(account_id, SEC_ATTENDANCE)
+    out: list[dict] = []
+    for row in _always_rows():
+        sid, gid = int(row.get("EventScheduleId") or 0), _attendance_group(st, row)
+        count = int((st.get("always_progress") or {}).get(str(gid), row.get("AttendanceCount") or 0))
+        marked, paid = _attendance_claimed(st, gid, count)
+        out.append({"EventScheduleId": sid, "EventGroupId": gid, "RewardId": sorted(marked | paid)})
+    return out
+
+
+def mark_attendance_reward(account_id: int, schedule_id: int, group_id: int, reward_id: int) -> bool:
+    """处理签到页的 EventReward。返回 False 表示不是常驻签到活动。"""
+    sid, rid = int(schedule_id or 0), int(reward_id or 0)
+    row = next((r for r in _always_rows() if int(r.get("EventScheduleId") or 0) == sid), None)
+    if row is None:
+        return False
+    with UnitOfWork(account_id):
+        st = _load_dict(account_id, SEC_ATTENDANCE)
+        gid = _attendance_group(st, row)
+        count = int((st.get("always_progress") or {}).get(str(gid), row.get("AttendanceCount") or 0))
+        hit = next((r for r in gamedata.attendance_always_rewards(gid) if int(r.get("Id") or 0) == rid), None)
+        if int(group_id or 0) != gid or hit is None or int(hit.get("AttendanceCount") or rid) > count:
+            return True
+        marked, paid = _attendance_claimed(st, gid, count)
+        if rid not in paid and int(hit.get("RewardType") or 0) > 0:
+            economy.grant_rewards(account_id, [{
+                "Type": int(hit["RewardType"]), "Id": int(hit.get("RewardId") or 0),
+                "Count": max(1, int(hit.get("RewardCount") or 1)),
+            }], source=f"attendance page {sid}/{gid}/{rid}")
+        st.setdefault("always_marked", {})[str(gid)] = sorted(marked | {rid})
+        st.setdefault("always_paid", {})[str(gid)] = sorted(paid | {rid})
+        repo.save_section(account_id, SEC_ATTENDANCE, st)
+    return True
+
+
 def _attendance_dto(st: dict) -> dict:
     tpl = copy.deepcopy(templates.obj("Attendance") or {})
     always_prog: dict = st.get("always_progress") or {}
@@ -153,7 +213,8 @@ def _attendance_dto(st: dict) -> dict:
     if not always_list:
         always_list = [{"EventScheduleId": 1, "AttendanceGroupId": 1, "AttendanceCount": 0}]
     for row in always_list:
-        gid = int(row.get("AttendanceGroupId") or 1)
+        gid = _attendance_group(st, row) or 1
+        row["AttendanceGroupId"] = gid
         if str(gid) in always_prog:
             row["AttendanceCount"] = int(always_prog[str(gid)])
 
@@ -177,7 +238,7 @@ def _attendance_dto(st: dict) -> dict:
         "SubscribeAttendanceInfo": list(tpl.get("SubscribeAttendanceInfo") or []),
         "AttendancePackageInfo": list(tpl.get("AttendancePackageInfo") or []),
         "AttendanceEventRewardObtainInfo": list(st.get("event_obtain") or tpl.get("AttendanceEventRewardObtainInfo") or []),
-        "LoginPassPackageInfo": list(tpl.get("LoginPassPackageInfo") or []),
+        "LoginPassPackageInfo": _login_pass_dto(st, tpl),
         "AttendanceInfo": dict(tpl.get("AttendanceInfo") or {}),
         "MembershipRewardInfo": list(tpl.get("MembershipRewardInfo") or []),
     }
@@ -192,6 +253,83 @@ def attendance_info(account_id: int) -> dict:
     return {"AttendanceTime": ts_list}
 
 
+# ------------------------------------------------------------------ 登录通行证（LoginPass）与钻石月卡每日奖励
+# 月卡每日免费钻石数不在客户端数据表中，由此处配置：{票券: (名称, 每日数量)}
+MONTHLY_CARD_DAILY: dict[int, tuple[str, int]] = {
+    36: ("钻石月卡礼包1", 60),
+    37: ("钻石月卡礼包2", 125),
+}
+
+
+def _login_pass_dto(st: dict, tpl: dict) -> list[dict]:
+    prog = st.get("login_pass") or {}
+    out = []
+    for row in (tpl.get("LoginPassPackageInfo") or []):
+        r = dict(row)
+        r["Id"] = int(prog.get(str(int(r.get("GroupId") or 0)), r.get("Id") or 0))
+        out.append(r)
+    return out
+
+
+def _pay_login_extras(account_id: int, st: dict, today: int, new_day: bool) -> bool:
+    """登录通行证按登录天数逐日发奖（基础 + 已购买的付费档），月卡每日发钻石；均走邮箱且幂等。返回 st 是否改动。"""
+    from store.repos import economy_repo
+    from . import mail_shop
+    now = _now_ms()
+    tickets = {
+        int(it.get("Id") or 0): int(it.get("ExpiryTime") or 0)
+        for it in economy_repo.list_items(account_id)
+        if int(it.get("Type") or 0) == economy.REWARD_TYPE_CONTENT_TICKET and int(it.get("Count") or 0) > 0
+    }
+    changed = False
+    # 签到活动中已到天数却从未发奖的（旧模板直接从第 2 天算起），补发到邮箱
+    for row in _always_rows():
+        gid = _attendance_group(st, row)
+        count = int((st.get("always_progress") or {}).get(str(gid)) or 0)
+        paid = _attendance_claimed(st, gid, count)[1]
+        for r in gamedata.attendance_always_rewards(gid):
+            day = int(r.get("Id") or 0)
+            if day in paid or int(r.get("AttendanceCount") or day) > count or int(r.get("RewardType") or 0) <= 0:
+                continue
+            rt, rid, rc = int(r["RewardType"]), int(r.get("RewardId") or 0), max(1, int(r.get("RewardCount") or 1))
+            items = gamedata.open_random_box(rid, rc) if rt == 9 else [{"Type": rt, "Id": rid, "Count": rc}]
+            if items:
+                mail_shop.enqueue_mail(account_id, items, title=f"登录活动第{day}天奖励", message="登录活动奖励已送达。", sender="商店")
+            paid.add(day)
+            changed = True
+        st.setdefault("always_paid", {})[str(gid)] = sorted(paid)
+    prog = dict(st.get("login_pass") or {})
+    for row in ((templates.obj("Attendance") or {}).get("LoginPassPackageInfo") or []):
+        gid = int(row.get("GroupId") or 0)
+        rows = gamedata.login_pass_rows(gid)
+        if not rows:
+            continue
+        cur = prog.get(str(gid))
+        if cur is None:
+            nxt = min(len(rows), max(1, len(st.get("days_claimed") or [])))
+        else:
+            nxt = min(len(rows), int(cur) + (1 if new_day else 0))
+        if cur is None or int(cur) != nxt:
+            prog[str(gid)] = nxt
+            changed = True
+        for r in rows[:nxt]:
+            day = int(r.get("Id") or 0)
+            for kind, label in (("Free", "免费"), ("Premium", "付费")):
+                if kind == "Premium" and int(r.get("ContentTicketId") or 0) not in tickets:
+                    continue
+                box = int(r.get(f"{kind}RewardId") or 0)
+                items = gamedata.open_random_box(box, max(1, int(r.get(f"{kind}RewardCount") or 1))) if box else []
+                if items and economy_repo.grant_once(account_id, f"loginpass:{gid}:{kind}", day):
+                    mail_shop.enqueue_mail(account_id, items, title=f"登录通行证第{day}天{label}奖励",
+                                           message="登录通行证奖励已送达。", sender="商店")
+    st["login_pass"] = prog
+    for tid, (name, count) in MONTHLY_CARD_DAILY.items():
+        if count > 0 and tickets.get(tid, 0) > now and economy_repo.grant_once(account_id, f"monthly:{tid}", today):
+            mail_shop.enqueue_mail(account_id, [{"Type": economy.REWARD_TYPE_FREE_JEWELRY, "Id": 0, "Count": count}],
+                                   title=name, message=f"{name}登录奖励已送达。", sender="商店")
+    return changed
+
+
 def claim_attendance(account_id: int) -> dict:
     """签到领奖：同一自然日内幂等，首次签到推进常驻与限时签到并发放对应奖励。"""
     now = _now_ms()
@@ -204,7 +342,8 @@ def claim_attendance(account_id: int) -> dict:
         timestamps = list(st.get("timestamps") or [])
         event_obtain = list(st.get("event_obtain") or [])
 
-        if today not in claimed_days:
+        new_day = today not in claimed_days
+        if new_day:
             claimed_days.add(today)
             timestamps.append(_day_start_ms(now))
             dto_snap = _attendance_dto(st)
@@ -215,12 +354,24 @@ def claim_attendance(account_id: int) -> dict:
                 if gid <= 0:
                     continue
                 cur_cnt = int(always_prog.get(str(gid), a.get("AttendanceCount") or 0))
+                rows = gamedata.attendance_always_rewards(gid)
+                paid_map = st.setdefault("always_paid", {})
+                if str(gid) not in paid_map:
+                    paid_map[str(gid)] = sorted(_attendance_claimed(st, gid, cur_cnt)[1])
+                if rows and cur_cnt >= len(rows):
+                    nxt = gamedata.attendance_always_next_group(gid)
+                    if nxt <= 0:
+                        continue  # 限定天数的签到已领满，不再重复发奖
+                    st.setdefault("always_group", {})[str(int(a.get("EventScheduleId") or 0))] = nxt
+                    gid, cur_cnt = nxt, 0
+                    rows = gamedata.attendance_always_rewards(gid)
+                    paid_map[str(gid)] = []
+                    st.setdefault("always_marked", {})[str(gid)] = []
                 next_cnt = cur_cnt + 1
                 always_prog[str(gid)] = next_cnt
-                rows = gamedata.attendance_always_rewards(gid)
                 hit = next((r for r in rows if int(r.get("AttendanceCount") or r.get("Id") or 0) == next_cnt), None)
-                if hit is None and rows:
-                    hit = rows[(next_cnt - 1) % len(rows)]
+                if hit is not None:
+                    paid_map[str(gid)] = sorted({int(x) for x in paid_map[str(gid)]} | {int(hit.get("Id") or next_cnt)})
                 if hit and int(hit.get("RewardType") or 0) > 0:
                     reward_entries.append({
                         "Type": int(hit["RewardType"]),
@@ -261,6 +412,8 @@ def claim_attendance(account_id: int) -> dict:
             st["event_obtain"] = event_obtain[-60:]
             repo.save_section(account_id, SEC_ATTENDANCE, st)
 
+        if _pay_login_extras(account_id, st, today, new_day):
+            repo.save_section(account_id, SEC_ATTENDANCE, st)
         return _attendance_dto(st)
 
 

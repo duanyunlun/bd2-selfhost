@@ -636,8 +636,20 @@ def attendance_always_rows() -> list[dict]:
     return [dict(tbl[k]) for k in sorted(tbl)]
 
 
+def attendance_always_next_group(group_id: int) -> int:
+    """常驻签到满一轮后切换到的奖励组（NextId），没有则返回 0。"""
+    tbl: dict = _cached_table("att_always_grp", lambda: _load_id_map(os.path.join(COMMON_TABLE_DIR, "AttendanceAlwaysGroupTable.jsonl")))
+    return int((tbl.get(int(group_id or 0)) or {}).get("NextId") or 0)
+
+
 def attendance_always_rewards(group_id: int) -> list[dict]:
     tbl: dict = _cached_table("att_always_rw", lambda: _load_group_list_map("AttendanceAlwaysRewardTable.jsonl"))
+    return sorted([dict(r) for r in tbl.get(int(group_id or 0), [])], key=lambda d: int(d.get("Id") or 0))
+
+
+def login_pass_rows(group_id: int) -> list[dict]:
+    """登录通行证（LoginPassTable）逐日奖励。"""
+    tbl: dict = _cached_table("login_pass", lambda: _load_group_list_map("LoginPassTable.jsonl"))
     return sorted([dict(r) for r in tbl.get(int(group_id or 0), [])], key=lambda d: int(d.get("Id") or 0))
 
 
