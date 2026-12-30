@@ -555,6 +555,247 @@ class TestCdnAndHotfixSync(unittest.TestCase):
         self.assertTrue(changed)
         self.assertGreaterEqual(int(info.get("changed_dbs") or 0), 1)
 
+    def test_cdn_prefix_hash_fallback_resolves_drifted_bundle_and_blocks_collisions(self):
+        fake_repo = os.path.join(self.tmp, "pfx_repo")
+        cdn_root = os.path.join(self.tmp, "pfx_cdn")
+        gd_root = os.path.join(self.tmp, "pfx_gd")
+        addr_dir = os.path.join(fake_repo, "client", "state", "private", "com.unity.addressables")
+        cache_root = os.path.join(fake_repo, "client", "state", "private", "BundleCache")
+        os.makedirs(cdn_root, exist_ok=True)
+        os.makedirs(gd_root, exist_ok=True)
+        os.makedirs(addr_dir, exist_ok=True)
+
+        target_data = os.path.join(cache_root, "9dfbe76a9a86aa5d462625b80ab97827", "e85b54823f46200fe09faa4c0ffe3f1d", "__data")
+        dup1_data = os.path.join(cache_root, "dup1", "11111111111111111111111111111111", "__data")
+        dup2_data = os.path.join(cache_root, "dup2", "22222222222222222222222222222222", "__data")
+        for fp, payload in (
+            (target_data, b"HOTFIX-CUTSCENE-4292"),
+            (dup1_data, b"DUP1"),
+            (dup2_data, b"DUP2"),
+        ):
+            os.makedirs(os.path.dirname(fp), exist_ok=True)
+            with open(fp, "wb") as f:
+                f.write(payload)
+
+        fj_doc = {
+            "version": "20261218114747",
+            "bundles": [
+                {
+                    "bundleName": "9dfbe76a9a86aa5d462625b80ab97827",
+                    "hash": "e85b54823f46200fe09faa4c0ffe3f1d",
+                    "readableName": "common-cutscenes-character_assets_cutscenes/character/char004292/skeletondata/cutscene_char004292_e85b54823f46200fe09faa4c0ffe3f1d",
+                    "size": 20,
+                },
+                {
+                    "bundleName": "dup1",
+                    "hash": "11111111111111111111111111111111",
+                    "readableName": "common/collide_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 4,
+                },
+                {
+                    "bundleName": "dup2",
+                    "hash": "22222222222222222222222222222222",
+                    "readableName": "common/collide_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "size": 4,
+                },
+            ],
+        }
+        with open(os.path.join(addr_dir, "file.json"), "w", encoding="utf-8") as f:
+            json.dump(fj_doc, f)
+
+        fake_home = os.path.join(self.tmp, "pfx_home")
+        os.makedirs(fake_home, exist_ok=True)
+        fake_cfg = _FakeConfig(cdn_root, gd_root, mirror_ver="20261218115003", version="20261218115003")
+
+        with mock.patch.object(app_mod, "config", fake_cfg), \
+             mock.patch.object(app_mod, "_REPO_ROOT", fake_repo), \
+             mock.patch.dict(os.environ, {"USERPROFILE": fake_home, "BD2_GAME_DIR": "", "BD2_CACHE_DIR": ""}, clear=False):
+            app_mod.Handler._bundle_cache_index_sig = None
+            app_mod.Handler._bundle_cache_index_map = {}
+            app_mod.Handler._bundle_cache_prefix_map = {}
+
+            # 1) 旧 StreamingAssets hash 精确请求未命中，应唯一前缀命中新版 __data
+            p_hit, _, tag = app_mod.Handler._resolve_cdn_static(
+                "ServerData/StandaloneWindows64/HD/20261218115003/common-cutscenes-character_assets_cutscenes/character/char004292/skeletondata/cutscene_char004292_9c34f0ee5999bf0d805d3699fe51f7cb.bundle"
+            )
+            self.assertEqual(os.path.realpath(p_hit), os.path.realpath(target_data))
+            self.assertEqual(tag, "fallback=cache_prefix")
+
+            # 2) 同前缀存在多个不同 bundle 时必须拒绝模糊匹配
+            p_col, _, _ = app_mod.Handler._resolve_cdn_static(
+                "ServerData/StandaloneWindows64/HD/20261218115003/common/collide_cccccccccccccccccccccccccccccccc.bundle"
+            )
+            self.assertIsNone(p_col)
+
+    def test_cdn_streaming_stub_does_not_shadow_real_hotfix_addr_catalog(self):
+        fake_repo = os.path.join(self.tmp, "stub_repo")
+        cdn_root = os.path.join(self.tmp, "stub_cdn")
+        gd_root = os.path.join(self.tmp, "stub_gd")
+        game_dir = os.path.join(self.tmp, "stub_game")
+        fake_home = os.path.join(self.tmp, "stub_home")
+        sa_cat = os.path.join(game_dir, "BrownDust II_Data", "StreamingAssets", "aa", "catalog.json")
+        cdn_ver_dir = os.path.join(cdn_root, "StandaloneWindows64", "HD", "20261218115003")
+        priv_addr = os.path.join(fake_repo, "client", "state", "private", "com.unity.addressables")
+        for d in (cdn_ver_dir, gd_root, os.path.dirname(sa_cat), priv_addr, fake_home):
+            os.makedirs(d, exist_ok=True)
+
+        sa_hash = b"5487f50e041d12f8d344e7439e5621cf"
+        sa_body = b'{"m_BuildResultHash":"5487f50e041d12f8d344e7439e5621cf","src":"sa"}'
+        with open(sa_cat, "wb") as f:
+            f.write(sa_body)
+        # server/cdn 中是 StreamingAssets 兜底桩（即使同时带了 catalog_alpha_file_hash.json，只要 hash == sa_hash 也应视为兜底桩）
+        with open(os.path.join(cdn_ver_dir, "catalog_alpha.hash"), "wb") as f:
+            f.write(sa_hash)
+        with open(os.path.join(cdn_ver_dir, "catalog_alpha.json"), "wb") as f:
+            f.write(sa_body)
+        with open(os.path.join(cdn_ver_dir, "catalog_alpha_file_hash.json"), "wb") as f:
+            f.write(b'{"version":"20261218114747","bundles":[]}')
+
+        # private/com.unity.addressables 中有真实热更目录
+        real_hash = b"b316c1e6ae5a20a97213eb67686cd122"
+        real_cat = os.path.join(priv_addr, "catalog_alpha.json")
+        real_hash_file = os.path.join(priv_addr, "catalog_alpha.hash")
+        with open(real_hash_file, "wb") as f:
+            f.write(real_hash)
+        with open(real_cat, "wb") as f:
+            f.write(b'{"m_BuildResultHash":"0f5248f5f4a6d6e1dec35e98cb5f0f22","src":"hotfix"}')
+        with open(os.path.join(priv_addr, "file.json"), "wb") as f:
+            f.write(b'{"version":"20261218114747","bundles":[]}')
+
+        fake_cfg = _FakeConfig(cdn_root, gd_root, mirror_ver="20261218115003", version="20261218115003")
+        with mock.patch.object(app_mod, "config", fake_cfg), \
+             mock.patch.object(app_mod, "_REPO_ROOT", fake_repo), \
+             mock.patch.dict(os.environ, {"USERPROFILE": fake_home, "BD2_GAME_DIR": game_dir, "BD2_CACHE_DIR": ""}, clear=False):
+            app_mod.Handler._sa_catalog_hash_sig = None
+            app_mod.Handler._sa_catalog_hash_bytes = None
+
+            p_h, _, tag_h = app_mod.Handler._resolve_cdn_static("ServerData/StandaloneWindows64/HD/20261218115003/catalog_alpha.hash")
+            p_c, _, tag_c = app_mod.Handler._resolve_cdn_static("ServerData/StandaloneWindows64/HD/20261218115003/catalog_alpha.json")
+            self.assertEqual(os.path.realpath(p_h), os.path.realpath(real_hash_file))
+            self.assertEqual(tag_h, "fallback=addr")
+            self.assertEqual(os.path.realpath(p_c), os.path.realpath(real_cat))
+            self.assertEqual(tag_c, "fallback=addr")
+
+    def test_sync_addressables_falls_back_to_private_real_hotfix_over_streaming_assets(self):
+        fake_root = os.path.join(self.tmp, "priv_src_ws")
+        off_state = os.path.join(fake_root, "client", "state", "official")
+        priv_state = os.path.join(fake_root, "client", "state", "private")
+        priv_addr = os.path.join(priv_state, "com.unity.addressables")
+        cdn_root = os.path.join(fake_root, "cdn")
+        game_dir = os.path.join(fake_root, "game")
+        sa_cat = os.path.join(game_dir, "BrownDust II_Data", "StreamingAssets", "aa", "catalog.json")
+        for d in (off_state, priv_addr, cdn_root, os.path.dirname(sa_cat)):
+            os.makedirs(d, exist_ok=True)
+
+        with open(sa_cat, "wb") as f:
+            f.write(b'{"m_BuildResultHash":"5487f50e041d12f8d344e7439e5621cf","src":"sa"}')
+        real_hash = "b316c1e6ae5a20a97213eb67686cd122"
+        with open(os.path.join(priv_addr, "catalog_alpha.hash"), "w", encoding="utf-8") as f:
+            f.write(real_hash)
+        with open(os.path.join(priv_addr, "catalog_alpha.json"), "wb") as f:
+            f.write(b'{"m_BuildResultHash":"0f5248f5f4a6d6e1dec35e98cb5f0f22","src":"hotfix"}')
+        with open(os.path.join(priv_addr, "file.json"), "w", encoding="utf-8") as f:
+            json.dump({"version": "20261218114747", "bundles": []}, f)
+
+        # 同时验证：官服出现更新的热更目录（无 file.json）时，不应被较旧的私服完整目录压过
+        import time as _t
+        off_addr = os.path.join(off_state, "com.unity.addressables")
+        os.makedirs(off_addr, exist_ok=True)
+        newer_hash = "cccccccccccccccccccccccccccccccc"
+        with open(os.path.join(off_addr, "catalog_alpha.hash"), "w", encoding="utf-8") as f:
+            f.write(newer_hash)
+        off_cat = os.path.join(off_addr, "catalog_alpha.json")
+        with open(off_cat, "wb") as f:
+            f.write(b'{"m_BuildResultHash":"ffffffffffffffffffffffffffffffff","src":"newer_official"}')
+        old_ts = _t.time() - 3600
+        os.utime(os.path.join(priv_addr, "catalog_alpha.json"), (old_ts, old_ts))
+        with mock.patch.object(soh, "OFFICIAL_STATE", off_state), \
+             mock.patch.object(soh, "PRIVATE_STATE", priv_state), \
+             mock.patch.object(soh, "LL_GAME_DIR", os.path.join(fake_root, "nonexistent_ll")):
+            sel_dir, sel_fj, is_fb = soh._select_addressables_source(sa_cat)
+            self.assertFalse(is_fb)
+            self.assertEqual(os.path.realpath(sel_dir), os.path.realpath(off_addr))
+            self.assertEqual(sel_fj, "")
+        shutil.rmtree(off_addr)
+
+        srv_cfg = {
+            "cdn": {
+                "version": "20261218115003",
+                "version_sd": "20261218115003",
+                "resolution": "HD",
+                "mirror_version": "20261218115003",
+            }
+        }
+        trace_info = {"client_version": "", "bundle_version": "", "gamedata_version": "", "session": ""}
+        with mock.patch.object(soh, "ROOT_DIR", fake_root), \
+             mock.patch.object(soh, "OFFICIAL_STATE", off_state), \
+             mock.patch.object(soh, "PRIVATE_STATE", priv_state), \
+             mock.patch.object(soh, "CDN_ROOT", cdn_root), \
+             mock.patch.object(soh, "GAME_DIR", game_dir), \
+             mock.patch.object(soh, "LL_GAME_DIR", os.path.join(fake_root, "nonexistent_ll")), \
+             mock.patch.object(soh, "_read_official_playerprefs_bundle_info", return_value=("HD", "")):
+            changed, info = soh._sync_addressables(srv_cfg, trace_info, {}, check_only=False, force=False)
+            self.assertTrue(changed)
+            self.assertEqual(info["catalog_hash"], real_hash)
+            self.assertEqual(os.path.realpath(info["addr_src_dir"]), os.path.realpath(priv_addr))
+            out_dir = os.path.join(cdn_root, "StandaloneWindows64", "HD", "20261218115003")
+            with open(os.path.join(out_dir, "catalog_alpha.hash"), "r", encoding="utf-8") as f:
+                self.assertEqual(f.read().strip(), real_hash)
+            self.assertTrue(os.path.isfile(os.path.join(out_dir, "catalog_alpha_file_hash.json")))
+
+    def test_sync_bundle_cache_resyncs_when_official_cache_grows_under_same_catalog_hash(self):
+        fake_root = os.path.join(self.tmp, "grow_ws")
+        off_state = os.path.join(fake_root, "client", "state", "official")
+        priv_state = os.path.join(fake_root, "client", "state", "private")
+        off_addr = os.path.join(off_state, "com.unity.addressables")
+        off_cache = os.path.join(fake_root, "Gamfs_BrownDust II")
+        priv_cache = os.path.join(priv_state, "BundleCache")
+        cdn_root = os.path.join(fake_root, "cdn")
+        for d in (off_addr, off_cache, priv_cache, cdn_root):
+            os.makedirs(d, exist_ok=True)
+
+        cat_hash = "b316c1e6ae5a20a97213eb67686cd122"
+        fj_doc = {
+            "version": "20261218114747",
+            "bundles": [
+                {"bundleName": "b999", "hash": "h999", "readableName": "common/pack_new", "size": 8}
+            ],
+        }
+        with open(os.path.join(off_addr, "file.json"), "w", encoding="utf-8") as f:
+            json.dump(fj_doc, f)
+
+        cdn_info = {"catalog_hash": cat_hash, "version": "20261218115003", "addr_src_dir": off_addr}
+        with mock.patch.object(soh, "OFFICIAL_STATE", off_state), \
+             mock.patch.object(soh, "PRIVATE_STATE", priv_state), \
+             mock.patch.object(soh, "OFFICIAL_BUNDLE_CACHE", off_cache), \
+             mock.patch.object(soh, "PRIVATE_BUNDLE_CACHE", priv_cache), \
+             mock.patch.object(soh, "CDN_ROOT", cdn_root):
+            # 官服「全部下载」补齐 bundle：先在已有 b999 目录内补齐新哈希 h999（顶层目录数不变，catalog_hash 不变）
+            os.makedirs(os.path.join(off_cache, "b999"), exist_ok=True)
+            ch1, info1 = soh._sync_private_bundle_cache(cdn_info, {}, check_only=False, force=False, force_cache=False)
+            self.assertTrue(ch1)
+            self.assertEqual(info1["missing"], 1)
+            prev_state = {
+                "bundle_cache_catalog_hash": info1["catalog_hash"],
+                "bundle_cache_missing": info1["missing"],
+                "official_cache_entries": info1["official_cache_entries"],
+            }
+
+            # 官服在已有 b999 目录内补齐 h999/__data（顶层目录数仍为 1，catalog_hash 不变）
+            src_data = os.path.join(off_cache, "b999", "h999", "__data")
+            os.makedirs(os.path.dirname(src_data), exist_ok=True)
+            with open(src_data, "wb") as f:
+                f.write(b"PACKDATA")
+
+            # 第二次：即使 catalog_hash 相同，也应检测到官方缓存增长并硬链同步
+            ch2, info2 = soh._sync_private_bundle_cache(cdn_info, prev_state, check_only=False, force=False, force_cache=False)
+            self.assertTrue(ch2)
+            self.assertEqual(info2["linked"], 1)
+            self.assertEqual(info2["missing"], 0)
+            dst_data = os.path.join(priv_cache, "b999", "h999", "__data")
+            self.assertTrue(os.path.isfile(dst_data))
+            self.assertTrue(os.path.samefile(src_data, dst_data))
+
 
 if __name__ == "__main__":
     unittest.main()

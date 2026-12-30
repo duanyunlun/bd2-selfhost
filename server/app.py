@@ -299,6 +299,8 @@ class Handler(BaseHTTPRequestHandler):
     _bundle_cache_lock = threading.Lock()
     _bundle_cache_index_sig: tuple[str, float] | None = None
     _bundle_cache_index_map: dict[str, tuple[str, str]] = {}
+    _bundle_cache_prefix_map: dict[str, tuple[str, str, str]] = {}
+    _BUNDLE_HASH_SUFFIX_RE = re.compile(r"^(.+)_([0-9a-f]{32})$")
     _sa_catalog_hash_lock = threading.Lock()
     _sa_catalog_hash_sig: tuple[str, float, int] | None = None
     _sa_catalog_hash_bytes: bytes | None = None
@@ -403,30 +405,40 @@ class Handler(BaseHTTPRequestHandler):
         return out
 
     @classmethod
-    def _lookup_bundle_in_cache(cls, readable_name: str) -> str | None:
+    def _lookup_bundle_in_cache_with_tag(cls, readable_name: str) -> tuple[str | None, str]:
         if not readable_name:
-            return None
+            return None, ""
         idx_candidates: list[str] = []
         for ad in cls._client_addressables_dirs():
             fp = os.path.join(ad, "file.json")
             if os.path.isfile(fp):
                 idx_candidates.append(fp)
         cdn_root = config.abs_path("cdn.root_dir")
-        plat_hd = os.path.join(cdn_root, "StandaloneWindows64", "HD")
-        if os.path.isdir(plat_hd):
-            for ver_name in sorted(os.listdir(plat_hd), reverse=True):
-                cand = os.path.join(plat_hd, ver_name, "catalog_alpha_file_hash.json")
-                if os.path.isfile(cand):
-                    idx_candidates.append(cand)
-                    break
+        for res_name in ("HD", "SD"):
+            plat_res = os.path.join(cdn_root, "StandaloneWindows64", res_name)
+            if os.path.isdir(plat_res):
+                for ver_name in sorted(os.listdir(plat_res), reverse=True):
+                    cand = os.path.join(plat_res, ver_name, "catalog_alpha_file_hash.json")
+                    if os.path.isfile(cand):
+                        idx_candidates.append(cand)
+                        break
 
-        src_file = next((p for p in idx_candidates if os.path.isfile(p)), None)
+        src_file = None
+        best_mtime = -1.0
+        for p in idx_candidates:
+            try:
+                sz = os.path.getsize(p)
+                mt = os.path.getmtime(p)
+            except OSError:
+                continue
+            if sz <= 0:
+                continue
+            if mt > best_mtime:
+                best_mtime = mt
+                src_file = p
         if not src_file:
-            return None
-        try:
-            mtime = os.path.getmtime(src_file)
-        except OSError:
-            return None
+            return None, ""
+        mtime = best_mtime
 
         with cls._bundle_cache_lock:
             sig = (os.path.realpath(src_file), mtime)
@@ -438,29 +450,65 @@ class Handler(BaseHTTPRequestHandler):
                         raw = gzip.decompress(raw)
                     doc = json.loads(raw.decode("utf-8"))
                     new_map: dict[str, tuple[str, str]] = {}
+                    prefix_candidates: dict[str, tuple[str, str, str] | None] = {}
                     for b in (doc.get("bundles") or []):
                         rn = str(b.get("readableName") or "")
                         bn = str(b.get("bundleName") or "")
                         bh = str(b.get("hash") or "")
                         if rn and bn and bh:
                             new_map[rn] = (bn, bh)
+                            mp = cls._BUNDLE_HASH_SUFFIX_RE.match(rn)
+                            if mp:
+                                pfx = mp.group(1)
+                                existing = prefix_candidates.get(pfx)
+                                if pfx not in prefix_candidates:
+                                    prefix_candidates[pfx] = (bn, bh, rn)
+                                elif existing is not None and existing[:2] != (bn, bh):
+                                    prefix_candidates[pfx] = None
                     cls._bundle_cache_index_map = new_map
+                    cls._bundle_cache_prefix_map = {
+                        k: v for k, v in prefix_candidates.items() if v is not None
+                    }
                     cls._bundle_cache_index_sig = sig
                 except Exception:
-                    return None
+                    return None, ""
             entry = cls._bundle_cache_index_map.get(readable_name)
+            matched_tag = "fallback=cache"
+            matched_rn = readable_name
+            if not entry:
+                mp = cls._BUNDLE_HASH_SUFFIX_RE.match(readable_name)
+                if mp:
+                    pent = cls._bundle_cache_prefix_map.get(mp.group(1))
+                    if pent is not None:
+                        entry = (pent[0], pent[1])
+                        matched_rn = pent[2]
+                        matched_tag = "fallback=cache_prefix"
 
         if not entry:
-            return None
+            return None, ""
         bname, bhash = entry
         if cls._has_unsafe_rel_parts(bname) or cls._has_unsafe_rel_parts(bhash):
-            return None
+            return None, ""
         rel_data = os.path.join(bname, bhash, "__data")
         for cache_root in cls._resolve_bundle_cache_roots():
             hit = cls._safe_join_under(cache_root, rel_data)
             if hit:
-                return hit
-        return None
+                return hit, matched_tag
+        if matched_tag == "fallback=cache_prefix" and matched_rn and not cls._has_unsafe_rel_parts(matched_rn):
+            rel_bundle = matched_rn.replace("/", os.sep) + ".bundle"
+            for res_name in ("HD", "SD"):
+                plat_res = os.path.join(cdn_root, "StandaloneWindows64", res_name)
+                if os.path.isdir(plat_res):
+                    for ver_name in sorted(os.listdir(plat_res), reverse=True):
+                        hit = cls._safe_join_under(plat_res, os.path.join(ver_name, rel_bundle))
+                        if hit:
+                            return hit, matched_tag
+        return None, ""
+
+    @classmethod
+    def _lookup_bundle_in_cache(cls, readable_name: str) -> str | None:
+        hit, _ = cls._lookup_bundle_in_cache_with_tag(readable_name)
+        return hit
 
     def _map_cdn_rel(self, rel: str) -> str:
         """把客户端请求的 CDN 相对路径映射到本地镜像。
@@ -540,6 +588,31 @@ class Handler(BaseHTTPRequestHandler):
         return cls._is_catalog_file_stale_vs_streaming(addr_cat, sa_cat_path)
 
     @classmethod
+    def _best_fresh_addr_catalog(cls, sa_cat: str | None) -> tuple[str | None, str | None, bool]:
+        addr_dirs = cls._client_addressables_dirs()
+        fresh_addr_dirs = [ad for ad in addr_dirs if not cls._is_addr_dir_stale_vs_streaming(ad, sa_cat)]
+        sa_hash = cls._streaming_catalog_hash_bytes(sa_cat) if sa_cat else None
+        first_pair: tuple[str, str] | None = None
+        for ad in fresh_addr_dirs:
+            hp = cls._safe_join_under(ad, "catalog_alpha.hash")
+            cp = cls._safe_join_under(ad, "catalog_alpha.json")
+            if not (hp and cp):
+                continue
+            if first_pair is None:
+                first_pair = (hp, cp)
+            if sa_hash:
+                try:
+                    with open(hp, "rb") as f:
+                        hval = f.read().strip()
+                    if hval and hval != sa_hash:
+                        return hp, cp, True
+                except OSError:
+                    continue
+        if first_pair is not None:
+            return first_pair[0], first_pair[1], False
+        return None, None, False
+
+    @classmethod
     def _resolve_cdn_static(cls, raw_rel: str) -> tuple[str | None, bytes | None, str]:
         if cls._has_unsafe_rel_parts(raw_rel):
             return None, None, "unsafe"
@@ -582,13 +655,25 @@ class Handler(BaseHTTPRequestHandler):
                         _push_pair(r_try, vdir)
         sa_cat = cls._streaming_catalog_path() if "/" not in rest and rest in ("catalog_alpha.hash", "catalog_alpha.json", "catalog_alpha_file_hash.json") else None
         is_catalog_meta = rest in ("catalog_alpha.hash", "catalog_alpha.json") and "/" not in rest
+        sa_hash_bytes = cls._streaming_catalog_hash_bytes(sa_cat) if (is_catalog_meta and sa_cat) else None
+        best_addr_hash, best_addr_cat, has_real_hotfix = cls._best_fresh_addr_catalog(sa_cat) if is_catalog_meta else (None, None, False)
         for r_try, v in search_pairs:
             hit = cls._safe_join_under(cdn_root, os.path.join(plat, r_try, v, rest_os))
             if hit:
-                if is_catalog_meta and v != ver and sa_cat:
-                    cand_cat = cls._safe_join_under(cdn_root, os.path.join(plat, r_try, v, "catalog_alpha.json"))
-                    if cls._is_catalog_file_stale_vs_streaming(cand_cat, sa_cat):
-                        continue
+                if is_catalog_meta:
+                    if v != ver and sa_cat:
+                        cand_cat = cls._safe_join_under(cdn_root, os.path.join(plat, r_try, v, "catalog_alpha.json"))
+                        if cls._is_catalog_file_stale_vs_streaming(cand_cat, sa_cat):
+                            continue
+                    if has_real_hotfix and sa_hash_bytes:
+                        cand_hash = cls._safe_join_under(cdn_root, os.path.join(plat, r_try, v, "catalog_alpha.hash"))
+                        if cand_hash:
+                            try:
+                                with open(cand_hash, "rb") as f:
+                                    if f.read().strip() == sa_hash_bytes:
+                                        continue
+                            except OSError:
+                                pass
                 tag = f"cdn:{r_try}/{v}" if (r_try != res or v != ver) else ""
                 return hit, None, tag
 
@@ -599,6 +684,8 @@ class Handler(BaseHTTPRequestHandler):
                 sa_cat = cls._streaming_catalog_path()
             fresh_addr_dirs = [ad for ad in addr_dirs if not cls._is_addr_dir_stale_vs_streaming(ad, sa_cat)]
             if rest == "catalog_alpha.hash":
+                if best_addr_hash:
+                    return best_addr_hash, None, "fallback=addr"
                 for ad in fresh_addr_dirs:
                     hit = cls._safe_join_under(ad, "catalog_alpha.hash")
                     if hit and (not sa_cat or cls._safe_join_under(ad, "catalog_alpha.json")):
@@ -608,6 +695,8 @@ class Handler(BaseHTTPRequestHandler):
                     if hbytes:
                         return None, hbytes, "fallback=streamingassets"
             elif rest == "catalog_alpha.json":
+                if best_addr_cat:
+                    return best_addr_cat, None, "fallback=addr"
                 for ad in fresh_addr_dirs:
                     hit = cls._safe_join_under(ad, "catalog_alpha.json")
                     if hit:
@@ -615,10 +704,21 @@ class Handler(BaseHTTPRequestHandler):
                 if sa_cat:
                     return sa_cat, None, "fallback=streamingassets"
             elif rest == "catalog_alpha_file_hash.json":
+                best_fj = None
+                best_fj_mt = -1.0
                 for ad in (fresh_addr_dirs or addr_dirs):
                     hit = cls._safe_join_under(ad, "file.json")
-                    if hit:
-                        return hit, None, "fallback=addr"
+                    if not hit:
+                        continue
+                    try:
+                        mt = os.path.getmtime(hit)
+                    except OSError:
+                        mt = 0.0
+                    if mt > best_fj_mt:
+                        best_fj_mt = mt
+                        best_fj = hit
+                if best_fj:
+                    return best_fj, None, "fallback=addr"
             elif rest == "catalog_sound.json":
                 for mode in ("private", "official"):
                     sd_dir = os.path.join(_REPO_ROOT, "client", "state", mode, "SoundData")
@@ -629,11 +729,11 @@ class Handler(BaseHTTPRequestHandler):
                                 return hit, None, "fallback=sounddata"
                 return None, cls._DEFAULT_CATALOG_SOUND_BYTES, "fallback=default_sound"
 
-        # 3) Bundle 请求按 file.json 映射回退到本地 BundleCache __data
+        # 3) Bundle 请求按 file.json 映射回退到本地 BundleCache __data（支持唯一前缀哈希漂移兜底）
         if rest.endswith(".bundle"):
-            hit = cls._lookup_bundle_in_cache(rest[: -len(".bundle")])
+            hit, hit_tag = cls._lookup_bundle_in_cache_with_tag(rest[: -len(".bundle")])
             if hit:
-                return hit, None, "fallback=cache"
+                return hit, None, hit_tag
 
         return None, None, "miss"
 

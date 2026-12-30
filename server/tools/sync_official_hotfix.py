@@ -800,6 +800,113 @@ def _extract_streaming_catalog_hash(sa_cat_path: str) -> str:
         return ""
 
 
+def _count_dir_entries(path: str) -> int:
+    """统计缓存目录中 bundleName/hash 子项总数（两级 scandir），能感知已有 bundleName 目录下的新哈希下载。"""
+    if not path or not os.path.isdir(path):
+        return 0
+    total = 0
+    try:
+        with os.scandir(path) as it:
+            for entry in it:
+                total += 1
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        with os.scandir(entry.path) as sub:
+                            total += sum(1 for _ in sub)
+                except OSError:
+                    pass
+    except OSError:
+        return total
+    return total
+
+
+def _is_addr_dir_stale_vs_streaming(addr_dir: str, sa_cat: str) -> bool:
+    if not sa_cat or not os.path.isfile(sa_cat):
+        return False
+    cat_path = os.path.join(addr_dir, "catalog_alpha.json")
+    hash_path = os.path.join(addr_dir, "catalog_alpha.hash")
+    if not os.path.isfile(cat_path):
+        return os.path.isfile(hash_path)
+    try:
+        return (
+            os.path.getsize(cat_path) < os.path.getsize(sa_cat)
+            and (os.path.getmtime(sa_cat) - os.path.getmtime(cat_path) > 86400)
+        )
+    except OSError:
+        return False
+
+
+def _select_addressables_source(sa_cat: str) -> tuple[str, str, bool]:
+    sa_hash = _extract_streaming_catalog_hash(sa_cat) if (sa_cat and os.path.isfile(sa_cat)) else ""
+    raw_cands = [
+        os.path.join(OFFICIAL_STATE, "com.unity.addressables"),
+        os.path.join(PRIVATE_STATE, "com.unity.addressables"),
+        os.path.join(LL_GAME_DIR, "com.unity.addressables"),
+    ]
+    cands: list[str] = []
+    seen: set[str] = set()
+    for p in raw_cands:
+        if not p or not os.path.isdir(p):
+            continue
+        rp = os.path.realpath(p).lower()
+        if rp not in seen:
+            seen.add(rp)
+            cands.append(p)
+
+    # 单独挑选最新可用的 file.json
+    chosen_fj = ""
+    best_fj_mtime = -1.0
+    for d in cands:
+        fj = os.path.join(d, "file.json")
+        if not os.path.isfile(fj):
+            continue
+        try:
+            mt = os.path.getmtime(fj)
+        except OSError:
+            mt = 0.0
+        if mt > best_fj_mtime:
+            best_fj_mtime = mt
+            chosen_fj = fj
+
+    by_hash: dict[str, tuple[tuple[int, int, float], str, float, int]] = {}
+    off_real = os.path.realpath(os.path.join(OFFICIAL_STATE, "com.unity.addressables")).lower()
+    for d in cands:
+        if _is_addr_dir_stale_vs_streaming(d, sa_cat):
+            continue
+        hp = os.path.join(d, "catalog_alpha.hash")
+        cp = os.path.join(d, "catalog_alpha.json")
+        if not (os.path.isfile(hp) and os.path.isfile(cp)):
+            continue
+        try:
+            with open(hp, encoding="utf-8") as f:
+                h = f.read().strip()
+            mt = os.path.getmtime(cp)
+        except OSError:
+            continue
+        has_fj = 1 if os.path.isfile(os.path.join(d, "file.json")) else 0
+        is_off = 1 if os.path.realpath(d).lower() == off_real else 0
+        # 相同 hash 下优先有 file.json -> 官方目录 -> 更新时间
+        in_group_score = (has_fj, is_off, mt)
+        prev = by_hash.get(h)
+        if prev is None or in_group_score > prev[0]:
+            by_hash[h] = (in_group_score, d, mt, is_off)
+
+    if by_hash:
+        # 不同 hash 间优先真实热更（!= sa_hash），其次取最新 mtime（避免旧私服完整目录压过新官服目录）
+        best_h = max(
+            by_hash.keys(),
+            key=lambda h: (1 if (h and h != sa_hash) else 0, by_hash[h][2], by_hash[h][3], by_hash[h][0][0]),
+        )
+        chosen_dir = by_hash[best_h][1]
+        dir_fj = os.path.join(chosen_dir, "file.json")
+        return chosen_dir, (dir_fj if os.path.isfile(dir_fj) else ""), False
+
+    if sa_cat and os.path.isfile(sa_cat) and sa_hash:
+        return "", chosen_fj, True
+
+    return os.path.join(OFFICIAL_STATE, "com.unity.addressables"), chosen_fj, False
+
+
 def _sync_addressables(
     server_cfg: dict,
     trace_info: dict[str, str],
@@ -808,20 +915,28 @@ def _sync_addressables(
     check_only: bool,
     force: bool,
 ) -> tuple[bool, dict]:
-    addr_dir = os.path.join(OFFICIAL_STATE, "com.unity.addressables")
-    hash_path = os.path.join(addr_dir, "catalog_alpha.hash")
-    cat_path = os.path.join(addr_dir, "catalog_alpha.json")
-    fj_path = os.path.join(addr_dir, "file.json")
     sa_cat = os.path.join(GAME_DIR, "BrownDust II_Data", "StreamingAssets", "aa", "catalog.json")
-    use_streaming_fallback = False
-    if not os.path.isfile(hash_path) or (not os.path.isfile(cat_path) and os.path.isfile(sa_cat)):
-        if not os.path.isfile(sa_cat):
-            return False, {"catalog_hash": prev_state.get("catalog_hash") or "", "version": server_cfg["cdn"]["version"]}
+    chosen_addr_dir, fj_path, use_streaming_fallback = _select_addressables_source(sa_cat)
+    cur_off_count = _count_dir_entries(OFFICIAL_BUNDLE_CACHE)
+    if use_streaming_fallback:
         off_cat_hash = _extract_streaming_catalog_hash(sa_cat)
         if not off_cat_hash:
-            return False, {"catalog_hash": prev_state.get("catalog_hash") or "", "version": server_cfg["cdn"]["version"]}
-        use_streaming_fallback = True
+            return False, {
+                "catalog_hash": prev_state.get("catalog_hash") or "",
+                "version": server_cfg["cdn"]["version"],
+                "official_cache_entries": cur_off_count,
+            }
+        hash_path = ""
+        cat_path = ""
     else:
+        hash_path = os.path.join(chosen_addr_dir, "catalog_alpha.hash")
+        cat_path = os.path.join(chosen_addr_dir, "catalog_alpha.json")
+        if not os.path.isfile(hash_path):
+            return False, {
+                "catalog_hash": prev_state.get("catalog_hash") or "",
+                "version": server_cfg["cdn"]["version"],
+                "official_cache_entries": cur_off_count,
+            }
         with open(hash_path, encoding="utf-8") as f:
             off_cat_hash = f.read().strip()
     cur_ver = str(server_cfg.get("cdn", {}).get("version") or "")
@@ -838,7 +953,7 @@ def _sync_addressables(
         with open(cdn_hash_path, encoding="utf-8") as f:
             cdn_cat_hash = f.read().strip()
 
-    fj = _read_json(fj_path, {}) if os.path.isfile(fj_path) else {}
+    fj = _read_json(fj_path, {}) if (fj_path and os.path.isfile(fj_path)) else {}
     cand_ver = trace_info.get("bundle_version") or pref_ver or ""
     if use_streaming_fallback and cur_ver and re.match(r"^\d{14}$", cur_ver):
         target_ver = cur_ver
@@ -862,7 +977,7 @@ def _sync_addressables(
     target_dir = os.path.join(CDN_ROOT, "StandaloneWindows64", res, target_ver)
     sibling_dir = os.path.join(CDN_ROOT, "StandaloneWindows64", other_res, target_ver)
     req_meta = ["catalog_alpha.hash", "catalog_alpha.json", "catalog_sound.json"]
-    if os.path.isfile(fj_path):
+    if fj_path and os.path.isfile(fj_path):
         req_meta.append("catalog_alpha_file_hash.json")
     meta_missing = any(
         not os.path.isfile(os.path.join(d, fname))
@@ -870,14 +985,30 @@ def _sync_addressables(
         for fname in req_meta
     )
 
-    need_sync = force or (off_cat_hash != cdn_cat_hash) or (target_ver != cur_ver) or meta_missing
+    prev_off_count = int(prev_state.get("official_cache_entries") or 0)
+    prev_cdn_missing = int(prev_state.get("cdn_missing_bundles") or 0)
+    cache_grew = (cur_off_count > 0) and (prev_cdn_missing > 0 and cur_off_count > prev_off_count)
+
+    need_sync = force or (off_cat_hash != cdn_cat_hash) or (target_ver != cur_ver) or meta_missing or cache_grew
     if not need_sync:
-        return False, {"catalog_hash": off_cat_hash, "version": cur_ver}
+        return False, {
+            "catalog_hash": off_cat_hash,
+            "version": cur_ver,
+            "addr_src_dir": "" if use_streaming_fallback else chosen_addr_dir,
+            "missing": prev_cdn_missing,
+            "official_cache_entries": cur_off_count,
+        }
 
     bundles = fj.get("bundles") or []
     print(f"[BundleCDN] 待同步: version {cur_ver} -> {target_ver}, catalog_hash={off_cat_hash[:12]}, bundles={len(bundles)}")
     if check_only:
-        return True, {"catalog_hash": off_cat_hash, "version": target_ver}
+        return True, {
+            "catalog_hash": off_cat_hash,
+            "version": target_ver,
+            "addr_src_dir": "" if use_streaming_fallback else chosen_addr_dir,
+            "missing": prev_cdn_missing,
+            "official_cache_entries": cur_off_count,
+        }
 
     os.makedirs(target_dir, exist_ok=True)
     os.makedirs(sibling_dir, exist_ok=True)
@@ -938,9 +1069,11 @@ def _sync_addressables(
     if use_streaming_fallback:
         shutil.copyfile(sa_cat, os.path.join(target_dir, "catalog_alpha.json"))
         _atomic_write_bytes(os.path.join(target_dir, "catalog_alpha.hash"), off_cat_hash.encode("ascii"))
+        if fj_path and os.path.isfile(fj_path):
+            shutil.copyfile(fj_path, os.path.join(target_dir, "catalog_alpha_file_hash.json"))
     else:
         # catalog_alpha.json 若在 Addressables 目录缺失，回退到客户端 StreamingAssets\aa\catalog.json
-        cat_src = cat_path if os.path.isfile(cat_path) else sa_cat
+        cat_src = cat_path if (cat_path and os.path.isfile(cat_path)) else sa_cat
         for src, name in (
             (cat_src, "catalog_alpha.json"),
             (hash_path, "catalog_alpha.hash"),
@@ -960,7 +1093,13 @@ def _sync_addressables(
     server_cfg["cdn"]["mirror_version"] = target_ver
     extra_cdn = f", 跨盘免拷={skipped_cross_drive}" if skipped_cross_drive else ""
     print(f"[BundleCDN] 同步完成: 新增硬链={linked}, 沿用旧版={reused}, 未下载跳过={missing}{extra_cdn} -> {target_dir} (+ {other_res})")
-    return True, {"catalog_hash": off_cat_hash, "version": target_ver}
+    return True, {
+        "catalog_hash": off_cat_hash,
+        "version": target_ver,
+        "addr_src_dir": "" if use_streaming_fallback else chosen_addr_dir,
+        "missing": missing,
+        "official_cache_entries": cur_off_count,
+    }
 
 
 def _sync_private_bundle_cache(
@@ -976,17 +1115,53 @@ def _sync_private_bundle_cache(
     ver = str(cdn_info.get("version") or "")
     root_info = os.path.join(PRIVATE_BUNDLE_CACHE, "__info")
     prev_cat = str(prev_state.get("bundle_cache_catalog_hash") or "")
+    cur_off_count = _count_dir_entries(OFFICIAL_BUNDLE_CACHE)
+    cur_priv_count = _count_dir_entries(PRIVATE_BUNDLE_CACHE)
+    prev_missing = int(prev_state.get("bundle_cache_missing") or 0)
+    prev_off_count = int(prev_state.get("official_cache_entries") or 0)
 
-    fj_path = os.path.join(OFFICIAL_STATE, "com.unity.addressables", "file.json")
-    if not os.path.isfile(fj_path) and ver:
-        fj_path = os.path.join(CDN_ROOT, "StandaloneWindows64", "HD", ver, "catalog_alpha_file_hash.json")
-    fj = _read_json(fj_path, {}) if os.path.isfile(fj_path) else {}
+    fj_cands: list[str] = []
+    addr_src_dir = str(cdn_info.get("addr_src_dir") or "")
+    if addr_src_dir:
+        fj_cands.append(os.path.join(addr_src_dir, "file.json"))
+    fj_cands.extend([
+        os.path.join(OFFICIAL_STATE, "com.unity.addressables", "file.json"),
+        os.path.join(PRIVATE_STATE, "com.unity.addressables", "file.json"),
+    ])
+    if ver:
+        fj_cands.extend([
+            os.path.join(CDN_ROOT, "StandaloneWindows64", "HD", ver, "catalog_alpha_file_hash.json"),
+            os.path.join(CDN_ROOT, "StandaloneWindows64", "SD", ver, "catalog_alpha_file_hash.json"),
+        ])
+    fj_path = next((p for p in fj_cands if p and os.path.isfile(p)), "")
+    fj = _read_json(fj_path, {}) if fj_path else {}
     bundles = fj.get("bundles") or []
     if not bundles:
-        return False, {"catalog_hash": prev_cat, "linked": 0, "deduped": 0, "saved_bytes": 0}
+        return False, {
+            "catalog_hash": prev_cat,
+            "linked": 0,
+            "deduped": 0,
+            "saved_bytes": 0,
+            "missing": prev_missing,
+            "official_cache_entries": cur_off_count,
+        }
 
-    if not force and not force_cache and cat_hash and prev_cat == cat_hash and os.path.isfile(root_info):
-        return False, {"catalog_hash": cat_hash, "linked": 0, "deduped": 0, "saved_bytes": 0}
+    cache_grew = (cur_off_count > 0) and (
+        (prev_off_count > 0 and cur_off_count > prev_off_count)
+        or (prev_missing > 0 and cur_off_count > prev_off_count)
+        or (prev_off_count == 0 and cur_priv_count == 0)
+        or (prev_off_count == 0 and cur_off_count > cur_priv_count + 50)
+    )
+
+    if not force and not force_cache and not cache_grew and cat_hash and prev_cat == cat_hash and os.path.isfile(root_info):
+        return False, {
+            "catalog_hash": cat_hash,
+            "linked": 0,
+            "deduped": 0,
+            "saved_bytes": 0,
+            "missing": prev_missing,
+            "official_cache_entries": cur_off_count,
+        }
 
     linked = 0
     deduped = 0
@@ -1085,6 +1260,8 @@ def _sync_private_bundle_cache(
         "linked": linked,
         "deduped": deduped,
         "saved_bytes": saved_bytes,
+        "missing": missing,
+        "official_cache_entries": cur_off_count,
     }
     if check_only:
         return (linked > 0 or deduped > 0), info
@@ -1272,6 +1449,17 @@ def _sync_private_client_state(
     cat_hash = str(cdn_info.get("catalog_hash") or "")
     info = {"gd_ver": gver, "bundle_ver": bver, "catalog_hash": cat_hash}
 
+    addr_src_dir = str(cdn_info.get("addr_src_dir") or "") or os.path.join(OFFICIAL_STATE, "com.unity.addressables")
+    priv_addr_dir = os.path.join(PRIVATE_STATE, "com.unity.addressables")
+    priv_hash_path = os.path.join(priv_addr_dir, "catalog_alpha.hash")
+    priv_hash_ok = False
+    if cat_hash and os.path.isfile(priv_hash_path):
+        try:
+            with open(priv_hash_path, encoding="utf-8") as f:
+                priv_hash_ok = (f.read().strip() == cat_hash)
+        except OSError:
+            priv_hash_ok = False
+
     same_stamp = (
         not force
         and not force_cache
@@ -1279,6 +1467,7 @@ def _sync_private_client_state(
         and (not sync_gamedata or (bool(gver) and prev_state.get("client_state_gd_ver") == gver))
         and prev_state.get("client_state_bundle_ver") == bver
         and prev_state.get("client_state_catalog_hash") == cat_hash
+        and priv_hash_ok
     )
 
     dt_changed, dt_cnt = (False, 0)
@@ -1292,13 +1481,14 @@ def _sync_private_client_state(
                 check_only=check_only,
                 force=force,
             )
-        ad_changed, ad_cnt = _sync_flat_dir(
-            os.path.join(OFFICIAL_STATE, "com.unity.addressables"),
-            os.path.join(PRIVATE_STATE, "com.unity.addressables"),
-            names=["catalog_alpha.hash", "catalog_alpha.json", "file.json"],
-            check_only=check_only,
-            force=force,
-        )
+        if os.path.isdir(addr_src_dir) and os.path.realpath(addr_src_dir).lower() != os.path.realpath(priv_addr_dir).lower():
+            ad_changed, ad_cnt = _sync_flat_dir(
+                addr_src_dir,
+                priv_addr_dir,
+                names=["catalog_alpha.hash", "catalog_alpha.json", "file.json"],
+                check_only=check_only,
+                force=force,
+            )
 
     reg_updates: dict[str, bytes] = {}
     if bver:
@@ -1569,6 +1759,9 @@ def main() -> int:
             "templates_trace_session": tpl_session,
             "db_hashes": gd_info["hashes"],
             "sound_synced_files": sd_count,
+            "cdn_missing_bundles": int(cdn_info.get("missing") or 0),
+            "bundle_cache_missing": int(bc_info.get("missing") or 0),
+            "official_cache_entries": int(bc_info.get("official_cache_entries") or cdn_info.get("official_cache_entries") or 0),
         }
         _write_json(SYNC_STATE_PATH, new_state)
         print(
