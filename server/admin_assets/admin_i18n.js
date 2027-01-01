@@ -72,6 +72,10 @@
     '存档槽位': 'Save Slots',
     '注册玩家': 'Players',
     '满练度工坊': 'Max Workshop',
+    '装备编辑': 'Gear Editor',
+    '装备编辑（仅限角色已穿戴的装备）': 'Gear Editor (equipped gear only)',
+    '正在读取…': 'Loading…',
+    '直接修改原装备，不会新增或删除。副词条在 +3 / +6 / +9 各开放一条。保存后需重新登录游戏才会显示。': 'Edits the piece in place; nothing is added or removed. Sub stats open at +3 / +6 / +9. Log in to the game again to see changes.',
     '邮件发放': 'Mail Delivery',
     'Live-Ops 运营': 'Live-Ops',
     '抽卡卡池': 'Gacha Banners',
@@ -417,6 +421,7 @@
   };
 
   const ADMIN_ATTR_EN = {
+    '搜索角色名': 'Search character',
     '切换当前管理的玩家账号视角': 'Switch managed player account view',
     '修改当前登录密码': 'Change current password',
     '退出登录并返回认证页': 'Sign out and return to login page',

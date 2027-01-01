@@ -51,6 +51,9 @@
     <button class="nav-item" data-tab="progression" data-admin-only="1" onclick="switchTab('progression')">
       <span>满练度工坊</span><span class="nav-count" id="navCntProg">-</span>
     </button>
+    <button class="nav-item" data-tab="gear" data-admin-only="1" onclick="switchTab('gear')">
+      <span>装备编辑</span><span class="nav-count" id="navCntGear">-</span>
+    </button>
     <button class="nav-item" data-tab="mail" onclick="switchTab('mail')">
       <span>邮件发放</span><span class="nav-count" id="navCntMails">0</span>
     </button>
@@ -789,6 +792,24 @@
       </div>
     </section>
 
+    <section class="view" id="view-gear" data-admin-only="1">
+      <div class="card prog-toolbar">
+        <div class="card-head">
+          <h2 class="card-title">装备编辑（仅限角色已穿戴的装备）</h2>
+          <span class="badge" id="gearHint">正在读取…</span>
+        </div>
+        <div class="row">
+          <input id="gearSearch" placeholder="搜索角色名" oninput="renderGearChars()">
+          <button onclick="loadGear()">刷新</button>
+        </div>
+        <div class="muted">直接修改原装备，不会新增或删除。副词条在 +3 / +6 / +9 各开放一条。保存后需重新登录游戏才会显示。</div>
+      </div>
+      <div class="gear-layout">
+        <div class="scroll-box" id="gearChars"></div>
+        <div class="gear-pieces" id="gearPieces"></div>
+      </div>
+    </section>
+
     <section class="view" id="view-progression" data-admin-only="1">
       <div class="card prog-toolbar">
         <div class="card-head">
@@ -1098,5 +1119,6 @@
 
 <script src="/admin/assets/admin_i18n.js"></script>
 <script src="/admin/assets/admin.js"></script>
+<script src="/admin/assets/gear_editor.js"></script>
 </body>
 </html>

@@ -30,6 +30,7 @@ from domain import cheats as cheats_dom
 from domain import economy as economy_dom
 from domain import endgame as eg_dom
 from domain import gacha as gacha_dom
+from domain import gear_editor as gear_dom
 from domain import mail_shop as mail_dom
 from domain import progression as prog_dom
 from domain import side_fishing_ib as fish_dom
@@ -427,6 +428,12 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._json({"ok": False, "error": str(e)}, 400)
             return self._json({"ok": True, **prog_dom.get_progression_status(strict_aid)})
+        if p == "/admin/gear":
+            try:
+                _, strict_aid = _resolve_target_strict(u, self.headers, self.path)
+            except ValueError as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
+            return self._json({"ok": True, **gear_dom.list_equipped(strict_aid)})
         if p == "/admin/accounts":
             return self._json({"current": aid,
                                "accounts": account_repo.list_accounts_for_user(uid)})
@@ -604,6 +611,11 @@ class Handler(BaseHTTPRequestHandler):
                     auto_backup=auto_backup,
                 )
             return self._json({"ok": True, **res, "summary": state_summary(strict_aid)})
+        if p == "/admin/gear/edit":
+            _, strict_aid = _resolve_target_strict(auth_user, self.headers, self.path, b)
+            if b.get("expected_account_id") != strict_aid:
+                raise ValueError("目标存档已切换，请刷新后再保存")
+            return self._json({"ok": True, "gear": gear_dom.edit_equipped(strict_aid, b)})
         if p == "/admin/auth/change_password":
             auth_dom.change_password(int(auth_user["id"]), str(b.get("old_password") or ""), str(b.get("new_password") or ""))
             return self._json({"ok": True})
