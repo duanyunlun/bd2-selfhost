@@ -738,6 +738,9 @@ def costume_burst(account_id: int, costume_id: int, use_items: list[dict] | None
 
 def event_reward(account_id: int, schedule_id: int, group_id: int, reward_id: int) -> None:
     sid, gid, rid = int(schedule_id or 0), int(group_id or 0), int(reward_id or 0)
+    from . import events_daily
+    if events_daily.mark_attendance_reward(account_id, sid, gid, rid):
+        return
     key = f"{sid}:{gid}"
     with UnitOfWork(account_id):
         st = _load_dict(account_id, SEC_EVENT_RW_HIST)
@@ -750,12 +753,16 @@ def event_reward(account_id: int, schedule_id: int, group_id: int, reward_id: in
 
 
 def event_reward_history(account_id: int) -> dict:
+    from . import events_daily
     st = _load_dict(account_id, SEC_EVENT_RW_HIST)
-    out: list[dict] = []
+    out: list[dict] = events_daily.attendance_history(account_id)
+    seen = {int(x["EventScheduleId"]) for x in out}
     for k, rids in sorted(st.items()):
         parts = str(k).split(":")
         sid = int(parts[0]) if parts[0].isdigit() else 0
         gid = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+        if sid in seen:
+            continue
         out.append({
             "EventScheduleId": sid,
             "EventGroupId": gid,

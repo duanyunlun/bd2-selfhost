@@ -62,6 +62,13 @@ def cash_shop_info(req: Request) -> Response:
     })
 
 
+@route("CashShopPurchaseCountInfo")
+def cash_shop_purchase_count_info(req: Request) -> Response:
+    return reply(req, "CashShopPurchaseCountInfo", {
+        "PurchaseCountInfo": economy_dom.cash_purchase_counts(account_id_of(req)),
+    })
+
+
 @route("CashShopBuy")
 def cash_shop_buy(req: Request) -> Response:
     r = parse_req_strict("CashShopBuy", req)

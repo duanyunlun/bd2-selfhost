@@ -437,6 +437,15 @@ def get_shop_product_buy_count(
     return int(row["buy_count"]) if row else 0
 
 
+def list_shop_buy_rows(account_id: int, shop_kind: str) -> list[dict]:
+    rows = get_conn().execute(
+        "SELECT shop_id, product_id, period_key, buy_count FROM player_shop_purchase "
+        "WHERE account_id=? AND shop_kind=? AND buy_count>0 ORDER BY shop_id, product_id",
+        (int(account_id), str(shop_kind)),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def add_shop_buy_count(
     account_id: int, shop_kind: str, shop_id: int, product_id: int, period_key: str, delta: int
 ) -> int:

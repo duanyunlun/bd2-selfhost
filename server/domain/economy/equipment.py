@@ -29,16 +29,17 @@ def _unequip_same_slot(account_id: int, target_equip_inven: int, char_inven: int
     if not target_eq:
         return
     tid = int((target_eq.get("BaseInfo") or {}).get("Id") or 0)
-    target_slot = int((gamedata.equip_row(tid) or {}).get("SlotType") or 0)
-    if target_slot <= 0:
+    target_row = gamedata.equip_row(tid)
+    if not target_row:
         return
+    target_slot = int(target_row.get("SlotType") or 0)  # 武器部位为 0，导出表省略该字段
     for eq in economy_repo.list_equips(account_id):
         inven = int(eq.get("InvenIndex") or 0)
         if inven == int(target_equip_inven) or int(eq.get("UseChar") or 0) != int(char_inven):
             continue
         eid = int((eq.get("BaseInfo") or {}).get("Id") or 0)
-        slot = int((gamedata.equip_row(eid) or {}).get("SlotType") or 0)
-        if slot == target_slot:
+        row = gamedata.equip_row(eid)
+        if row and int(row.get("SlotType") or 0) == target_slot:
             economy_repo.update_equip_use_char(account_id, inven, 0)
 
 
