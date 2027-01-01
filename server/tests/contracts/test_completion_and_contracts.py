@@ -23,7 +23,7 @@ class TestCompletionAndContracts(unittest.TestCase):
         total = sum(counts.values())
         self.assertEqual(total, rep["all_tracked"])
         self.assertGreater(counts["L5"], 77, f"Phase 1/3 严格校验与 Domain 收敛后 L5 应高于基线 77: {counts}")
-        self.assertEqual(len(rep["intentionally_unimplemented"]), 11)
+        self.assertEqual(len(rep["intentionally_unimplemented"]), 10)
         for ep in rep["intentionally_unimplemented"]:
             self.assertNotIn(ep, ROUTES, f"刻意未实现端点不应伪装进 ROUTES: {ep}")
 

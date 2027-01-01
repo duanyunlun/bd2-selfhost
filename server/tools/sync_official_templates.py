@@ -269,13 +269,21 @@ def sanitize_ops_payload(endpoint: str, obj: dict) -> dict:
                 "AttendanceLimitInfo": sub_out,
             })
 
+        login_pass_out = []
+        for row in (src.get("LoginPassPackageInfo") or []):
+            if not isinstance(row, dict):
+                continue
+            gid = int(row.get("GroupId") or 0)
+            if gid > 0:
+                login_pass_out.append({"GroupId": gid, "Id": 0})
+
         return {
             "AttendanceAlwaysInfo": always_out,
             "AttendanceLimitInfo": limit_out,
             "SubscribeAttendanceInfo": [],
             "AttendancePackageInfo": [],
             "AttendanceEventRewardObtainInfo": [],
-            "LoginPassPackageInfo": [],
+            "LoginPassPackageInfo": login_pass_out,
             "AttendanceInfo": {},
             "MembershipRewardInfo": [],
         }

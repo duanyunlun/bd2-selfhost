@@ -271,6 +271,25 @@ def _login_pass_dto(st: dict, tpl: dict) -> list[dict]:
     return out
 
 
+def _backfill_always_group(account_id: int, st: dict, gid: int, count: int) -> bool:
+    """补发指定常驻签到组内已到天数却未发放过的奖励（邮箱发放，幂等）。"""
+    from . import mail_shop
+    paid = _attendance_claimed(st, gid, count)[1]
+    changed = False
+    for r in gamedata.attendance_always_rewards(gid):
+        day = int(r.get("Id") or 0)
+        if day in paid or int(r.get("AttendanceCount") or day) > count or int(r.get("RewardType") or 0) <= 0:
+            continue
+        rt, rid, rc = int(r["RewardType"]), int(r.get("RewardId") or 0), max(1, int(r.get("RewardCount") or 1))
+        items = gamedata.open_random_box(rid, rc) if rt == 9 else [{"Type": rt, "Id": rid, "Count": rc}]
+        if items:
+            mail_shop.enqueue_mail(account_id, items, title=f"登录活动第{day}天奖励", message="登录活动奖励已送达。", sender="商店")
+        paid.add(day)
+        changed = True
+    st.setdefault("always_paid", {})[str(gid)] = sorted(paid)
+    return changed
+
+
 def _pay_login_extras(account_id: int, st: dict, today: int, new_day: bool) -> bool:
     """登录通行证按登录天数逐日发奖（基础 + 已购买的付费档），月卡每日发钻石；均走邮箱且幂等。返回 st 是否改动。"""
     from store.repos import economy_repo
@@ -286,18 +305,8 @@ def _pay_login_extras(account_id: int, st: dict, today: int, new_day: bool) -> b
     for row in _always_rows():
         gid = _attendance_group(st, row)
         count = int((st.get("always_progress") or {}).get(str(gid)) or 0)
-        paid = _attendance_claimed(st, gid, count)[1]
-        for r in gamedata.attendance_always_rewards(gid):
-            day = int(r.get("Id") or 0)
-            if day in paid or int(r.get("AttendanceCount") or day) > count or int(r.get("RewardType") or 0) <= 0:
-                continue
-            rt, rid, rc = int(r["RewardType"]), int(r.get("RewardId") or 0), max(1, int(r.get("RewardCount") or 1))
-            items = gamedata.open_random_box(rid, rc) if rt == 9 else [{"Type": rt, "Id": rid, "Count": rc}]
-            if items:
-                mail_shop.enqueue_mail(account_id, items, title=f"登录活动第{day}天奖励", message="登录活动奖励已送达。", sender="商店")
-            paid.add(day)
+        if _backfill_always_group(account_id, st, gid, count):
             changed = True
-        st.setdefault("always_paid", {})[str(gid)] = sorted(paid)
     prog = dict(st.get("login_pass") or {})
     for row in ((templates.obj("Attendance") or {}).get("LoginPassPackageInfo") or []):
         gid = int(row.get("GroupId") or 0)
@@ -359,6 +368,8 @@ def claim_attendance(account_id: int) -> dict:
                 if str(gid) not in paid_map:
                     paid_map[str(gid)] = sorted(_attendance_claimed(st, gid, cur_cnt)[1])
                 if rows and cur_cnt >= len(rows):
+                    # 轮转前先补发旧组中已到达但从未发放的历史天数（如旧模板从第 2 天起算）
+                    _backfill_always_group(account_id, st, gid, cur_cnt)
                     nxt = gamedata.attendance_always_next_group(gid)
                     if nxt <= 0:
                         continue  # 限定天数的签到已领满，不再重复发奖

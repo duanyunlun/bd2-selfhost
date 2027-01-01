@@ -32,8 +32,8 @@ def _premium_is_cash_only(pass_id: int) -> bool:
     return bool(premium) and all(int(b.get("CashProductId") or 0) > 0 for b in premium)
 
 
-def get_pass_info(account_id: int) -> dict:
-    """只读投影通行证当前状态（叠加 live_ops.active_ids 与指南通行证，不写库也不读全局 player.data）。"""
+def _raw_pass_info(account_id: int) -> dict:
+    """读取存档 PassInfo 并补齐可见通行证条目，不叠加免扣费的临时高级激活态。"""
     obj = dict(legacy_repo.get_section(account_id, "PassInfo") or {"PassInfo": [], "PassRewardInfo": []})
     rows = [dict(r) for r in (obj.get("PassInfo") or []) if isinstance(r, dict)]
     by_id = {int(r.get("Id") or 0): r for r in rows if int(r.get("Id") or 0)}
@@ -50,13 +50,20 @@ def get_pass_info(account_id: int) -> dict:
             entry = {"Id": pid_i, "Exp": 0, "ActivePremium1": False}
             rows.append(entry)
             by_id[pid_i] = entry
-    # 高级版只卖现金商品的通行证在自建服无法走 Neowiz 支付；「免扣费」开启时直接视为已激活
-    if live_ops.get_pass_config().get("free_premium", False):
-        for pid_i, entry in by_id.items():
-            if not entry.get("ActivePremium1") and _premium_is_cash_only(pid_i):
-                entry["ActivePremium1"] = True
     obj["PassInfo"] = rows
     obj["PassRewardInfo"] = [dict(r) for r in (obj.get("PassRewardInfo") or []) if isinstance(r, dict)]
+    return obj
+
+
+def get_pass_info(account_id: int) -> dict:
+    """只读投影通行证当前状态（叠加 live_ops.active_ids 与指南通行证，不写库也不读全局 player.data）。"""
+    obj = _raw_pass_info(account_id)
+    # 高级版只卖现金商品的通行证在自建服无法走 Neowiz 支付；「免扣费」开启时仅在投影中视为已激活，不落库
+    if live_ops.get_pass_config().get("free_premium", False):
+        for entry in obj["PassInfo"]:
+            pid_i = int(entry.get("Id") or 0)
+            if pid_i > 0 and not entry.get("ActivePremium1") and _premium_is_cash_only(pid_i):
+                entry["ActivePremium1"] = True
     return obj
 
 
@@ -186,7 +193,7 @@ def add_pass_exp(account_id: int, pass_id: int, delta_exp: int) -> int:
     if pid <= 0 or delta <= 0:
         return 0
     with UnitOfWork(account_id):
-        sec = get_pass_info(account_id)
+        sec = _raw_pass_info(account_id)
         rows = [dict(r) for r in (sec.get("PassInfo") or []) if isinstance(r, dict)]
         row = next((x for x in rows if int(x.get("Id") or 0) == pid), None)
         if row is None:
@@ -215,10 +222,12 @@ def claim_pass_reward(account_id: int, is_all: bool, pass_id: int, level_id: int
 
     rt_kind = int(reward_type or 0)
     with UnitOfWork(account_id):
-        sec = get_pass_info(account_id)
+        sec = _raw_pass_info(account_id)
         pstate = next((x for x in (sec.get("PassInfo") or []) if int(x.get("Id") or 0) == pid), None)
         exp = int((pstate or {}).get("Exp") or 0)
-        has_premium = bool((pstate or {}).get("ActivePremium1"))
+        has_premium = bool((pstate or {}).get("ActivePremium1")) or (
+            bool(live_ops.get_pass_config().get("free_premium", False)) and _premium_is_cash_only(pid)
+        )
         max_lv = _unlocked_level(lgroup, exp)
 
         if not is_all and rt_kind != 0 and not has_premium:

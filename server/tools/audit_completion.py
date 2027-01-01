@@ -15,7 +15,6 @@ if SERVER_DIR not in sys.path:
 INTENTIONALLY_UNIMPLEMENTED = {
     "CashBonusInfo",
     "CashBonusReward",
-    "CashShopPurchaseCountInfo",
     "ClearPackageReward",
     "CustomPackageSelectionInfo",
     "CustomPackageSelectionSave",
